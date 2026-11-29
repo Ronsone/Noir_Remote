@@ -34,7 +34,8 @@ async def send(hass: HomeAssistant, entity: str, dx: int = 0, dy: int = 0, scrol
             _warned.add(entity)
             _LOGGER.warning("NOIR mouse: %s is not an LG webOS TV - the mouse works with LG webOS for now", entity or "no TV chosen")
         return
-    client = getattr(e, "runtime_data", None)
+    rd = getattr(e, "runtime_data", None)
+    client = getattr(rd, "client", rd)   # newer Home Assistant: a coordinator with .client; older: the client itself
     if client is None:
         _warn("no-client", "NOIR mouse: the LG integration has no connection to %s (is the TV on?)", entity)
         return
