@@ -13,6 +13,8 @@ substitutions:
   noir_ir: "true"
   noir_battery_sensor: "true"
   noir_battery: "id(battery_pct).has_state() ? (int) id(battery_pct).state : -1"
+  noir_battery_v: "id(battery_v).has_state() ? id(battery_v).state : -1.0f"
+  noir_charging: "id(battery_rate).has_state() && id(battery_rate).state > 0.5f"
 
 esphome:
   on_boot:
@@ -21,6 +23,9 @@ esphome:
     - priority: 950
       then:
         - lambda: |-
+            // flat battery guard (modules/power.h): after a wake from its own deep sleep the remote reads the MAX17048
+            // here, before Wi-Fi, and sleeps on when still almost empty. +VSW off = GPIO38 HIGH, backlight off = GPIO9 HIGH.
+            noirapp::power::early(id(i2c_bus), 0x36, 38, 1, 9, 1);
             gpio_set_direction(GPIO_NUM_38, GPIO_MODE_OUTPUT);
             gpio_set_level(GPIO_NUM_38, 0);
 
@@ -131,3 +136,7 @@ sensor:
     voltage:
       id: battery_v
       name: "Battery voltage"
+    charge_rate:
+      id: battery_rate
+      name: "Battery charge rate"
+      entity_category: diagnostic

@@ -181,6 +181,7 @@ inline const char *tr(const char *nl) {
     {"kamer", "room"},
     {"Zonnig", "Sunny"}, {"Helder", "Clear"}, {"Half bewolkt", "Partly cloudy"}, {"Bewolkt", "Cloudy"}, {"Regen", "Rain"},
     {"Stortregen", "Pouring"}, {"Sneeuw", "Snow"}, {"Mist", "Fog"}, {"Onweer", "Thunder"}, {"Wind", "Windy"},
+    {"Accu bijna leeg \xE2\x80\x93 laad me op", "Battery almost empty \xE2\x80\x93 charge me"},
     {"Muis", "Mouse"}, {"Slepen = bewegen \xC2\xB7 tikken = klikken", "Drag = move \xC2\xB7 tap = click"},
     {"De muis werkt met een LG webOS-tv", "The mouse works with an LG webOS TV"},
     {"Weer", "Weather"}, {"Agenda", "Calendar"}, {"Vandaag", "Today"}, {"Morgen", "Tomorrow"}, {"Geen afspraken", "No events"},
