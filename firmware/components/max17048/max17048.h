@@ -18,6 +18,7 @@ class MAX17048Component : public PollingComponent, public i2c::I2CDevice {
  public:
   void set_voltage_sensor(sensor::Sensor *s) { this->voltage_sensor_ = s; }
   void set_battery_level_sensor(sensor::Sensor *s) { this->battery_level_sensor_ = s; }
+  void set_charge_rate_sensor(sensor::Sensor *s) { this->charge_rate_sensor_ = s; }
 
   void setup() override;
   void update() override;
@@ -29,6 +30,7 @@ class MAX17048Component : public PollingComponent, public i2c::I2CDevice {
 
   sensor::Sensor *voltage_sensor_{nullptr};
   sensor::Sensor *battery_level_sensor_{nullptr};
+  sensor::Sensor *charge_rate_sensor_{nullptr};   // %/hour, > 0 = charging (register CRATE)
 };
 
 }  // namespace max17048

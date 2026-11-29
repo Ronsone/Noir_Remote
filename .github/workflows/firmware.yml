@@ -46,6 +46,8 @@ jobs:
         with:
           path: ~/.cache/esphome
           key: esphome-2026.11.1
+      - name: Power rules test   # the flat-battery guard's decisions (firmware/tests)
+        run: g++ -std=c++17 -I firmware/core/modules firmware/tests/power_rules_test.cpp -o power_test && ./power_test
       - name: Build
         # a release is the version in noir-remote.yaml; every other build is a beta with its own number (0.7.4-beta.31),
         # so the remote shows it is on a test build and sees each new test build as an update

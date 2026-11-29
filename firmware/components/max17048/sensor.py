@@ -28,6 +28,12 @@ CONFIG_SCHEMA = (
                 device_class=DEVICE_CLASS_VOLTAGE,
                 state_class=STATE_CLASS_MEASUREMENT,
             ),
+            # charge rate in %/hour (register CRATE): > 0 while the battery is charging
+            cv.Optional("charge_rate"): sensor.sensor_schema(
+                unit_of_measurement="%/h",
+                accuracy_decimals=1,
+                state_class=STATE_CLASS_MEASUREMENT,
+            ),
             cv.Optional(CONF_BATTERY_LEVEL): sensor.sensor_schema(
                 unit_of_measurement=UNIT_PERCENT,
                 accuracy_decimals=1,
@@ -53,3 +59,7 @@ async def to_code(config):
     if CONF_BATTERY_LEVEL in config:
         sens = await sensor.new_sensor(config[CONF_BATTERY_LEVEL])
         cg.add(var.set_battery_level_sensor(sens))
+
+    if "charge_rate" in config:
+        sens = await sensor.new_sensor(config["charge_rate"])
+        cg.add(var.set_charge_rate_sensor(sens))

@@ -8,6 +8,8 @@
 #                  noir_width, noir_height       screen size in pixels
 #                  noir_touch, noir_keys, noir_ir, noir_battery_sensor   capabilities: "true" / "false"
 #                  noir_battery                  C++ expression: battery % (int), -1 = unknown / none
+#                  noir_battery_v, noir_charging C++: battery voltage (float, < 0 = unknown), charging (bool)
+#   on_boot 950    a board with a battery calls noirapp::power::early(...) first (see modules/power.h)
 # A device file (firmware/noir-*.yaml) = substitutions (name, version, manifest) + this core + one board.
 # =============================================================================
 
@@ -157,6 +159,7 @@ interval:
   - interval: 1s
     then:
       - lambda: |-
+          noirapp::power::tick(millis(), ${noir_battery}, ${noir_battery_v}, ${noir_charging});   // flat battery: sleep
           const uint32_t idle = noirapp::idle_ms() / 1000;
           auto *bl = id(display_backlight);
           if (idle >= noirapp::off_s()) { if (bl->current_values.is_on()) { auto c = bl->turn_off(); c.perform(); } }

@@ -17,6 +17,7 @@
 #include "modules/audio.h"
 #include "modules/airco.h"
 #include "modules/info.h"
+#include "modules/power.h"
 #include "modules/mouse.h"
 #include "modules/nav.h"
 

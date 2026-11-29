@@ -11,6 +11,7 @@ static const char *const TAG = "max17048";
 static const uint8_t REG_VCELL = 0x02;
 static const uint8_t REG_SOC = 0x04;
 static const uint8_t REG_VERSION = 0x08;
+static const uint8_t REG_CRATE = 0x16;   // signed, 0.208 %/hour per LSB: > 0 = charging
 
 bool MAX17048Component::read_word_(uint8_t reg, uint16_t &value) {
   uint8_t buf[2];
@@ -52,6 +53,10 @@ void MAX17048Component::update() {
   } else {
     this->status_set_warning();
   }
+
+  uint16_t crate_raw = 0;
+  if (this->charge_rate_sensor_ != nullptr && this->read_word_(REG_CRATE, crate_raw))
+    this->charge_rate_sensor_->publish_state(static_cast<int16_t>(crate_raw) * 0.208f);
 }
 
 void MAX17048Component::dump_config() {
