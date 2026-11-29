@@ -78,6 +78,12 @@ details summary { cursor:pointer; color:var(--secondary-text-color); font-size:1
 @media (max-width:900px) { .row.home { grid-template-columns:48px 1fr 1fr; } .phone { position:static; } }
 `;
 
+const verCmp = (a, b) => {   // "0.7.9" vs "0.7.10"
+  const x = String(a).split(".").map(Number), y = String(b).split(".").map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) - (y[i] || 0);
+  return 0;
+};
+
 class NoirBuilder extends HTMLElement {
   constructor() {
     super();
@@ -525,9 +531,26 @@ class NoirBuilder extends HTMLElement {
     } catch (e) { this.s.hacs = this.s.hacs || null; }   // no HACS (or another version): the update entity tells what it knows
     return this.s.hacs;
   }
+  // The newest release as the remotes see it: a release carries firmware and app with the same version, and the
+  // remotes read the stable firmware straight from GitHub Pages - so they know a new release before HACS does.
+  _releaseSeen() {
+    const sem = (v) => /^\d+\.\d+\.\d+$/.test(v || "");
+    let best = "";
+    for (const d of this.s.devices || [{ name: this.s.device }]) {
+      const fe = this._fwEntity(d.name), a = (fe && this._hass.states[fe]?.attributes) || {};
+      for (const v of [a.latest_version, fe ? this._fwNow(fe) : ""]) if (sem(v) && (!best || verCmp(v, best) > 0)) best = v;
+    }
+    return best;
+  }
   _appInfo() {   // {installed, available, update} from HACS, else from its update entity
     const h = this.s.hacs;
-    if (h && h.installed) return { installed: h.installed, available: h.available, update: h.pending };
+    if (h && h.installed) {
+      // HACS can lag behind; when the remotes already see a newer release, that release is the update
+      const rel = this._releaseSeen(), inst = h.installed.replace(/^v/, "");
+      const behind = !h.pending && !!rel && /^\d+\.\d+\.\d+$/.test(inst) && verCmp(rel, inst) > 0;
+      this.s.appTarget = behind ? "v" + rel : null;
+      return { installed: h.installed, available: behind ? "v" + rel : h.available, update: h.pending || behind };
+    }
     const ae = this._appEntity(), as = ae && this._hass.states[ae], aa = as?.attributes || {};
     return as ? { installed: aa.installed_version || "?", available: aa.latest_version || "", update: as.state === "on" } : null;
   }
@@ -621,7 +644,7 @@ class NoirBuilder extends HTMLElement {
       }
     }
     say(L("The remote is up to date."));
-    if (app) { await this._restart(true); return; }
+    if (app || this._appInfo()?.update) { await this._restart(true); return; }
     this.s.appBusy = false;
     this._render();
   }
@@ -637,7 +660,7 @@ class NoirBuilder extends HTMLElement {
       if (install) {
         say(L("Downloading the update…"));
         const h = this.s.hacs;
-        if (h?.id) await this._hass.callWS({ type: "hacs/repository/download", repository: h.id });   // HACS picks the version, as its own Update
+        if (h?.id) await this._hass.callWS({ type: "hacs/repository/download", repository: h.id, ...(this.s.appTarget ? { version: this.s.appTarget } : {}) });   // HACS's own choice, or the release the remotes already have
         else await this._hass.callService("update", "install", { entity_id: this._appEntity() });
       }
       const conn = this._hass.connection;
