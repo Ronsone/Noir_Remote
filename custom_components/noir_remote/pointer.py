@@ -36,6 +36,7 @@ async def send(hass: HomeAssistant, entity: str, dx: int = 0, dy: int = 0, scrol
         return
     client = getattr(e, "runtime_data", None)
     if client is None:
+        _warn("no-client", "NOIR mouse: the LG integration has no connection to %s (is the TV on?)", entity)
         return
     try:
         if dx or dy:
@@ -44,5 +45,13 @@ async def send(hass: HomeAssistant, entity: str, dx: int = 0, dy: int = 0, scrol
             await client.scroll(0, int(scroll))
         if click:
             await client.click()
+        _warned.discard("send-error")
     except Exception as err:  # noqa: BLE001 - TV off or not connected: the next move tries again
-        _LOGGER.debug("NOIR mouse: %s", err)
+        _warn("send-error", "NOIR mouse: the TV did not take it: %s", err)
+
+
+def _warn(key: str, msg: str, *args) -> None:
+    """Once until it works again: visible under Settings > System > Logs without flooding them."""
+    if key not in _warned:
+        _warned.add(key)
+        _LOGGER.warning(msg, *args)
