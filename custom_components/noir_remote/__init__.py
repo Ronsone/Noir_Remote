@@ -25,7 +25,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import info as noir_info
-from . import link, pointer
+from . import follow, link, pointer
 from . import vacuum as noir_vacuum
 from .autoadd import maybe_add
 from .const import AIRCO_IR, BOARDS, CAPS, DOMAIN, LANG_PACKS, LANGUAGES, LEGACY_DEVICE, PROFILES, STORE_VERSION, UPDATE_URLS
@@ -313,6 +313,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await hass.http.async_register_static_paths(
             [StaticPathConfig(STATIC, os.path.join(os.path.dirname(__file__), "frontend"), cache_headers=False)])
     from .config_flow import ha_host
+    entry.async_on_unload(follow.start(hass, lambda: hass.data[DOMAIN].names()))   # the app follows the remotes' release
     entry.async_on_unload(link.start(hass, nd.device, ha_host, nd.key, lambda: hass.data[DOMAIN].update_url()))   # the remote links itself
     if PANEL not in hass.data.get("frontend_panels", {}):
         # cache-buster follows the file itself, so a new Builder always loads after an update
