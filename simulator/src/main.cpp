@@ -416,12 +416,20 @@ static void demo_cb(lv_timer_t *tm) {
   static const S steps[] = {{HOME, "demo-01-home.bmp"}, {TV, "demo-02-tv.bmp"}, {LIGHTS, "demo-03-lights.bmp"},
                             {SCENES, "demo-04-scenes.bmp"}, {AUDIO, "demo-05-audio.bmp"}, {-1, "demo-05b-audio-bottom.bmp"},
                             {AIRCO, "demo-06-airco.bmp"}, {SETTINGS, "demo-07-settings.bmp"}, {KEYTEST, "demo-08-buttontest.bmp"},
-                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}, {-3, "demo-11-keyboard.bmp"}, {-4, "demo-12-vacuum.bmp"}};
+                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}, {-3, "demo-11-keyboard.bmp"}, {-4, "demo-12-vacuum.bmp"}, {-5, "demo-13-own-look.bmp"}};
   const int n = sizeof(steps) / sizeof(steps[0]);
   if (step > 0) screenshot(steps[step - 1].file);
   if (step >= n) { lv_timer_delete(tm); std::exit(0); }
   if (steps[step].action == -1) lv_obj_scroll_to_y(st().audio_body, 200, LV_ANIM_OFF);
   else if (steps[step].action == -2) charge_show(62);
+    else if (steps[step].action == -5) {   // your own look: two tiles with a picture, a gold accent
+      g_home[0]["img"] = "demo00000001";
+      g_home[1]["img"] = "demo00000002";
+      pics::accent() = 0x1D6AB61;
+      theme_load(theme().skin);
+      show_screen(S_HOME);
+      rebuild_all();
+    }
     else if (steps[step].action == -4) {   // a Dreame with its settings and rooms
       vac::Data &v = vac::d();
       v.entity = "vacuum.dreame"; v.name = "Dreame L10s"; v.state = "docked"; v.battery = 100;
@@ -506,6 +514,26 @@ int main(int argc, char **argv) {
   show_screen(S_HOME);
 
   lv_timer_create(clock_cb, 1000, nullptr);
+  // pictures (NOIR Builder > Look): the firmware fetches them from Home Assistant; here every picture asked for is a
+  // made-up gradient of exactly that size, so tile art and backgrounds can be seen
+  lv_timer_create([](lv_timer_t *) {
+    if (pics::wants().empty()) return;
+    for (const pics::Want &w : pics::wants()) {
+      auto *px = (uint16_t *) malloc((size_t) w.w * w.h * 2);
+      for (int y = 0; y < w.h; y++)
+        for (int x = 0; x < w.w; x++) {
+          const int r = 40 + 120 * x / w.w, g = 30 + 60 * y / w.h, b = 90 + 100 * (w.w - x) / w.w;
+          px[y * w.w + x] = (uint16_t) (((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
+        }
+      auto *d = (lv_image_dsc_t *) calloc(1, sizeof(lv_image_dsc_t));
+      d->header.magic = LV_IMAGE_HEADER_MAGIC; d->header.cf = LV_COLOR_FORMAT_RGB565;
+      d->header.w = w.w; d->header.h = w.h; d->header.stride = w.w * 2;
+      d->data = (const uint8_t *) px; d->data_size = (uint32_t) w.w * w.h * 2;
+      pics::have()[pics::key(w.id, w.w, w.h)] = d;
+    }
+    pics::wants().clear();
+    rebuild_all();
+  }, 300, nullptr);
   clock_cb(nullptr);
   if (g_demo) lv_timer_create(demo_cb, 400, nullptr);
   std::printf("NOIR simulator: mouse = finger, arrows/Enter/Backspace = D-pad/OK/Back, H = Home,\n"

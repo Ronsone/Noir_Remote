@@ -1,0 +1,116 @@
+#pragma once
+#include "core.h"
+// Module Pictures: your own look from the NOIR Builder > Look.
+//   look.accent  "#rrggbb" - accent colour instead of the skin's ("" = the skin's)
+//   look.bg      picture id - background instead of NOIR's wallpaper
+//   home[].img   picture id - tile art instead of the icon
+// The screens ask noir::pics::get(id, w, h) for what they draw; this module fetches each picture once from Home
+// Assistant at that exact pixel size (raw RGB565, images.py - nothing to decode here), keeps it in PSRAM and rebuilds
+// the screens when the last one arrived. A picture that fails is not asked again until the next configuration.
+namespace noirapp {
+
+struct Pictures : Module {
+  struct Job { volatile bool busy{false}, done{false}; std::string url; uint8_t *buf{nullptr}; size_t want{0}, len{0}; int status{0}; void *task{nullptr}; };
+  Job job;
+  noir::pics::Want cur;
+  std::set<std::string> failed;
+  bool arrived{false};
+  std::string sig;
+  const char *name() const override { return "images"; }
+
+  void configure(JsonObjectConst cfg) override {
+    JsonObjectConst lk = cfg["look"];
+    const std::string acc = lk["accent"] | "", bg = lk["bg"] | "";
+    uint32_t a = 0;
+    if (acc.size() == 7 && acc[0] == '#') a = 0x1000000 | (uint32_t) strtoul(acc.c_str() + 1, nullptr, 16);
+    if (acc + "|" + bg != sig) {
+      sig = acc + "|" + bg;
+      noir::pics::accent() = a;
+      noir::pics::bg() = bg;
+      failed.clear();
+      if (app().built) { noir::theme_load(noir::theme().skin); noir::rebuild_all(); }
+    }
+  }
+
+  static void task_(void *arg) {
+    Job &j = *(Job *) arg;
+    for (;;) {
+      ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+      esp_http_client_config_t c = {};
+      c.url = j.url.c_str();
+      c.timeout_ms = 10000;
+      c.buffer_size = 2048;
+      esp_http_client_handle_t h = esp_http_client_init(&c);
+      int status = -1;
+      size_t len = 0;
+      uint8_t *buf = nullptr;
+      if (h != nullptr && esp_http_client_open(h, 0) == ESP_OK) {
+        esp_http_client_fetch_headers(h);
+        status = esp_http_client_get_status_code(h);
+        if (status == 200) buf = (uint8_t *) heap_caps_malloc(j.want, MALLOC_CAP_SPIRAM);
+        while (buf != nullptr && len < j.want) {
+          const int r = esp_http_client_read(h, (char *) buf + len, j.want - len);
+          if (r <= 0) break;
+          len += r;
+        }
+      }
+      if (h != nullptr) { esp_http_client_close(h); esp_http_client_cleanup(h); }
+      j.buf = buf; j.len = len; j.status = status; j.done = true;
+    }
+  }
+  void start(const noir::pics::Want &w) {
+    if (job.task == nullptr) {
+      static StaticTask_t tcb;
+      const size_t size = 8192;
+      auto *stack = (StackType_t *) heap_caps_malloc(size, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+      if (stack != nullptr) job.task = xTaskCreateStaticPinnedToCore(task_, "noir_img", size, &job, 1, stack, &tcb, tskNO_AFFINITY);
+      if (job.task == nullptr) return;
+    }
+    cur = w;
+    job.url = "http://" + app().host + "/api/noir_remote/img?k=" + app().key + "&id=" + w.id + "&w=" + std::to_string(w.w) + "&h=" + std::to_string(w.h);
+    job.want = (size_t) w.w * w.h * 2;
+    job.busy = true;
+    job.done = false;
+    xTaskNotifyGive((TaskHandle_t) job.task);
+  }
+  void finish() {
+    job.done = false;
+    job.busy = false;
+    auto &wants = noir::pics::wants();
+    const std::string key = noir::pics::key(cur.id, cur.w, cur.h);
+    if (job.status == 200 && job.buf != nullptr && job.len == job.want) {
+      auto *d = (lv_image_dsc_t *) heap_caps_calloc(1, sizeof(lv_image_dsc_t), MALLOC_CAP_SPIRAM);
+      if (d != nullptr) {
+        d->header.magic = LV_IMAGE_HEADER_MAGIC;
+        d->header.cf = LV_COLOR_FORMAT_RGB565;
+        d->header.w = cur.w;
+        d->header.h = cur.h;
+        d->header.stride = cur.w * 2;
+        d->data = job.buf;
+        d->data_size = job.len;
+        noir::pics::have()[key] = d;
+        job.buf = nullptr;
+        arrived = true;
+      }
+    } else {
+      ESP_LOGW("noir", "Picture %s not loaded (HTTP %d, %u of %u bytes)", key.c_str(), job.status, (unsigned) job.len, (unsigned) job.want);
+      failed.insert(key);
+    }
+    if (job.buf != nullptr) { heap_caps_free(job.buf); job.buf = nullptr; }
+    for (size_t i = 0; i < wants.size(); i++)
+      if (wants[i].id == cur.id && wants[i].w == cur.w && wants[i].h == cur.h) { wants.erase(wants.begin() + i); break; }
+  }
+  void tick(uint32_t) override {
+    if (job.done) finish();
+    if (job.busy) return;
+    auto &wants = noir::pics::wants();
+    while (!wants.empty() && failed.count(noir::pics::key(wants[0].id, wants[0].w, wants[0].h))) wants.erase(wants.begin());
+    if (!wants.empty()) {
+      if (!app().host.empty() && !app().key.empty()) start(wants[0]);
+      return;
+    }
+    if (arrived && app().built) { arrived = false; noir::rebuild_all(); }   // all there: draw them
+  }
+};
+
+}  // namespace noirapp

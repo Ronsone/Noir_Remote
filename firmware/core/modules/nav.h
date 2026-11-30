@@ -58,10 +58,10 @@ struct Nav : Module {
       lv_obj_remove_style_all(ring);
       lv_obj_remove_flag(ring, LV_OBJ_FLAG_CLICKABLE);
       lv_obj_remove_flag(ring, LV_OBJ_FLAG_SCROLLABLE);
-      lv_obj_set_style_border_color(ring, lv_color_hex(0xE8EEF3), 0);
       lv_obj_set_style_border_opa(ring, 235, 0);
       lv_obj_set_style_border_width(ring, noir::sc(2), 0);
     }
+    lv_obj_set_style_border_color(ring, noir::k(0xBFC2C9), 0);   // the accent colour (skin or your own)
     lv_area_t a;
     lv_obj_get_coords(focus, &a);
     const int pad = is_slider(focus) ? noir::sc(9) : 0;   // a slider is thin: ring around it with room
