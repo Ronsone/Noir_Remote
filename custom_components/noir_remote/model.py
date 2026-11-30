@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import copy
+import re
 
 from .const import AIRCO_IR, BOARDS, DEFAULT_MODEL, LANG_PACKS, LANGUAGES, LEGACY_DEVICE, MAX_AIRCO_UNITS, MAX_AUDIO_SOURCES, MAX_VACUUM_ROOMS, PROFILES
 from .tv import clean_apps, ir_block
@@ -24,6 +25,8 @@ def normalize(model: dict | None) -> dict:
             m["airco"].update(v)
         elif k == "audio" and isinstance(v, dict):
             m["audio"].update(v)
+        elif k == "look" and isinstance(v, dict):
+            m["look"].update(v)
         elif k == "vacuum" and isinstance(v, dict):
             m["vacuum"].update(v)
         elif k in m:
@@ -33,6 +36,12 @@ def normalize(model: dict | None) -> dict:
     m["audio"] = {k: m["audio"].get(k, d) for k, d in DEFAULT_MODEL["audio"].items()}
     m["audio"]["sources"] = clean_sources(m["audio"]["sources"])
     m["airco"] = {"units": clean_units(m["airco"].get("units"))}
+    lk = m["look"]
+    acc = str(lk.get("accent", "")).strip().lower()
+    m["look"] = {"accent": acc if re.fullmatch(r"#[0-9a-f]{6}", acc) else "",
+                 "bg": str(lk.get("bg", "")) if re.fullmatch(r"[0-9a-f]{12}", str(lk.get("bg", ""))) else "",
+                 "ai": str(lk.get("ai", "")) if str(lk.get("ai", "")).startswith("ai_task.") else "",   # Builder only
+                 "prompt": str(lk.get("prompt", ""))[:200]}
     v = m["vacuum"]
     m["vacuum"] = {"entity": str(v.get("entity", "")) if str(v.get("entity", "")).startswith("vacuum.") else "",
                    "name": str(v.get("name", "")).strip()[:24],
@@ -115,6 +124,8 @@ def payload(model: dict, version: str, device: str = "", primary: str = "", info
         # size for the grid (0.7.4+); x/y/w/h for older firmware
         it = {"t": "action", "label": str(t.get("label", ""))[:24], "icon": t.get("icon", ""), "size": size,
               "x": 0 if full else x, "y": y, "w": 6 if full else 3, "h": 4 if size == "L" else 2}
+        if re.fullmatch(r"[0-9a-f]{12}", str(t.get("img", ""))):   # your own tile art (images.py)
+            it["img"] = t["img"]
         opens = t.get("opens", "")
         if opens in INFO and t.get("entity"):   # weather / calendar / value tile
             it["t"], it["entity"] = opens, t["entity"]
@@ -153,6 +164,7 @@ def payload(model: dict, version: str, device: str = "", primary: str = "", info
         "airco": {"units": [{"name": u["name"], **({"ir": u["control"][3:]} if u["control"].startswith("ir:") else {"entity": u["control"]})}
                             for u in m["airco"]["units"] if "ir" in caps or not u["control"].startswith("ir:")]},
         "vacuum": m["vacuum"],
+        "look": {"accent": m["look"]["accent"], "bg": m["look"]["bg"]},
     }
 
 

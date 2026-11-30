@@ -35,6 +35,7 @@
 | **Vacuum** | Any robot vacuum in Home Assistant: status and battery, start/pause, back to the dock, locate. Optional settings you tap through on the remote – cleaning mode (vacuum, mop or both), suction, mop water – and up to 8 room tiles (room number for Dreame, Xiaomi, Roborock; a script for any other brand). |
 | **Keys** | **Home (41)**: on the TV screen once = the TV's Home menu, twice = NOIR Home; elsewhere NOIR Home. **Key 45**: once = the TV mouse, twice = switch between mouse and keyboard. Volume and mute reach your speaker or TV on every screen. |
 | **D-pad** | The screen you see decides: on the TV screen the arrows go to the TV, on the Airco screen they set temperature and mode, everywhere else a focus ring moves over the buttons and sliders – OK presses, hold OK = long press, left/right moves a slider. |
+| **Your look** | In the NOIR Builder (*Look*): your own accent colour, your own background, and a picture per tile – upload one, draw one with the tile maker (two colours + an emoji or word), or let an AI draw a whole set in one style (Home Assistant's AI Task, your own AI service). The remote fetches the pictures at its own size. |
 | **Settings** | On the remote: **Full** (always ready) or **Eco** (longer battery), four skins, Wi-Fi, a button test. |
 | **Battery** | Never runs flat: below 5 % it says *Battery almost empty – charge me* and sleeps (Wi-Fi and screen off). The power key wakes it; it also looks every 15 minutes and starts by itself once it is charging or has enough again. Plug in the charger and a **charging screen** shows the clock and the battery % (a tap or key closes it). In Home Assistant: battery %, voltage, charge rate, and *Test battery sleep*. |
 
@@ -150,13 +151,15 @@ firmware/
     noir-ui.h         the screens (shared with the simulator)
     mdi_icons.h       the icons NOIR Builder offers (tools/check_icons.py keeps the font in sync)
     noir-app.h        starts the modules
-    modules/          one file per feature: core, home, lights, scenes, tv, audio, airco, mouse (+ keyboard), vacuum, info, power, nav
+    modules/          one file per feature: core, home, lights, scenes, tv, audio, airco, mouse (+ keyboard), vacuum, pictures, info, power, nav
   boards/rev6.yaml    OpenRemote Rev6 hardware: display, touch, keys, infrared, battery + its capabilities
   components/         Rev6 drivers (from ESPHomeRemote by Aggro600)
   logos/              logos for TV sources (made by tools/make_logos.py)
 custom_components/noir_remote/
   NOIR Builder panel, config + state endpoints for the remote
   link.py             links the remote by itself (confirm, actions, host + key)
+  follow.py           the app follows the release the remotes run
+  images.py           your pictures (tiles, background), served at each device's size
   frontend/           the NOIR Builder (one file, noir-builder.js)
   profiles.json       infrared codes per TV brand
   languages/          language packs (de, fr, es) – texts of NOIR Builder and the remote
