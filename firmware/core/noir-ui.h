@@ -790,7 +790,7 @@ inline void pad_event_(lv_event_t *e) {
       lv_point_t v;
       lv_indev_get_vect(in, &v);
       p.travel += abs(v.x) + abs(v.y);
-      if (strip) p.sc += v.y / (8.0f * lay().u);
+      if (strip) p.sc -= v.y / (8.0f * lay().u);   // like a phone: drag up = the page goes up (content follows the finger)
       else { p.dx += v.x * k; p.dy += v.y * k; }
       break;
     }
