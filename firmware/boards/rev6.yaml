@@ -157,7 +157,12 @@ button:
     on_press:
       - lambda: 'noirapp::power::sleep_now();'
 
-# ---- Which motion sensor is on board (first step to "screen on when picked up") ---------------------------------
+# ---- Motion sensor (LIS2DH12 at 0x19): screen on when you pick it up ----------------------------------------------
+interval:
+  - interval: 100ms
+    then:
+      - lambda: 'if (noirapp::motion::moved(id(i2c_bus))) noirapp::touched();'
+
 text_sensor:
   - platform: template
     name: "Motion sensor"
