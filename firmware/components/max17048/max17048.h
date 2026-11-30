@@ -19,6 +19,8 @@ class MAX17048Component : public PollingComponent, public i2c::I2CDevice {
   void set_voltage_sensor(sensor::Sensor *s) { this->voltage_sensor_ = s; }
   void set_battery_level_sensor(sensor::Sensor *s) { this->battery_level_sensor_ = s; }
   void set_charge_rate_sensor(sensor::Sensor *s) { this->charge_rate_sensor_ = s; }
+  void set_resets_sensor(sensor::Sensor *s) { this->resets_sensor_ = s; }
+  void set_misses_sensor(sensor::Sensor *s) { this->misses_sensor_ = s; }
 
   void setup() override;
   void update() override;
@@ -27,6 +29,11 @@ class MAX17048Component : public PollingComponent, public i2c::I2CDevice {
 
  protected:
   bool read_word_(uint8_t reg, uint16_t &value);
+  void count_();   // gauge resets (STATUS.RI: its supply dipped) and missed reads, for the diagnostics
+
+  uint32_t resets_{0}, misses_{0};
+  sensor::Sensor *resets_sensor_{nullptr};
+  sensor::Sensor *misses_sensor_{nullptr};
 
   sensor::Sensor *voltage_sensor_{nullptr};
   sensor::Sensor *battery_level_sensor_{nullptr};

@@ -34,6 +34,9 @@ CONFIG_SCHEMA = (
                 accuracy_decimals=1,
                 state_class=STATE_CLASS_MEASUREMENT,
             ),
+            # diagnostics: how often the gauge restarted (its supply dipped) / did not answer since boot
+            cv.Optional("resets"): sensor.sensor_schema(accuracy_decimals=0, state_class=STATE_CLASS_MEASUREMENT),
+            cv.Optional("misses"): sensor.sensor_schema(accuracy_decimals=0, state_class=STATE_CLASS_MEASUREMENT),
             cv.Optional(CONF_BATTERY_LEVEL): sensor.sensor_schema(
                 unit_of_measurement=UNIT_PERCENT,
                 accuracy_decimals=1,
@@ -63,3 +66,8 @@ async def to_code(config):
     if "charge_rate" in config:
         sens = await sensor.new_sensor(config["charge_rate"])
         cg.add(var.set_charge_rate_sensor(sens))
+
+    for key, setter in (("resets", var.set_resets_sensor), ("misses", var.set_misses_sensor)):
+        if key in config:
+            sens = await sensor.new_sensor(config[key])
+            cg.add(setter(sens))
