@@ -27,6 +27,7 @@ from homeassistant.util import dt as dt_util
 from . import info as noir_info
 from . import follow, link, pointer
 from . import vacuum as noir_vacuum
+from . import images as noir_images
 from .autoadd import maybe_add
 from .const import AIRCO_IR, BOARDS, CAPS, DOMAIN, LANG_PACKS, LANGUAGES, LEGACY_DEVICE, PROFILES, STORE_VERSION, UPDATE_URLS
 from .model import normalize, payload
@@ -143,6 +144,47 @@ class ConfigView(HomeAssistantView):
             hass.async_create_task(maybe_add(hass, device, request.remote, nd.entry.data.get("api_key", "")))
         return web.Response(body=json.dumps(nd.payload(device), separators=(",", ":"), ensure_ascii=False).encode(),
                             content_type="application/json", headers={"Cache-Control": "no-store"})
+
+
+class ImageView(HomeAssistantView):
+    """A picture (tile art, background) at the device's own pixel size, as raw RGB565 - see images.py."""
+    url = "/api/noir_remote/img"
+    name = "api:noir_remote:img"
+    requires_auth = False   # the remote has no HA token; it uses the shared key
+
+    async def get(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        nd: NoirData | None = hass.data.get(DOMAIN)
+        if nd is None or not _key_ok(request, nd.key):
+            return web.Response(status=403)
+        try:
+            w, h = int(request.query.get("w", 0)), int(request.query.get("h", 0))
+        except ValueError:
+            return web.Response(status=400)
+        data = await noir_images.rgb565(hass, request.query.get("id", ""), w, h)
+        if data is None:
+            return web.Response(status=404)
+        return web.Response(body=data, content_type="application/octet-stream", headers={"Cache-Control": "no-store"})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "noir_remote/image_upload", vol.Required("data"): str})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_image_upload(hass, connection, msg):
+    """A picture from the Builder (an upload or an AI result), base64 -> its id and a thumbnail."""
+    try:
+        pid = await noir_images.save(hass, msg["data"])
+    except Exception as err:  # noqa: BLE001 - not a picture, too large
+        connection.send_error(msg["id"], "bad_image", str(err))
+        return
+    connection.send_result(msg["id"], {"id": pid, "thumbs": await noir_images.thumbs(hass, [pid])})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "noir_remote/image_thumbs", vol.Required("ids"): [str]})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_image_thumbs(hass, connection, msg):
+    connection.send_result(msg["id"], {"thumbs": await noir_images.thumbs(hass, msg["ids"])})
 
 
 class StatesView(HomeAssistantView):
@@ -305,6 +347,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     if first:   # views and paths can't be unregistered - only once per HA start
         hass.http.register_view(ConfigView())
         hass.http.register_view(StatesView())
+        hass.http.register_view(ImageView())
+        websocket_api.async_register_command(hass, ws_image_upload)
+        websocket_api.async_register_command(hass, ws_image_thumbs)
         websocket_api.async_register_command(hass, ws_get)
         websocket_api.async_register_command(hass, ws_save)
         websocket_api.async_register_command(hass, ws_logo)

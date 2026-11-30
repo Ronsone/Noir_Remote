@@ -2,7 +2,7 @@
 // One tab per screen, live preview on the left, simple rows on the right. Save = the remote updates in seconds.
 
 const TABS = [["home", "Home", "mdi:home-outline"], ["lights", "Lights", "mdi:lightbulb-outline"],
-  ["scenes", "Scenes", "mdi:layers-outline"], ["tv", "TV", "mdi:television"], ["audio", "Audio", "mdi:speaker"], ["airco", "Airco", "mdi:snowflake"], ["vacuum", "Vacuum", "mdi:robot-vacuum"], ["remote", "Remote", "mdi:remote"]];
+  ["scenes", "Scenes", "mdi:layers-outline"], ["tv", "TV", "mdi:television"], ["audio", "Audio", "mdi:speaker"], ["airco", "Airco", "mdi:snowflake"], ["vacuum", "Vacuum", "mdi:robot-vacuum"], ["look", "Look", "mdi:palette-outline"], ["remote", "Remote", "mdi:remote"]];
 const OPENS = [["tv", "TV screen"], ["lights", "Lights screen"], ["scenes", "Scenes screen"], ["alloff", "All off"],
   ["tv_power", "TV on/off"], ["settings", "Remote settings"], ["toggle", "Toggle an entity"], ["run", "Run a scene or script"],
   ["audio", "Audio screen"], ["airco", "Airco screen"], ["vacuum", "Vacuum screen"],
@@ -20,7 +20,7 @@ const ICONS = ["noir:tv", "noir:audio", "noir:licht", "noir:scenes", "mdi:power"
   "mdi:door", "mdi:lock", "mdi:robot-vacuum", "mdi:home", "mdi:cog", "mdi:heart", "mdi:star", "mdi:leaf", "mdi:flash", "mdi:speaker"];
 const INSTALL_URL = "https://ronsone.github.io/Noir_Remote/";
 const LOGO_URL = (k) => `/noir_remote_static/logos/${k}.png`;
-const NL = {"Home": "Home", "Lights": "Verlichting", "Scenes": "Scènes", "TV": "TV", "Remote": "Remote", "TV screen": "TV", "Lights screen": "Verlichting", "Scenes screen": "Scènes", "All off": "Alles uit", "TV on/off": "TV aan/uit", "Remote settings": "Instellingen remote", "Toggle an entity": "Iets aan/uit zetten", "Run a scene or script": "Scène of script starten", "Tiles on your home screen": "Tegels op je startscherm", "Add tile": "Tegel toevoegen", "Add light": "Lamp toevoegen", "Add scene": "Scène toevoegen", "Name": "Naam", "Opens": "Opent", "Entity": "Entiteit", "Size": "Maat", "Half": "Half", "Full": "Vol", "Dimmable": "Dimbaar", "On/off": "Aan/uit", "Scene or script": "Scène of script", "Also used by": "Ook gebruikt door", "Mode": "Modus", "Language": "Taal", "Always ready": "Altijd klaar", "Longer battery": "Langer op de accu", "First-time setup": "Eerste keer instellen", "Save": "Opslaan", "Unsaved changes": "Niet opgeslagen", "Saved – the remote updates in a few seconds.": "Opgeslagen – de remote past zich zo aan.", "What you see left is what your remote shows.": "Links zie je wat je remote laat zien.", "Tap a tile to edit it": "Tik op een tegel om hem aan te passen", "Tap = on/off · hold = dim": "Tikken = aan/uit · vasthouden = dimmen", "New tile": "Nieuwe tegel", "Up": "Omhoog", "Down": "Omlaag", "Remove": "Verwijderen", "Icon": "Icoon", "Settings": "Instellingen", "Loading…": "Laden…", "Your TV in Home Assistant": "Je tv in Home Assistant", "Switching on and keys": "Aanzetten en toetsen", "No infrared": "Geen infrarood", "Everything via Home Assistant": "Alles via Home Assistant", "Test": "Testen", "On": "Aan", "Off": "Uit", "Sent – did your TV react?": "Verstuurd – reageerde je tv?", "Brand not listed? See docs/tv.md – one small file adds it.": "Merk staat er niet bij? Zie docs/tv.md – één klein bestand voegt het toe.", "Speaker (optional)": "Speaker (optioneel)", "Switches on with the TV, gets the volume keys.": "Gaat aan met de tv en krijgt de volumetoetsen.", "Sources on your remote": "Bronnen op je remote", "Tap one below to add it. Up to 8.": "Tik hieronder op een bron om hem toe te voegen. Maximaal 8.", "Choose your TV first – its inputs and apps appear here.": "Kies eerst je tv – zijn ingangen en apps verschijnen hier.", "Add by hand": "Zelf toevoegen", "Logo": "Logo", "No logo": "Geen logo", "Brands": "Merken", "General": "Algemeen", "Source": "Bron", "No sources yet": "Nog geen bronnen", "— none —": "— geen —", "Install the firmware from your browser (Chrome or Edge): connect the remote by USB and press Install.": "Installeer de firmware vanuit je browser (Chrome of Edge): sluit de remote aan via USB en druk op Installeren.", "Open the installer": "Open de installer", "Connect your phone to the Wi-Fi network “noir-remote setup” and choose your own Wi-Fi.": "Verbind je telefoon met het wifi-netwerk “noir-remote setup” en kies je eigen wifi.", "Done: Home Assistant adds the remote by itself – no keys, no files.": "Klaar: Home Assistant voegt de remote vanzelf toe – geen sleutels, geen bestanden.", "No update found on your remote yet. Remotes with firmware 0.2 install the new firmware once via the installer (USB); after that, updates come here with one button.": "Nog geen update gevonden op je remote. Een remote met firmware 0.2 installeert de nieuwe firmware één keer via de installer (USB); daarna komen updates hier, met één knop.", "Updating…": "Bijwerken…", "keep the remote close to your Wi-Fi.": "houd de remote in de buurt van je wifi.", "New firmware": "Nieuwe firmware", "now": "nu", "Up to date": "Up-to-date", "Started – the remote restarts when it is done.": "Gestart – de remote herstart als hij klaar is.", "Stable": "Stabiel", "Test channel": "Test", "Released versions": "Vrijgegeven versies", "Newest build – for testers": "Nieuwste versie – voor testers", "Airco screen": "Airco-scherm", "— choose —": "— kies —", "Home Assistant (any brand)": "Home Assistant (elk merk)", "Infrared of the remote": "Infrarood van de remote", "Room, e.g. Living room": "Kamer, bijv. Woonkamer", "Your aircos": "Je airco's", "Per room: a climate entity in Home Assistant (any brand, e.g. an ESP32 module on the airco), or the remote's own infrared.": "Per kamer: een climate-entiteit in Home Assistant (elk merk, bijvoorbeeld een ESP32-module op de airco), of de infrarood van de remote zelf.", "Add airco": "Airco toevoegen", "Via Home Assistant the remote shows the modes, fan and swing settings your airco has. Infrared: the remote remembers what it sent (the airco reports nothing back).": "Via Home Assistant toont de remote de standen, ventilator en swing die jouw airco heeft. Infrarood: de remote onthoudt wat hij stuurde (de airco meldt niets terug).", "Add a tile “Airco screen” on Home to open it.": "Zet op Home een tegel “Airco-scherm” om hem te openen.", "Cooling": "Koelen", "room": "kamer", "Audio screen": "Audio-scherm", "Your speaker in Home Assistant": "Je speaker in Home Assistant", "On/off, source and volume go to this speaker. The volume keys of the remote too.": "Aan/uit, bron en volume gaan naar deze speaker. De volumetoetsen van de remote ook.", "Choose your speaker first – its sources appear here.": "Kies eerst je speaker – zijn bronnen verschijnen hier.", "Switch your speaker on – its sources then appear here.": "Zet je speaker aan – dan verschijnen zijn bronnen hier.", "Tap one below to add it. Up to 6.": "Tik hieronder op een bron om hem toe te voegen. Maximaal 6.", "Now playing (optional)": "Nu speelt (optioneel)", "The player that shows what is playing and gets play/pause and next. Empty = the speaker itself.": "De speler die laat zien wat er speelt en play/pauze en volgende krijgt. Leeg = de speaker zelf.", "— the speaker —": "— de speaker —", "Subwoofer (optional)": "Subwoofer (optioneel)", "A number entity with the subwoofer level, e.g. the KEF's.": "Een number-entiteit met het niveau van de subwoofer, bijvoorbeeld die van de KEF.", "Add a tile “Audio screen” on Home to open it.": "Zet op Home een tegel “Audio-scherm” om hem te openen.", "Switch it on with": "Aanzetten met", "On (standard)": "Aan (standaard)", "Speaker does not switch on? Choose the source it plays the TV on – choosing a source wakes it up.": "Gaat de speaker niet aan? Kies de bron waarop hij de tv speelt – een bron kiezen maakt hem wakker.", "Checking…": "Controleren…", "not checked yet": "nog niet gecontroleerd", "Switch your TV on – its inputs and apps then appear here.": "Zet je tv aan – dan verschijnen zijn ingangen en apps hier.", "NOIR app in Home Assistant": "NOIR-app in Home Assistant", "New version": "Nieuwe versie", "Restart Home Assistant": "Home Assistant herstarten", "Downloading the update…": "Update downloaden…", "Home Assistant is restarting – this page reloads by itself.": "Home Assistant herstart – deze pagina laadt daarna vanzelf opnieuw.", "Home Assistant restarts: lights, automations and the remote are offline for about a minute. Continue?": "Home Assistant herstart: lampen, automatiseringen en de remote zijn ongeveer een minuut offline. Doorgaan?", "Not installed through HACS – update it the way you installed it.": "Niet via HACS geïnstalleerd – werk hem bij zoals je hem installeerde.", "Still waiting for Home Assistant… reload this page when it is back.": "Nog steeds wachten op Home Assistant… ververs deze pagina als hij terug is.", "The Builder, its texts and how Home Assistant talks to your remotes.": "De Builder, zijn teksten en hoe Home Assistant met je remotes praat.", "Updates": "Updates", "Update": "Bijwerken", "Everything is up to date.": "Alles is up-to-date.", "Update checks both and only does what is needed. Home Assistant only restarts when NOIR Remote itself got a new version.": "Bijwerken kijkt bij allebei en doet alleen wat nodig is. Home Assistant herstart alleen als NOIR Remote zelf een nieuwe versie kreeg.", "Press Save after changing the channel.": "Druk na het wisselen op Opslaan.", "Updating the remote…": "Remote bijwerken…", "The remote is up to date.": "De remote is bijgewerkt.", "The remote takes long – NOIR Remote itself was not updated yet. Press Update again when the remote is back.": "De remote doet er lang over – NOIR Remote zelf is nog niet bijgewerkt. Druk opnieuw op Bijwerken als de remote terug is.", "Large": "Groot", "columns": "kolommen", "This device shows the same tiles as your first remote. Change something and it gets its own home screen.": "Dit apparaat toont dezelfde tegels als je eerste remote. Verander iets en het krijgt zijn eigen homescherm.", "This device has no infrared – the TV goes through Home Assistant.": "Dit apparaat heeft geen infrarood – de tv gaat via Home Assistant.", "Weather": "Weer", "Calendar": "Agenda", "Value (stock, crypto, sensor)": "Waarde (aandeel, crypto, sensor)", "TV mouse": "Muis voor de tv", "Vacuum": "Stofzuiger", "Vacuum screen": "Stofzuiger-scherm", "Your vacuum in Home Assistant": "Je stofzuiger in Home Assistant", "Any brand: start, pause, back to the dock, locate and the status go through Home Assistant.": "Elk merk: starten, pauzeren, terug naar het dock, zoeken en de status gaan via Home Assistant.", "Settings on the remote (optional)": "Instellingen op de remote (optioneel)", "Select entities of your vacuum – tap on the remote = next option. Start then cleans everything with them.": "Select-entiteiten van je stofzuiger – tikken op de remote = volgende stand. Start maakt dan alles schoon met die instellingen.", "Cleaning mode (vacuum / mop / both)": "Schoonmaakmodus (zuigen / dweilen / beide)", "Suction (empty = the vacuum's fan speed)": "Zuigkracht (leeg = de zuigstand van de stofzuiger)", "Mop water": "Dweilwater", "Rooms (optional)": "Kamers (optioneel)", "A tile per room cleans only that room. Up to 8.": "Een tegel per kamer maakt alleen die kamer schoon. Maximaal 8.", "Room by number": "Kamer met nummer", "Room by script": "Kamer met script", "Room number": "Kamernummer", "Room number: Dreame, Xiaomi and Roborock – NOIR picks their own action. Any other brand: a script, scene or button per room.": "Kamernummer: Dreame, Xiaomi en Roborock – NOIR kiest hun eigen actie. Elk ander merk: een script, scène of knop per kamer.", "Add a tile “Vacuum screen” on Home to open it.": "Zet op Home een tegel “Stofzuiger-scherm” om hem te openen.", "Suction": "Zuigkracht", "Mop": "Dweilen", "Dock": "Naar dock", "Locate": "Zoek"};
+const NL = {"Home": "Home", "Lights": "Verlichting", "Scenes": "Scènes", "TV": "TV", "Remote": "Remote", "TV screen": "TV", "Lights screen": "Verlichting", "Scenes screen": "Scènes", "All off": "Alles uit", "TV on/off": "TV aan/uit", "Remote settings": "Instellingen remote", "Toggle an entity": "Iets aan/uit zetten", "Run a scene or script": "Scène of script starten", "Tiles on your home screen": "Tegels op je startscherm", "Add tile": "Tegel toevoegen", "Add light": "Lamp toevoegen", "Add scene": "Scène toevoegen", "Name": "Naam", "Opens": "Opent", "Entity": "Entiteit", "Size": "Maat", "Half": "Half", "Full": "Vol", "Dimmable": "Dimbaar", "On/off": "Aan/uit", "Scene or script": "Scène of script", "Also used by": "Ook gebruikt door", "Mode": "Modus", "Language": "Taal", "Always ready": "Altijd klaar", "Longer battery": "Langer op de accu", "First-time setup": "Eerste keer instellen", "Save": "Opslaan", "Unsaved changes": "Niet opgeslagen", "Saved – the remote updates in a few seconds.": "Opgeslagen – de remote past zich zo aan.", "What you see left is what your remote shows.": "Links zie je wat je remote laat zien.", "Tap a tile to edit it": "Tik op een tegel om hem aan te passen", "Tap = on/off · hold = dim": "Tikken = aan/uit · vasthouden = dimmen", "New tile": "Nieuwe tegel", "Up": "Omhoog", "Down": "Omlaag", "Remove": "Verwijderen", "Icon": "Icoon", "Settings": "Instellingen", "Loading…": "Laden…", "Your TV in Home Assistant": "Je tv in Home Assistant", "Switching on and keys": "Aanzetten en toetsen", "No infrared": "Geen infrarood", "Everything via Home Assistant": "Alles via Home Assistant", "Test": "Testen", "On": "Aan", "Off": "Uit", "Sent – did your TV react?": "Verstuurd – reageerde je tv?", "Brand not listed? See docs/tv.md – one small file adds it.": "Merk staat er niet bij? Zie docs/tv.md – één klein bestand voegt het toe.", "Speaker (optional)": "Speaker (optioneel)", "Switches on with the TV, gets the volume keys.": "Gaat aan met de tv en krijgt de volumetoetsen.", "Sources on your remote": "Bronnen op je remote", "Tap one below to add it. Up to 8.": "Tik hieronder op een bron om hem toe te voegen. Maximaal 8.", "Choose your TV first – its inputs and apps appear here.": "Kies eerst je tv – zijn ingangen en apps verschijnen hier.", "Add by hand": "Zelf toevoegen", "Logo": "Logo", "No logo": "Geen logo", "Brands": "Merken", "General": "Algemeen", "Source": "Bron", "No sources yet": "Nog geen bronnen", "— none —": "— geen —", "Install the firmware from your browser (Chrome or Edge): connect the remote by USB and press Install.": "Installeer de firmware vanuit je browser (Chrome of Edge): sluit de remote aan via USB en druk op Installeren.", "Open the installer": "Open de installer", "Connect your phone to the Wi-Fi network “noir-remote setup” and choose your own Wi-Fi.": "Verbind je telefoon met het wifi-netwerk “noir-remote setup” en kies je eigen wifi.", "Done: Home Assistant adds the remote by itself – no keys, no files.": "Klaar: Home Assistant voegt de remote vanzelf toe – geen sleutels, geen bestanden.", "No update found on your remote yet. Remotes with firmware 0.2 install the new firmware once via the installer (USB); after that, updates come here with one button.": "Nog geen update gevonden op je remote. Een remote met firmware 0.2 installeert de nieuwe firmware één keer via de installer (USB); daarna komen updates hier, met één knop.", "Updating…": "Bijwerken…", "keep the remote close to your Wi-Fi.": "houd de remote in de buurt van je wifi.", "New firmware": "Nieuwe firmware", "now": "nu", "Up to date": "Up-to-date", "Started – the remote restarts when it is done.": "Gestart – de remote herstart als hij klaar is.", "Stable": "Stabiel", "Test channel": "Test", "Released versions": "Vrijgegeven versies", "Newest build – for testers": "Nieuwste versie – voor testers", "Airco screen": "Airco-scherm", "— choose —": "— kies —", "Home Assistant (any brand)": "Home Assistant (elk merk)", "Infrared of the remote": "Infrarood van de remote", "Room, e.g. Living room": "Kamer, bijv. Woonkamer", "Your aircos": "Je airco's", "Per room: a climate entity in Home Assistant (any brand, e.g. an ESP32 module on the airco), or the remote's own infrared.": "Per kamer: een climate-entiteit in Home Assistant (elk merk, bijvoorbeeld een ESP32-module op de airco), of de infrarood van de remote zelf.", "Add airco": "Airco toevoegen", "Via Home Assistant the remote shows the modes, fan and swing settings your airco has. Infrared: the remote remembers what it sent (the airco reports nothing back).": "Via Home Assistant toont de remote de standen, ventilator en swing die jouw airco heeft. Infrarood: de remote onthoudt wat hij stuurde (de airco meldt niets terug).", "Add a tile “Airco screen” on Home to open it.": "Zet op Home een tegel “Airco-scherm” om hem te openen.", "Cooling": "Koelen", "room": "kamer", "Audio screen": "Audio-scherm", "Your speaker in Home Assistant": "Je speaker in Home Assistant", "On/off, source and volume go to this speaker. The volume keys of the remote too.": "Aan/uit, bron en volume gaan naar deze speaker. De volumetoetsen van de remote ook.", "Choose your speaker first – its sources appear here.": "Kies eerst je speaker – zijn bronnen verschijnen hier.", "Switch your speaker on – its sources then appear here.": "Zet je speaker aan – dan verschijnen zijn bronnen hier.", "Tap one below to add it. Up to 6.": "Tik hieronder op een bron om hem toe te voegen. Maximaal 6.", "Now playing (optional)": "Nu speelt (optioneel)", "The player that shows what is playing and gets play/pause and next. Empty = the speaker itself.": "De speler die laat zien wat er speelt en play/pauze en volgende krijgt. Leeg = de speaker zelf.", "— the speaker —": "— de speaker —", "Subwoofer (optional)": "Subwoofer (optioneel)", "A number entity with the subwoofer level, e.g. the KEF's.": "Een number-entiteit met het niveau van de subwoofer, bijvoorbeeld die van de KEF.", "Add a tile “Audio screen” on Home to open it.": "Zet op Home een tegel “Audio-scherm” om hem te openen.", "Switch it on with": "Aanzetten met", "On (standard)": "Aan (standaard)", "Speaker does not switch on? Choose the source it plays the TV on – choosing a source wakes it up.": "Gaat de speaker niet aan? Kies de bron waarop hij de tv speelt – een bron kiezen maakt hem wakker.", "Checking…": "Controleren…", "not checked yet": "nog niet gecontroleerd", "Switch your TV on – its inputs and apps then appear here.": "Zet je tv aan – dan verschijnen zijn ingangen en apps hier.", "NOIR app in Home Assistant": "NOIR-app in Home Assistant", "New version": "Nieuwe versie", "Restart Home Assistant": "Home Assistant herstarten", "Downloading the update…": "Update downloaden…", "Home Assistant is restarting – this page reloads by itself.": "Home Assistant herstart – deze pagina laadt daarna vanzelf opnieuw.", "Home Assistant restarts: lights, automations and the remote are offline for about a minute. Continue?": "Home Assistant herstart: lampen, automatiseringen en de remote zijn ongeveer een minuut offline. Doorgaan?", "Not installed through HACS – update it the way you installed it.": "Niet via HACS geïnstalleerd – werk hem bij zoals je hem installeerde.", "Still waiting for Home Assistant… reload this page when it is back.": "Nog steeds wachten op Home Assistant… ververs deze pagina als hij terug is.", "The Builder, its texts and how Home Assistant talks to your remotes.": "De Builder, zijn teksten en hoe Home Assistant met je remotes praat.", "Updates": "Updates", "Update": "Bijwerken", "Everything is up to date.": "Alles is up-to-date.", "Update checks both and only does what is needed. Home Assistant only restarts when NOIR Remote itself got a new version.": "Bijwerken kijkt bij allebei en doet alleen wat nodig is. Home Assistant herstart alleen als NOIR Remote zelf een nieuwe versie kreeg.", "Press Save after changing the channel.": "Druk na het wisselen op Opslaan.", "Updating the remote…": "Remote bijwerken…", "The remote is up to date.": "De remote is bijgewerkt.", "The remote takes long – NOIR Remote itself was not updated yet. Press Update again when the remote is back.": "De remote doet er lang over – NOIR Remote zelf is nog niet bijgewerkt. Druk opnieuw op Bijwerken als de remote terug is.", "Large": "Groot", "columns": "kolommen", "This device shows the same tiles as your first remote. Change something and it gets its own home screen.": "Dit apparaat toont dezelfde tegels als je eerste remote. Verander iets en het krijgt zijn eigen homescherm.", "This device has no infrared – the TV goes through Home Assistant.": "Dit apparaat heeft geen infrarood – de tv gaat via Home Assistant.", "Weather": "Weer", "Calendar": "Agenda", "Value (stock, crypto, sensor)": "Waarde (aandeel, crypto, sensor)", "TV mouse": "Muis voor de tv", "Vacuum": "Stofzuiger", "Vacuum screen": "Stofzuiger-scherm", "Your vacuum in Home Assistant": "Je stofzuiger in Home Assistant", "Any brand: start, pause, back to the dock, locate and the status go through Home Assistant.": "Elk merk: starten, pauzeren, terug naar het dock, zoeken en de status gaan via Home Assistant.", "Settings on the remote (optional)": "Instellingen op de remote (optioneel)", "Select entities of your vacuum – tap on the remote = next option. Start then cleans everything with them.": "Select-entiteiten van je stofzuiger – tikken op de remote = volgende stand. Start maakt dan alles schoon met die instellingen.", "Cleaning mode (vacuum / mop / both)": "Schoonmaakmodus (zuigen / dweilen / beide)", "Suction (empty = the vacuum's fan speed)": "Zuigkracht (leeg = de zuigstand van de stofzuiger)", "Mop water": "Dweilwater", "Rooms (optional)": "Kamers (optioneel)", "A tile per room cleans only that room. Up to 8.": "Een tegel per kamer maakt alleen die kamer schoon. Maximaal 8.", "Room by number": "Kamer met nummer", "Room by script": "Kamer met script", "Room number": "Kamernummer", "Room number: Dreame, Xiaomi and Roborock – NOIR picks their own action. Any other brand: a script, scene or button per room.": "Kamernummer: Dreame, Xiaomi en Roborock – NOIR kiest hun eigen actie. Elk ander merk: een script, scène of knop per kamer.", "Add a tile “Vacuum screen” on Home to open it.": "Zet op Home een tegel “Stofzuiger-scherm” om hem te openen.", "Suction": "Zuigkracht", "Mop": "Dweilen", "Dock": "Naar dock", "Locate": "Zoek", "Own picture (optional)": "Eigen plaatje (optioneel)", "Own picture: instead of the logo – upload one, let the AI draw one, or make one with the tile maker (Look tab: colours and emoji).": "Eigen plaatje: in plaats van het logo – upload er een, laat de AI er een tekenen, of maak er een met de tegelmaker (tabblad Uiterlijk: kleuren en emoji).", "Look": "Uiterlijk", "The AI is making it…": "De AI maakt hem…", "No picture came back": "Er kwam geen plaatje terug", "Done.": "Klaar.", "AI": "AI", "Upload": "Uploaden", "Maker": "Maken", "Accent colour": "Accentkleur", "The focus ring, selected buttons and sliders. Empty = the skin's own colour.": "De focusring, gekozen knoppen en schuifjes. Leeg = de kleur van de skin.", "Skin colour": "Kleur van de skin", "the skin's": "die van de skin", "Background": "Achtergrond", "Your tiles": "Je tegels", "Per tile on Home: your own picture, one made by the AI, or one from the tile maker. The name stays on it.": "Per tegel op Home: je eigen plaatje, een van de AI, of een uit de tegelmaker. De naam blijft erop staan.", "Tile maker": "Tegelmaker", "Emoji or word, e.g. 🎬": "Emoji of woord, bijv. 🎬", "Choose two colours and an emoji or word, then press Maker at a tile.": "Kies twee kleuren en een emoji of woord, en druk dan bij een tegel op Maken.", "A whole set by AI": "Een hele set door AI", "Uses Home Assistant's AI Task – your own AI service (e.g. OpenAI or Google) – to draw every tile in one style.": "Gebruikt de AI-taak van Home Assistant – je eigen AI-dienst (bijv. OpenAI of Google) – om elke tegel in één stijl te tekenen.", "AI service": "AI-dienst", "— Home Assistant's default —": "— standaard van Home Assistant —", "No AI Task yet: add an AI integration that can make pictures (e.g. OpenAI or Google Generative AI) under Settings > Devices & services.": "Nog geen AI-taak: voeg een AI-integratie toe die plaatjes kan maken (bijv. OpenAI of Google Generative AI) onder Instellingen > Apparaten en diensten.", "Style": "Stijl", "e.g. dark film noir, gold light, minimal": "bijv. donkere film noir, gouden licht, minimaal", "Background too": "Achtergrond ook", "Make the set": "Maak de set", "Each picture costs a little with your AI service. Press Save afterwards – the remote fetches the pictures by itself.": "Elk plaatje kost een beetje bij je AI-dienst. Druk daarna op Opslaan – de remote haalt de plaatjes zelf op.", "Press Save – the remote fetches the pictures by itself.": "Druk op Opslaan – de remote haalt de plaatjes zelf op."};
 let LANG = "nl";
 let PACKS = {};   // de/fr/es... from NOIR Remote (languages/*.json): {builder: {English: text}, remote: {Dutch: text}}
 const L = (en) => (LANG === "nl" ? NL[en] : PACKS[LANG]?.builder?.[en]) || en;
@@ -230,7 +230,8 @@ class NoirBuilder extends HTMLElement {
     const now = new Date(), clock = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
     const box = g ? `width:${g.wd}px;height:${g.hd}px` : "", body = g ? `width:${g.full}px;height:${g.hd - 84}px` : "";
     const foot = g ? `top:${g.hd - 50}px;left:${(g.wd - 216) / 2}px;right:auto;width:216px` : "";
-    const v = `<div class="noirv" style="${box}"><div class="nvbar"><span>${clock}</span>82%</div>
+    const bgp = this._thumb(this.s.model.look?.bg);
+    const v = `<div class="noirv" style="${box}${bgp ? `;background:linear-gradient(rgba(0,0,0,.25),rgba(0,0,0,.25)),url(${bgp}) center/cover` : ""}"><div class="nvbar"><span>${clock}</span>82%</div>
       <div class="nvbody" style="${body}">${title}${inner}</div>
       <div class="nvfoot" style="${foot}"><span class="nvk"><ha-icon icon="mdi:arrow-left"></ha-icon>${P("Terug", "Back")}</span><span class="nvk"><ha-icon icon="mdi:home"></ha-icon>${P("Thuis", "Home")}</span></div></div>`;
     if (!g || g.wd <= 260) return v;
@@ -301,6 +302,114 @@ class NoirBuilder extends HTMLElement {
       ${this._sel("sub", au.sub, ["number", "input_number"], at)}</div>`;
     return { preview, hint: L("Add a tile “Audio screen” on Home to open it."), body: c1 + c2 + c3 + c4 };
   }
+  // ---- Look: your accent colour, background and tile pictures - uploaded, made by an AI (Home Assistant's AI Task,
+  // your own AI service) or drawn here with the tile maker. Pictures live in Home Assistant (images.py).
+  _lookM() {
+    const m = this.s.model;
+    m.look ||= { accent: "", bg: "", ai: "", prompt: "" };
+    return m.look;
+  }
+  _thumb(id) {
+    if (!id) return "";
+    this.s.thumbs ||= {};
+    if (this.s.thumbs[id] === undefined) {   // ask once, draw again when it is there
+      this.s.thumbs[id] = "";
+      this._hass.callWS({ type: "noir_remote/image_thumbs", ids: [id] }).then((r) => { Object.assign(this.s.thumbs, r.thumbs || {}); this._render(); }).catch(() => {});
+    }
+    return this.s.thumbs[id];
+  }
+  async _store(blob) {   // a picture (file, AI result, tile maker) -> its id in Home Assistant
+    const data = await new Promise((ok, bad) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = bad; r.readAsDataURL(blob); });
+    const r = await this._hass.callWS({ type: "noir_remote/image_upload", data });
+    this.s.thumbs ||= {};
+    Object.assign(this.s.thumbs, r.thumbs || {});
+    return r.id;
+  }
+  _setPic(target, id) {   // target "bg" or a home tile index
+    if (target === "bg") this._lookM().bg = id;
+    else {
+      const t = target.startsWith("app:") ? this.s.model.tv.apps[Number(target.slice(4))] : this._tiles(true)[Number(target)];
+      if (t) { if (id) t.img = id; else delete t.img; }
+    }
+    this._touch();
+    this._render();
+  }
+  async _aiPic(target) {
+    const lk = this._lookM(), say = (t, err) => { this.s.lookMsg = t; this.s.lookErr = !!err; this._render(); };
+    const style = lk.prompt || "dark, calm, minimal, cinematic, noir";
+    const tiles = this._tiles(true);
+    const app = target.startsWith("app:") ? this.s.model.tv.apps[Number(target.slice(4))] : null;
+    const what = target === "bg" ? `A portrait phone wallpaper (3:4), ${style}. Dark enough for white text on top. No text, no letters.`
+      : app ? `A wide tile picture for the TV source "${app.name}", ${style}. One clear subject, no text, no letters, no border.`
+      : `A square app tile illustration for "${tiles[Number(target)]?.label || "tile"}", ${style}. One clear subject, no text, no letters, no border.`;
+    say(L("The AI is making it…"));
+    try {
+      const r = await this._hass.callService("ai_task", "generate_image", { task_name: "NOIR tile", instructions: what, ...(lk.ai ? { entity_id: lk.ai } : {}) }, undefined, false, true);
+      const url = r?.response?.url;
+      if (!url) throw new Error(L("No picture came back"));
+      this._setPic(target, await this._store(await (await fetch(url)).blob()));
+      say(L("Done."));
+    } catch (e) { say(`${L("AI")}: ${e?.message || e}`, true); }
+  }
+  async _aiAll() {
+    const tiles = this._tiles(true);
+    for (let i = 0; i < tiles.length; i++) {
+      if (["weather", "calendar", "value"].includes(tiles[i].opens)) continue;   // info tiles show their own data
+      this.s.lookMsg = `${L("The AI is making it…")} ${i + 1}/${tiles.length}`;
+      this._render();
+      await this._aiPic(String(i));
+      if (this.s.lookErr) return;
+    }
+    if (this.s.lookBg) await this._aiPic("bg");
+  }
+  _makeTile(i) {   // the tile maker: a gradient and an emoji or a word, drawn here
+    const t = String(i).startsWith("app:") ? this.s.model.tv.apps[Number(String(i).slice(4))] : this._tiles(true)[Number(i)];
+    const mk = String(t?.label || t?.name || "");
+    const c = document.createElement("canvas");
+    c.width = 480; c.height = 320;
+    const x = c.getContext("2d"), g = x.createLinearGradient(0, 0, 480, 320);
+    g.addColorStop(0, this.s.mk1 || "#2b3440"); g.addColorStop(1, this.s.mk2 || "#07080a");
+    x.fillStyle = g; x.fillRect(0, 0, 480, 320);
+    const mark = this.s.mkText || mk.slice(0, 1) || "★";
+    x.fillStyle = "rgba(255,255,255,.92)"; x.textAlign = "center"; x.textBaseline = "middle";
+    x.font = `${[...mark].length <= 2 ? 150 : 72}px Inter, Roboto, "Segoe UI Emoji", "Apple Color Emoji", sans-serif`;
+    x.fillText(mark, 240, 150);
+    c.toBlob(async (b) => { this._setPic(i, await this._store(b)); }, "image/png");
+  }
+  _picRow(target, id, label) {   // a picture row: thumbnail, Upload, AI, tile maker (not for the background), remove
+    return `<div class="row lights" style="align-items:center">
+      <span style="width:64px;height:42px;border-radius:8px;background:${this._thumb(id) ? `url(${this._thumb(id)}) center/cover` : "#1a1c20"};border:1px solid #333"></span>
+      <b style="flex:1">${esc(label)}</b>
+      <label class="btn"><ha-icon icon="mdi:upload"></ha-icon>${L("Upload")}<input type="file" accept="image/*" data-l="pic" data-f="file" data-i="${target}" hidden></label>
+      <button class="btn" data-a="aipic" data-i="${target}"><ha-icon icon="mdi:creation"></ha-icon>AI</button>
+      ${target !== "bg" ? `<button class="btn" data-a="mktile" data-i="${target}"><ha-icon icon="mdi:brush"></ha-icon>${L("Maker")}</button>` : ""}
+      ${id ? `<button class="btn" data-a="delpic" data-i="${target}"><ha-icon icon="mdi:close"></ha-icon></button>` : ""}</div>`;
+  }
+  _look() {
+    const lk = this._lookM(), tiles = this._tiles(true), st = this._hass?.states || {};
+    const pic = (target, id, label) => this._picRow(target, id, label);
+    const ais = Object.keys(st).filter((e) => e.startsWith("ai_task."));
+    const c1 = `<div class="card"><h3>1 · ${L("Accent colour")}</h3><p>${L("The focus ring, selected buttons and sliders. Empty = the skin's own colour.")}</p>
+      <div class="bar"><input type="color" data-l="look" data-i="0" data-f="accent" value="${esc(lk.accent || "#bfc2c9")}">
+      <button class="btn" data-a="accent_reset">${L("Skin colour")}</button><span class="muted">${esc(lk.accent || L("the skin's"))}</span></div></div>`;
+    const c2 = `<div class="card"><h3>2 · ${L("Background")}</h3>${pic("bg", lk.bg, L("Background"))}</div>`;
+    const c3 = `<div class="card"><h3>3 · ${L("Your tiles")}</h3><p>${L("Per tile on Home: your own picture, one made by the AI, or one from the tile maker. The name stays on it.")}</p>
+      ${tiles.map((t, i) => ["weather", "calendar", "value"].includes(t.opens) ? "" : pic(String(i), t.img, t.label || L("New tile"))).join("")}
+      <h4>${L("Tile maker")}</h4><div class="bar"><input type="color" data-l="mk" data-i="0" data-f="mk1" value="${esc(this.s.mk1 || "#2b3440")}">
+      <input type="color" data-l="mk" data-i="0" data-f="mk2" value="${esc(this.s.mk2 || "#07080a")}">
+      <input data-l="mk" data-i="0" data-f="mkText" value="${esc(this.s.mkText || "")}" maxlength="12" placeholder="${L("Emoji or word, e.g. 🎬")}"></div>
+      <p class="note">${L("Choose two colours and an emoji or word, then press Maker at a tile.")}</p></div>`;
+    const c4 = `<div class="card"><h3>4 · ${L("A whole set by AI")}</h3>
+      <p>${L("Uses Home Assistant's AI Task – your own AI service (e.g. OpenAI or Google) – to draw every tile in one style.")}</p>
+      ${ais.length ? `<label class="field"><span>${L("AI service")}</span><select data-l="look" data-i="0" data-f="ai"><option value="">${L("— Home Assistant's default —")}</option>${ais.map((e) => `<option value="${esc(e)}" ${e === lk.ai ? "selected" : ""}>${esc(st[e]?.attributes?.friendly_name || e)}</option>`).join("")}</select></label>`
+        : `<p class="note">${L("No AI Task yet: add an AI integration that can make pictures (e.g. OpenAI or Google Generative AI) under Settings > Devices & services.")}</p>`}
+      <label class="field"><span>${L("Style")}</span><input data-l="look" data-i="0" data-f="prompt" value="${esc(lk.prompt || "")}" maxlength="200" placeholder="${L("e.g. dark film noir, gold light, minimal")}" style="width:100%"></label>
+      <div class="bar"><label><input type="checkbox" data-l="lookbg" data-i="0" data-f="on" ${this.s.lookBg ? "checked" : ""}> ${L("Background too")}</label>
+      <button class="btn primary" data-a="aiall" ${ais.length ? "" : "disabled"}><ha-icon icon="mdi:creation"></ha-icon>${L("Make the set")}</button>
+      ${this.s.lookMsg ? `<span class="${this.s.lookErr ? "dirty" : "ok"}">${esc(this.s.lookMsg)}</span>` : ""}</div>
+      <p class="note">${L("Each picture costs a little with your AI service. Press Save afterwards – the remote fetches the pictures by itself.")}</p></div>`;
+    return { preview: this._home().preview, hint: L("Press Save – the remote fetches the pictures by itself."), body: c1 + c2 + c3 + c4 };
+  }
   // ---- Vacuum: any robot vacuum; settings are select entities of the vacuum, rooms a room number or a script ----
   _vac() {
     const m = this.s.model;
@@ -363,6 +472,8 @@ class NoirBuilder extends HTMLElement {
       const es = INFO[t.opens] && this._hass.states[t.entity], at_ = es?.attributes || {};
       const live = !es ? "" : t.opens === "weather" ? `${Math.round(at_.temperature ?? 0)}°`
         : t.opens === "calendar" ? (at_.message || "") : `${es.state}${at_.unit_of_measurement ? " " + at_.unit_of_measurement : ""}`;
+      const art = this._thumb(t.img);
+      if (art) return `<span class="nvk big ${sel === i ? "sel" : ""}" data-a="pick" data-i="${i}" style="left:${p.x}px;top:${top + p.y}px;width:${p.w}px;height:${p.h}px;background:url(${art}) center/cover;justify-content:flex-end;padding:0;overflow:hidden"><b style="background:rgba(0,0,0,.55);width:100%;padding:3px 8px;box-sizing:border-box">${esc(t.label)}</b></span>`;
       return `<span class="nvk big ${sel === i ? "sel" : ""}" data-a="pick" data-i="${i}" style="left:${p.x}px;top:${top + p.y}px;width:${p.w}px;height:${p.h}px"><ha-icon icon="${esc(haIcon(t.icon))}"></ha-icon>${live ? `<b style="font-size:18px">${esc(live)}</b>` : ""}<b>${esc(t.label)}</b></span>`;
     }).join("");
     const head = g.big ? `<b class="nvt" style="font-size:44px;font-weight:300">${String(new Date().getHours()).padStart(2, "0")}:${String(new Date().getMinutes()).padStart(2, "0")}</b>`
@@ -457,7 +568,8 @@ class NoirBuilder extends HTMLElement {
     };
     const rows = apps.map((a, i) => `<div class="row apps">${logoSel(i, a.logo)}
       <input data-l="apps" data-i="${i}" data-f="name" value="${esc(a.name)}" maxlength="20" placeholder="${L("Name")}">
-      <span class="muted" title="${L("Source")}">${esc(a.source)}</span>${this._acts("apps", i, apps.length)}</div>`).join("");
+      <span class="muted" title="${L("Source")}">${esc(a.source)}</span>${this._acts("apps", i, apps.length)}</div>
+      <div style="margin:-4px 0 8px 60px">${this._picRow("app:" + i, a.img, L("Own picture (optional)"))}</div>`).join("");
     const used = new Set(apps.map((a) => a.source));
     // Many TVs (LG, Samsung) only report their inputs and apps while they are on: remember the last list we saw.
     const ck = `noir_sources_${tv.entity}`;
@@ -467,7 +579,8 @@ class NoirBuilder extends HTMLElement {
     const chips = !tv.entity ? `<p class="note">${L("Choose your TV first – its inputs and apps appear here.")}</p>`
       : `${!list.length ? `<p class="note">${L("Switch your TV on – its inputs and apps then appear here.")}</p>` : ""}<div class="chips">${avail.map((x) => `<button class="chip" data-a="addsrc" data-v="${esc(x)}" ${apps.length >= 8 ? "disabled" : ""}><ha-icon icon="mdi:plus"></ha-icon>${esc(x)}</button>`).join("")}
          <button class="chip" data-a="addsrc" data-v="" ${apps.length >= 8 ? "disabled" : ""}><ha-icon icon="mdi:pencil-plus-outline"></ha-icon>${L("Add by hand")}</button></div>`;
-    const c4 = `<div class="card"><h3>4 · ${L("Sources on your remote")}</h3><p>${L("Tap one below to add it. Up to 8.")}</p>${rows}${chips}</div>`;
+    const c4 = `<div class="card"><h3>4 · ${L("Sources on your remote")}</h3><p>${L("Tap one below to add it. Up to 8.")}</p>${rows}${chips}
+      <p class="note">${L("Own picture: instead of the logo – upload one, let the AI draw one, or make one with the tile maker (Look tab: colours and emoji).")}</p>${this.s.lookMsg ? `<p class="${this.s.lookErr ? "dirty" : "ok"}">${esc(this.s.lookMsg)}</p>` : ""}</div>`;
     const noIr = `<div class="card"><h3>2 · ${L("Switching on and keys")}</h3><p class="note">${L("This device has no infrared – the TV goes through Home Assistant.")}</p></div>`;
     return { preview, hint: "", body: c1 + (this._has("ir") ? c2 : noIr) + c3 + c4 };
   }
@@ -496,7 +609,7 @@ class NoirBuilder extends HTMLElement {
     const m = this.s.model;
     if (!m) { this.shadowRoot.innerHTML = `<style>${CSS}</style><div class="wrap"><h1>NOIR Builder</h1><p class="sub">${esc(this.s.msg || "Loading…")}</p></div>`; return; }
     LANG = m.lang || "nl";
-    const t = { home: this._home, lights: this._lights, scenes: this._scenes, tv: this._tv, audio: this._audio, airco: this._airco, vacuum: this._vacuum, remote: this._remote }[this.s.tab].call(this);
+    const t = { home: this._home, lights: this._lights, scenes: this._scenes, tv: this._tv, audio: this._audio, airco: this._airco, vacuum: this._vacuum, look: this._look, remote: this._remote }[this.s.tab].call(this);
     const y = this.scrollTop;   // the panel scrolls itself (Home Assistant gives it a fixed height)
     this.shadowRoot.innerHTML = `<style>${CSS}</style><div class="wrap">
       <div class="top">${this._narrow ? "<ha-menu-button></ha-menu-button>" : ""}<h1>NOIR Builder</h1></div><p class="sub">${L("What you see left is what your remote shows.")}</p>
@@ -538,6 +651,11 @@ class NoirBuilder extends HTMLElement {
       if (au.sources.length < 6 && !au.sources.some((x) => x.source === src)) au.sources.push({ name: src.slice(0, 14), source: src });
       this._touch();
     }
+    else if (a === "aipic") { this._aiPic(b.dataset.i); return; }
+    else if (a === "aiall") { this._aiAll(); return; }
+    else if (a === "mktile") { this._makeTile(b.dataset.i); return; }
+    else if (a === "delpic") { this._setPic(b.dataset.i, ""); return; }
+    else if (a === "accent_reset") { this._lookM().accent = ""; this._touch(); }
     else if (a === "addvroom") {
       const r = this._vac().rooms;
       if (r.length < 8) r.push({ name: b.dataset.n.slice(0, 16), seg: Number(b.dataset.v) });
@@ -739,6 +857,14 @@ class NoirBuilder extends HTMLElement {
   _change(e) {
     const t = e.target, l = t.dataset.l, f = t.dataset.f;
     if (!l || !f) return;
+    if (l === "pic" && t.files?.[0]) {   // an upload: store it in Home Assistant, put it on the tile / background
+      const target = t.dataset.i;
+      this._store(t.files[0]).then((id) => this._setPic(target, id)).catch((err) => { this.s.lookMsg = String(err?.message || err); this.s.lookErr = true; this._render(); });
+      return;
+    }
+    if (l === "mk") { this.s[f] = String(t.value); return; }
+    if (l === "lookbg") { this.s.lookBg = t.checked; return; }
+    if (l === "look") { this._lookM()[f] = String(t.value).trim(); this._touch(); this._render(); return; }
     const m = this.s.model, i = Number(t.dataset.i);
     const v = t.type === "checkbox" ? t.checked : String(t.value).trim();
     const st = this._hass?.states || {};
