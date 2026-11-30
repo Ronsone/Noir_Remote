@@ -16,12 +16,13 @@ struct Tv : Module {
   std::string speaker_source;   // some speakers (KEF LSX II) only wake up by choosing a source
   int held{0};
   uint32_t held_next{0};
+  uint32_t home_at{0};   // Home key once on the TV screen: send the TV's Home at this time (unless pressed again)
 
   const char *name() const override { return "tv"; }
 
   static bool arrow(int k) { return k == 14 || k == 35 || k == 15 || k == 32; }
   static bool repeats(int k) { return arrow(k) || k == 33 || k == 43; }   // hold = repeat (arrows, volume)
-  static bool nav(int k) { return arrow(k) || k == 34 || k == 31 || k == 13 || k == 3 || k == 45; }   // remote navigation elsewhere
+  static bool nav(int k) { return arrow(k) || k == 34 || k == 31 || k == 13 || k == 3; }   // remote navigation elsewhere
   static bool on_screen() { return noir::st().cur_screen == noir::S_TV; }
   static const std::string &entity() { return noir::tv::entity_ref(); }
   int code(int k) const { auto it = keys.find(k); return it == keys.end() ? -1 : it->second; }
@@ -101,18 +102,26 @@ struct Tv : Module {
     if (noir::speaker_e::key_in(k, pressed)) return true;   // volume / mute -> speaker (with repeat)
     if (!pressed) { held = 0; return false; }
     if (k == 102) { action(noir::TV_POWER); return true; }   // power key
-    const int c = code(k);
-    if (k == 45 && on_screen() && c < 0 && !entity().empty()) {   // TV Home without infrared: through the LG integration
-      ha("webostv.button", {{"entity_id", entity()}, {"button", "HOME"}});
+    if (k == 41) {   // Home key on the TV screen: once = the TV's Home, twice quickly = NOIR Home (elsewhere: module Home)
+      if (!on_screen()) return false;
+      if (home_at != 0) { home_at = 0; noirapp::action(noir::HOME); }
+      else home_at = millis() + 400;   // wait a moment: a second press makes it NOIR Home
       return true;
     }
+    const int c = code(k);
     if (c < 0) return false;
     if (!on_screen() && nav(k)) return false;   // outside the TV screen these navigate the remote
     ir.send(c);                                  // the rest (media, channel, colour, volume) reaches the TV everywhere
     if (repeats(k)) { held = k; held_next = millis() + 450; }
     return true;
   }
+  void tv_home() {   // infrared when the profile has it, otherwise the LG integration
+    const int c = code(41);
+    if (c >= 0) ir.send(c);
+    else if (!entity().empty()) ha("webostv.button", {{"entity_id", entity()}, {"button", "HOME"}});
+  }
   void tick(uint32_t now) override {
+    if (home_at != 0 && (int32_t) (now - home_at) >= 0) { home_at = 0; if (on_screen()) tv_home(); }
     noir::speaker_e::repeat_tick(now);
     if (held != 0 && (on_screen() || !nav(held)) && (int32_t) (now - held_next) >= 0) {   // hold = repeat
       ir.send(code(held));

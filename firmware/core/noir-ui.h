@@ -1417,7 +1417,7 @@ inline const char *name_lbl(int t) {   // names as used by NOIR (const.py KEYCOD
                case 41: return "Home"; case 2: return "Play"; case 5: return "Stop"; case 4: return "Terugspoelen";
                case 11: return "Vooruitspoelen"; case 42: return "Kanaal +"; case 22: return "Kanaal -";
                case 23: return "Rood"; case 25: return "Groen"; case 24: return "Geel"; case 21: return "Blauw";
-               case 33: return "Volume +"; case 43: return "Volume -"; case 44: return "Mute"; case 45: return "TV Home"; case 102: return "Aan/uit";
+               case 33: return "Volume +"; case 43: return "Volume -"; case 44: return "Mute"; case 102: return "Aan/uit";
                default: return nullptr; }
 }
 inline void show() {
