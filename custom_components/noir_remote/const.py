@@ -14,7 +14,7 @@ LOGOS = json.loads((_HERE / "logos.json").read_text())
 KEYCODES = {"up": 14, "down": 35, "left": 15, "right": 32, "ok": 34, "back": 13, "menu": 3, "info": 31,
             "play": 2, "stop": 5, "rewind": 4, "ff": 11, "ch_up": 42, "ch_down": 22,
             "red": 23, "green": 25, "yellow": 24, "blue": 21, "vol_up": 33, "vol_down": 43, "mute": 44,
-            "home": 45}   # 45 = TV Home (the remote's own Home key 41 stays NOIR Home)
+            "home": 41}   # Home key: on the TV screen once = TV Home, twice = NOIR Home
 # Boards NOIR knows: name for the Builder + its key codes (the TV keys by infrared map onto these).
 # A device reports its board, screen size and capabilities when it fetches its screens (firmware 0.7.6+).
 BOARDS = {
