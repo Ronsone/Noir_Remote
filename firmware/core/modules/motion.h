@@ -1,7 +1,10 @@
 #pragma once
-// Motion sensor finder: which accelerometer / IMU (if any) sits on the I2C bus. Reads the chip's ID register at the
-// usual addresses and names it - first step towards "screen on when you pick it up". Shown in Home Assistant as the
-// diagnostic "Motion sensor" (board file). Only reads, writes nothing.
+// Motion: "screen on when you pick it up".
+//  - find(): which accelerometer / IMU sits on the I2C bus (ID register at the usual addresses) - Home Assistant shows
+//    it as the diagnostic "Motion sensor". Only reads.
+//  - moved(): a LIS3DH / LIS2DH12 (the Rev6 has one at 0x19) set up once as a motion detector - 10 Hz low-power,
+//    gravity filtered out, a jolt above ~130 mg on any axis - and asked every 100 ms whether it moved. The board calls
+//    it and wakes the screen (as a touch does); moving it keeps the screen on.
 #include "core.h"
 namespace noirapp {
 namespace motion {
@@ -50,6 +53,44 @@ template <typename Bus> inline std::string find(Bus *bus) {
     seen += b;
   }
   return (out.empty() ? std::string("none known") : out) + " | bus: " + seen;
+}
+
+// LIS3DH / LIS2DH12 as a motion detector (registers from the ST datasheets)
+struct Lis { int addr{-1}; bool tried{false}; };
+inline Lis &lis() { static Lis l; return l; }
+template <typename Bus> inline bool reg_(Bus *bus, uint8_t a, uint8_t r, uint8_t v) {
+  const uint8_t b[2] = {r, v};
+  return bus->write_readv(a, b, 2, nullptr, 0) == esphome::i2c::ERROR_OK;
+}
+template <typename Bus> inline bool start_(Bus *bus) {
+  Lis &l = lis();
+  l.tried = true;
+  for (uint8_t a : {(uint8_t) 0x19, (uint8_t) 0x18}) {
+    uint8_t who = 0, r = 0x0F;
+    if (bus->write_readv(a, &r, 1, &who, 1) != esphome::i2c::ERROR_OK || who != 0x33) continue;
+    const bool ok = reg_(bus, a, 0x20, 0x2F)      // CTRL_REG1: 10 Hz, low power, X Y Z on
+                    && reg_(bus, a, 0x21, 0x01)   // CTRL_REG2: high-pass (no gravity) for interrupt 1
+                    && reg_(bus, a, 0x22, 0x40)   // CTRL_REG3: interrupt 1 also on the INT1 pin
+                    && reg_(bus, a, 0x23, 0x00)   // CTRL_REG4: +-2 g
+                    && reg_(bus, a, 0x24, 0x08)   // CTRL_REG5: latch interrupt 1 until INT1_SRC is read
+                    && reg_(bus, a, 0x32, 0x08)   // INT1_THS: 8 x 16 mg = ~130 mg
+                    && reg_(bus, a, 0x33, 0x00)   // INT1_DURATION: at once
+                    && reg_(bus, a, 0x30, 0x2A);  // INT1_CFG: X, Y or Z high
+    uint8_t ref = 0x26, junk = 0;
+    bus->write_readv(a, &ref, 1, &junk, 1);       // REFERENCE read: resets the high-pass filter
+    if (ok) { l.addr = a; ESP_LOGI("noir", "Motion: LIS3DH/LIS2DH12 at 0x%02X - screen on when picked up", a); }
+    return ok;
+  }
+  return false;
+}
+// true once per movement
+template <typename Bus> inline bool moved(Bus *bus) {
+  Lis &l = lis();
+  if (bus == nullptr) return false;
+  if (l.addr < 0) { if (!l.tried) start_(bus); return false; }
+  uint8_t r = 0x31, src = 0;   // INT1_SRC: bit 6 = an event (reading it clears the latch)
+  if (bus->write_readv((uint8_t) l.addr, &r, 1, &src, 1) != esphome::i2c::ERROR_OK) return false;
+  return (src & 0x40) != 0;
 }
 
 }  // namespace motion
