@@ -27,14 +27,15 @@
 | | |
 |---|---|
 | **Home** | Big tiles. You choose what each one opens. |
-| **TV** | Any TV in Home Assistant. Your inputs and apps as tiles with their logo. Keys by infrared. **Mouse** (LG webOS): a touchpad screen moves the TV's cursor – drag, tap to click, a strip to scroll; open it with the mouse button on the TV screen or a *TV mouse* tile. |
+| **TV** | Any TV in Home Assistant. Your inputs and apps as tiles with their logo. Keys by infrared. **Mouse** (LG webOS): a touchpad screen moves the TV's cursor – drag, tap to click, a strip to scroll (like a phone); open it with the mouse button on the TV screen, a *TV mouse* tile or key 45. **Keyboard** (LG webOS): type in the TV's search boxes with a letter wheel – swipe it or use up/down (hold = faster), OK types, left deletes, right is a space. |
 | **Lights** | Tap = on/off, hold = dim. |
 | **Scenes** | Your scenes and scripts, plus *All off*. |
 | **Audio** | Your speaker: on/off, its sources, volume, subwoofer and what is playing. Play/pause and next with the remote's keys. |
 | **Airco** | One or more aircos (rooms): a dial around the temperature, modes, fan and swing. Any airco in Home Assistant, or the remote's own infrared (Mitsubishi Heavy). |
+| **Keys** | **Home (41)**: on the TV screen once = the TV's Home menu, twice = NOIR Home; elsewhere NOIR Home. **Key 45**: once = the TV mouse, twice = switch between mouse and keyboard. Volume and mute reach your speaker or TV on every screen. |
 | **D-pad** | The screen you see decides: on the TV screen the arrows go to the TV, on the Airco screen they set temperature and mode, everywhere else a focus ring moves over the buttons and sliders – OK presses, hold OK = long press, left/right moves a slider. |
 | **Settings** | On the remote: **Full** (always ready) or **Eco** (longer battery), four skins, Wi-Fi, a button test. |
-| **Battery** | Never runs flat: below 5 % it says *Battery almost empty – charge me* and sleeps (Wi-Fi and screen off). It looks every 15 minutes and starts by itself once it is charging or has enough again. |
+| **Battery** | Never runs flat: below 5 % it says *Battery almost empty – charge me* and sleeps (Wi-Fi and screen off). The power key wakes it; it also looks every 15 minutes and starts by itself once it is charging or has enough again. Plug in the charger and a **charging screen** shows the clock and the battery % (a tap or key closes it). In Home Assistant: battery %, voltage, charge rate, and *Test battery sleep*. |
 
 What comes next – updating locally through Home Assistant, more remotes, Italian, heating – is in the [roadmap](docs/roadmap.md). Which tiles your home screen shows is up to you: add and remove them in the NOIR Builder.
 
@@ -148,7 +149,7 @@ firmware/
     noir-ui.h         the screens (shared with the simulator)
     mdi_icons.h       the icons NOIR Builder offers (tools/check_icons.py keeps the font in sync)
     noir-app.h        starts the modules
-    modules/          one file per feature: core, home, lights, scenes, tv, audio, airco, nav
+    modules/          one file per feature: core, home, lights, scenes, tv, audio, airco, mouse (+ keyboard), info, power, nav
   boards/rev6.yaml    OpenRemote Rev6 hardware: display, touch, keys, infrared, battery + its capabilities
   components/         Rev6 drivers (from ESPHomeRemote by Aggro600)
   logos/              logos for TV sources (made by tools/make_logos.py)
