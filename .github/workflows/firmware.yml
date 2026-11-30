@@ -3,6 +3,7 @@
 #   test    firmware/beta/manifest.json  = the newest build, published by "Run workflow" (testers, NOIR Builder > Test)
 # Stable only changes when you release - either way:
 #   GitHub > Actions > Firmware > Run workflow > tick "Make it stable" > Run   (makes the release v<version> itself)
+#   ... or tick "pre-release" for a test release of the app (HACS beta) next to the test channel
 #   GitHub > Releases > Draft a new release > tag v<version> (same as substitutions: version in firmware/noir-remote.yaml) > Publish
 # Then it is published on GitHub Pages:
 #   https://ronsone.github.io/Noir_Remote/                         installer (USB, from the browser)
@@ -20,6 +21,10 @@ on:
     inputs:
       stable:
         description: "Make it stable: release v<version> from firmware/noir-remote.yaml for everyone"
+        type: boolean
+        default: false
+      prerelease:
+        description: "Also a pre-release v<version>-beta.<run> (HACS: show beta versions) - for testing the Builder; stable stays"
         type: boolean
         default: false
 
@@ -94,6 +99,14 @@ jobs:
             cp out/firmware/beta/firmware.* out/firmware/ && manifest out/firmware "$version"
           fi
           cat out/firmware/manifest.json; echo; cat out/firmware/beta/manifest.json
+      - name: Pre-release for testers   # the app (NOIR Builder) for HACS with "show beta versions"; never the stable
+        if: inputs.prerelease && env.NOIR_STABLE != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "v$NOIR_VERSION" --target "$GITHUB_SHA" --prerelease --title "NOIR Remote $NOIR_VERSION (test)" \
+            --notes "Test version - stable stays the latest release. App: HACS > NOIR Remote > Redownload > show beta versions. Firmware: NOIR Builder > Remote > Test." \
+            out/firmware/beta/firmware.ota.bin out/firmware/beta/firmware.factory.bin
       - uses: actions/upload-pages-artifact@v3
         with:
           path: out
