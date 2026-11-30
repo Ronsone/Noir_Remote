@@ -280,6 +280,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         vol.Optional("dx", default=0): vol.Coerce(int), vol.Optional("dy", default=0): vol.Coerce(int),
         vol.Optional("scroll", default=0): vol.Coerce(int), vol.Optional("click", default=0): vol.Coerce(int),
         vol.Optional("entity_id"): str}))
+    async def keyboard(call) -> None:   # the remote's keyboard screen -> the TV's on-screen keyboard (pointer.py)
+        cur: NoirData = hass.data[DOMAIN]
+        d = call.data
+        await pointer.text(hass, d.get("entity_id") or cur.model.get("tv", {}).get("entity", ""),
+                           d.get("text", ""), bool(d.get("enter", 0)), d.get("delete", 0))
+
+    hass.services.async_register(DOMAIN, "text", keyboard, schema=vol.Schema({
+        vol.Optional("text", default=""): str, vol.Optional("enter", default=0): vol.Coerce(int),
+        vol.Optional("delete", default=0): vol.Coerce(int), vol.Optional("entity_id"): str}))
     if first:   # views and paths can't be unregistered - only once per HA start
         hass.http.register_view(ConfigView())
         hass.http.register_view(StatesView())

@@ -213,6 +213,11 @@
   "De muis werkt met een LG webOS-tv": "El ratón funciona con una tele LG webOS",
   "Accu bijna leeg – laad me op": "Batería casi vacía – cárgame",
   "Opladen": "Cargando",
-  "Vol": "Lleno"
+  "Vol": "Lleno",
+  "Toetsenbord": "Teclado",
+  "Wis": "Borrar",
+  "Spatie": "Espacio",
+  "Typ": "Escribir",
+  "Op/neer = letter · OK = typen": "Arriba/abajo = letra · OK = escribir"
  }
 }

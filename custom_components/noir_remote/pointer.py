@@ -28,16 +28,8 @@ def supported(hass: HomeAssistant, entity: str) -> bool:
 
 
 async def send(hass: HomeAssistant, entity: str, dx: int = 0, dy: int = 0, scroll: int = 0, click: bool = False) -> None:
-    e = _entry(hass, entity)
-    if e is None or e.domain != "webostv":
-        if entity not in _warned:
-            _warned.add(entity)
-            _LOGGER.warning("NOIR mouse: %s is not an LG webOS TV - the mouse works with LG webOS for now", entity or "no TV chosen")
-        return
-    rd = getattr(e, "runtime_data", None)
-    client = getattr(rd, "client", rd)   # newer Home Assistant: a coordinator with .client; older: the client itself
+    client = _client(hass, entity)
     if client is None:
-        _warn("no-client", "NOIR mouse: the LG integration has no connection to %s (is the TV on?)", entity)
         return
     try:
         if dx or dy:
@@ -49,6 +41,36 @@ async def send(hass: HomeAssistant, entity: str, dx: int = 0, dy: int = 0, scrol
         _warned.discard("send-error")
     except Exception as err:  # noqa: BLE001 - TV off or not connected: the next move tries again
         _warn("send-error", "NOIR mouse: the TV did not take it: %s", err)
+
+
+async def text(hass: HomeAssistant, entity: str, text: str = "", enter: bool = False, delete: int = 0) -> None:
+    """The remote's keyboard screen -> the TV's on-screen keyboard (a search box must be open on the TV)."""
+    client = _client(hass, entity)
+    if client is None:
+        return
+    try:
+        if delete:
+            await client.request("com.webos.service.ime/deleteCharacters", {"count": int(delete)})
+        if text:
+            await client.request("com.webos.service.ime/insertText", {"text": text, "replace": 0})
+        if enter:
+            await client.request("com.webos.service.ime/sendEnterKey")
+        _warned.discard("text-error")
+    except Exception as err:  # noqa: BLE001 - no text box open on the TV, or the TV is off
+        _warn("text-error", "NOIR keyboard: the TV did not take it (is a text box open?): %s", err)
+
+
+def _client(hass: HomeAssistant, entity: str):
+    """The LG client behind the TV's media_player, or None (with a warning once)."""
+    e = _entry(hass, entity)
+    if e is None or e.domain != "webostv":
+        _warn(entity or "none", "NOIR mouse/keyboard: %s is not an LG webOS TV - this works with LG webOS for now", entity or "no TV chosen")
+        return None
+    rd = getattr(e, "runtime_data", None)
+    client = getattr(rd, "client", rd)   # newer Home Assistant: a coordinator with .client; older: the client itself
+    if client is None:
+        _warn("no-client", "NOIR mouse/keyboard: the LG integration has no connection to %s (is the TV on?)", entity)
+    return client
 
 
 def _warn(key: str, msg: str, *args) -> None:
