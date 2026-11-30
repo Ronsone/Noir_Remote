@@ -18,6 +18,7 @@
 #include "modules/airco.h"
 #include "modules/info.h"
 #include "modules/power.h"
+#include "modules/motion.h"
 #include "modules/mouse.h"
 #include "modules/nav.h"
 
