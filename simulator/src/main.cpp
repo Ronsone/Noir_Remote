@@ -250,6 +250,7 @@ static void run_tile(int i) {
   else if (fn == "airco") action(AIRCO);
   else if (fn == "alloff") action(SCENE_ALL_OFF);
   else if (fn == "mouse") action(MOUSE);
+  else if (fn == "vacuum") action(VACUUM);
   else if (!fn.empty()) std::printf("[remote] tile %d: %s\n", i, fn.c_str());
   else {   // an entity tile (as module Home): scene/script run, light/switch toggle; info tiles only show
     const std::string e = items[i]["entity"] | "", t = items[i]["t"] | "";
@@ -303,6 +304,10 @@ void action(int a) {
     case AIRCO: if (g_web) { toast("Airco: op de remote"); break; } show_screen(S_AIRCO); break;
     case MOUSE: if (tv_mouse()) show_screen(S_MOUSE); else toast("De muis werkt met een LG webOS-tv"); break;
     case KEYS: if (tv_mouse()) show_screen(S_KEYS); else toast("De muis werkt met een LG webOS-tv"); break;
+    case VACUUM: show_screen(S_VACUUM); break;
+    case VAC_START: vac::d().state = vac::busy() ? "paused" : "cleaning"; vac::show(); ha_print(vac::busy() ? "vacuum.start" : "vacuum.pause", {}); break;
+    case VAC_DOCK: vac::d().state = "returning"; vac::show(); ha_print("vacuum.return_to_base", {}); break;
+    case VAC_LOCATE: toast("Zoek"); break;
     case KEY_TYPE: keys::type(); break;
     case KEY_DEL: keys::del(); break;
     case KEY_SPACE: keys::space(); break;
@@ -411,12 +416,22 @@ static void demo_cb(lv_timer_t *tm) {
   static const S steps[] = {{HOME, "demo-01-home.bmp"}, {TV, "demo-02-tv.bmp"}, {LIGHTS, "demo-03-lights.bmp"},
                             {SCENES, "demo-04-scenes.bmp"}, {AUDIO, "demo-05-audio.bmp"}, {-1, "demo-05b-audio-bottom.bmp"},
                             {AIRCO, "demo-06-airco.bmp"}, {SETTINGS, "demo-07-settings.bmp"}, {KEYTEST, "demo-08-buttontest.bmp"},
-                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}, {-3, "demo-11-keyboard.bmp"}};
+                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}, {-3, "demo-11-keyboard.bmp"}, {-4, "demo-12-vacuum.bmp"}};
   const int n = sizeof(steps) / sizeof(steps[0]);
   if (step > 0) screenshot(steps[step - 1].file);
   if (step >= n) { lv_timer_delete(tm); std::exit(0); }
   if (steps[step].action == -1) lv_obj_scroll_to_y(st().audio_body, 200, LV_ANIM_OFF);
   else if (steps[step].action == -2) charge_show(62);
+    else if (steps[step].action == -4) {   // a Dreame with its settings and rooms
+      vac::Data &v = vac::d();
+      v.entity = "vacuum.dreame"; v.name = "Dreame L10s"; v.state = "docked"; v.battery = 100;
+      v.set[vac::MODE] = {"select.mode", "sweeping_and_mopping", {"sweeping", "mopping", "sweeping_and_mopping"}};
+      v.set[vac::SUCTION] = {"select.suction", "strong", {"quiet", "standard", "strong", "turbo"}};
+      v.set[vac::MOP] = {"select.water", "high", {"low", "medium", "high"}};
+      v.rooms = {"Woonkamer", "Keuken", "Gang", "Slaapkamer"};
+      show_screen(S_VACUUM);
+      rebuild_all();
+    }
     else if (steps[step].action == -3) { charge_hide(); action(KEYS); keys::step(13); keys::type(); keys::step(-9); keys::type(); keys::step(7); }   // the charging screen (in the firmware: module Power)
   else action(steps[step].action);
   if (steps[step].action == LIGHTS) action(LAMP + 0);

@@ -26,6 +26,7 @@ from homeassistant.util import dt as dt_util
 
 from . import info as noir_info
 from . import link, pointer
+from . import vacuum as noir_vacuum
 from .autoadd import maybe_add
 from .const import AIRCO_IR, BOARDS, CAPS, DOMAIN, LANG_PACKS, LANGUAGES, LEGACY_DEVICE, PROFILES, STORE_VERSION, UPDATE_URLS
 from .model import normalize, payload
@@ -181,6 +182,11 @@ class StatesView(HomeAssistantView):
                         "|".join(str(x) for x in (a.get("hvac_modes") or []))[:120],
                         "|".join(str(x) for x in (a.get("fan_modes") or [])[:8])[:120],
                         "|".join(str(x) for x in (a.get("swing_modes") or [])[:6])[:120]]
+            elif st.entity_id.startswith("vacuum."):   # NOIR Vacuum: battery, fan speed and its choices
+                row += [noir_vacuum.battery(hass, st), str(a.get("fan_speed") or ""),
+                        "|".join(str(x) for x in (a.get("fan_speed_list") or [])[:10])[:160]]
+            elif st.entity_id.startswith("select."):   # e.g. a vacuum's cleaning mode, suction, mop water
+                row += ["|".join(str(x) for x in (a.get("options") or [])[:12])[:200]]
             out[st.entity_id] = row
         return web.Response(body=json.dumps(out, separators=(",", ":"), ensure_ascii=False).encode(),
                             content_type="application/json", headers={"Cache-Control": "no-store"})
@@ -289,6 +295,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.services.async_register(DOMAIN, "text", keyboard, schema=vol.Schema({
         vol.Optional("text", default=""): str, vol.Optional("enter", default=0): vol.Coerce(int),
         vol.Optional("delete", default=0): vol.Coerce(int), vol.Optional("entity_id"): str}))
+    async def vacuum_room(call) -> None:   # the remote's room tile -> the brand's own room cleaning (vacuum.py)
+        cur: NoirData = hass.data[DOMAIN]
+        await noir_vacuum.clean_room(hass, call.data.get("entity_id") or cur.model.get("vacuum", {}).get("entity", ""),
+                                     call.data["segment"])
+
+    hass.services.async_register(DOMAIN, "vacuum_room", vacuum_room, schema=vol.Schema({
+        vol.Required("segment"): vol.Coerce(int), vol.Optional("entity_id"): str}))
     if first:   # views and paths can't be unregistered - only once per HA start
         hass.http.register_view(ConfigView())
         hass.http.register_view(StatesView())

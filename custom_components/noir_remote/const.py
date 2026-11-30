@@ -27,6 +27,7 @@ LEGACY_DEVICE = {"board": "rev6", "w": 240, "h": 320, "caps": list(CAPS)}   # fi
 MAX_APPS = 8
 MAX_AUDIO_SOURCES = 6
 MAX_AIRCO_UNITS = 4
+MAX_VACUUM_ROOMS = 8
 AIRCO_IR = {"mhi": "Mitsubishi Heavy (SRK…ZS)"}   # infrared profiles in the firmware
 
 DEFAULT_MODEL = {
@@ -49,6 +50,9 @@ DEFAULT_MODEL = {
     "audio": {"speaker": "", "sources": [], "music": "", "sub": ""},
     # airco: up to 4 units - control = "climate.x" (Home Assistant) or "ir:mhi" (the remote's infrared, Mitsubishi Heavy)
     "airco": {"units": []},
+    # vacuum: any robot vacuum - name on the screen, select entities for cleaning mode / suction / mop water (optional),
+    # rooms [{"name": "Kitchen", "seg": 3} | {"name": "Hall", "entity": "script.hall"}] (up to 8)
+    "vacuum": {"entity": "", "name": "", "mode": "", "suction": "", "mop": "", "rooms": []},
     # each other NOIR device its own home screen: {"noir-wall": {"tiles": [...]}}; the first remote uses "tiles" above
     "devices": {},
 }

@@ -104,6 +104,8 @@ inline int rnd(int r) { return r >= LV_RADIUS_CIRCLE ? r : sc(r >= 10 ? theme().
 
 enum Action : int { BACK = 1, HOME = 100, TV = 101, AUDIO = 102, LIGHTS = 103, SCENES = 104, AIRCO = 105, MOUSE = 106, SETTINGS = 113,
                    KEYS = 109, KEY_TYPE = 110, KEY_DEL = 111, KEY_SPACE = 112, KEY_ENTER = 114,
+                   VACUUM = 115, VAC_START = 116, VAC_DOCK = 117, VAC_LOCATE = 118, VAC_SET = 4720 /* 4720-4722: mode, suction, mop */,
+                   VAC_ROOM = 4700 /* 4700+i: room i of the vacuum */,
                    SET_WIFI = 131, SET_FULL = 132, SET_ECO = 133, DIM_DONE = 128,
                    AIRCO_POWER = 140, AIRCO_MIN = 141, AIRCO_PLUS = 142, AIRCO_FAN = 143, AIRCO_SWING = 144, AIRCO_UNIT = 147, KEYTEST = 160, TEST_RESET = 161, SCENE_ALL_OFF = 170,
                    AUDIO_NOW = 107 /* tap "now playing": play/pause */, AUDIO_POWER = 189,
@@ -125,7 +127,7 @@ struct ImageSet {
   const void *wall{nullptr}, *tv{nullptr}, *audio{nullptr}, *light{nullptr}, *scenes{nullptr};
 };
 
-enum Screen : int { S_HOME = 0, S_TV = 1, S_LIGHTS = 2, S_SETTINGS = 3, S_AIRCO = 4, S_TEST = 5, S_SCENES = 6, S_AUDIO = 7, S_MOUSE = 8, S_KEYS = 9, S_COUNT = 10 };
+enum Screen : int { S_HOME = 0, S_TV = 1, S_LIGHTS = 2, S_SETTINGS = 3, S_AIRCO = 4, S_TEST = 5, S_SCENES = 6, S_AUDIO = 7, S_MOUSE = 8, S_KEYS = 9, S_VACUUM = 10, S_COUNT = 11 };
 
 struct UiState {
   lv_obj_t *layer_obj{nullptr};                  // NOIR Thuis
@@ -148,6 +150,7 @@ struct UiState {
   lv_obj_t *audio{nullptr}, *audio_body{nullptr};
   lv_obj_t *mouse{nullptr};                 // touchpad for the TV's cursor
   lv_obj_t *keys{nullptr};                  // keyboard for the TV (letter wheel)
+  lv_obj_t *vacuum{nullptr};                // robot vacuum
   lv_obj_t *home{nullptr};
   lv_obj_t *big_clock{nullptr};             // large clock on Home (big screens)
   std::function<JsonArrayConst()> items;    // tegels van NOIR Thuis (configurator), voor het herbouwen
@@ -187,6 +190,12 @@ inline const char *tr(const char *nl) {
     {"Opladen", "Charging"}, {"Vol", "Full"},
     {"Muis", "Mouse"}, {"Slepen = bewegen \xC2\xB7 tikken = klikken", "Drag = move \xC2\xB7 tap = click"},
     {"De muis werkt met een LG webOS-tv", "The mouse works with an LG webOS TV"},
+    {"Stofzuiger", "Vacuum"}, {"Pauze", "Pause"}, {"Naar dock", "Dock"}, {"Zoek", "Locate"}, {"Kamers", "Rooms"},
+    {"Schoonmaken", "Cleaning"}, {"Gepauzeerd", "Paused"}, {"Terug naar dock", "Returning"}, {"In het dock", "Docked"},
+    {"Klaar", "Idle"}, {"Fout", "Error"}, {"Zuigkracht", "Suction"}, {"Modus", "Mode"}, {"Dweilen", "Mopping"},
+    {"Zuigen", "Vacuum"}, {"Zuigen + dweilen", "Vacuum + mop"}, {"Eerst zuigen", "Vacuum, then mop"}, {"Stil", "Quiet"},
+    {"Standaard", "Standard"}, {"Sterk", "Strong"}, {"Zacht", "Gentle"}, {"Laag", "Low"}, {"Middel", "Medium"},
+    {"Hoog", "High"}, {"Licht vochtig", "Slightly damp"}, {"Vochtig", "Damp"}, {"Nat", "Wet"},
     {"Toetsenbord", "Keyboard"}, {"Wis", "Delete"}, {"Spatie", "Space"}, {"Typ", "Type"},
     {"Op/neer = letter \xC2\xB7 OK = typen", "Up/down = letter \xC2\xB7 OK = type"},
     {"Weer", "Weather"}, {"Agenda", "Calendar"}, {"Vandaag", "Today"}, {"Morgen", "Tomorrow"}, {"Geen afspraken", "No events"},
@@ -903,6 +912,120 @@ inline void keys_build(lv_obj_t *layer_obj, const Fonts &f) {
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
   }
   keys::show_();
+}
+
+// ---- Vacuum: any robot vacuum in Home Assistant -----------------------------------------------------------------
+// Status and battery, start/pause, back to the dock, locate, suction; rooms from the NOIR Builder (each a room number
+// of the vacuum or a script). Module Vacuum (modules/vacuum.h) fills vac::d() from /states and sends the actions.
+namespace vac {
+static const int MAX_ROOMS = 8;
+// A setting of the vacuum: a select entity in Home Assistant (cleaning mode, suction, mop water), or - suction without
+// one - the vacuum's own fan speed. Tapping its button steps to the next option.
+struct Setting { std::string entity, value; std::vector<std::string> options; };
+enum { MODE = 0, SUCTION = 1, MOP = 2, SETTINGS = 3 };
+struct Data {
+  std::string entity, name{"Stofzuiger"}, state;
+  std::vector<std::string> rooms;
+  Setting set[SETTINGS];
+  int battery{-1};
+};
+inline Data &d() { static Data x; return x; }
+struct Ui { lv_obj_t *status{nullptr}, *start{nullptr}, *val[SETTINGS]{}; };
+inline Ui &ui() { static Ui u; return u; }
+inline bool busy() { return d().state == "cleaning"; }
+inline bool shown(int i) { return i == SUCTION || !d().set[i].entity.empty(); }   // suction: the fan speed at least
+inline const char *state_text() {
+  const std::string &s = d().state;
+  return s == "cleaning" ? "Schoonmaken" : s == "paused" ? "Gepauzeerd" : s == "returning" ? "Terug naar dock" :
+         s == "docked" ? "In het dock" : s == "error" ? "Fout" : s == "idle" ? "Klaar" : s.empty() ? "Wordt geladen\xE2\x80\xA6" : s.c_str();
+}
+// Option values as the brands name them (Dreame, Roborock, Xiaomi, ...) -> a short NOIR word; others: "a_b" -> "A b"
+inline std::string pretty(const std::string &v) {
+  static const char *const M[][2] = {
+    {"sweeping", "Zuigen"}, {"mopping", "Dweilen"}, {"sweeping_and_mopping", "Zuigen + dweilen"},
+    {"mopping_after_sweeping", "Eerst zuigen"}, {"vacuum", "Zuigen"}, {"mop", "Dweilen"}, {"vacuum_and_mop", "Zuigen + dweilen"},
+    {"quiet", "Stil"}, {"silent", "Stil"}, {"standard", "Standaard"}, {"balanced", "Standaard"}, {"strong", "Sterk"},
+    {"turbo", "Turbo"}, {"max", "Max"}, {"max_plus", "Max+"}, {"gentle", "Zacht"},
+    {"low", "Laag"}, {"medium", "Middel"}, {"moderate", "Middel"}, {"high", "Hoog"}, {"intense", "Hoog"}, {"off", "Uit"},
+    {"slightly_dry", "Licht vochtig"}, {"moist", "Vochtig"}, {"wet", "Nat"},
+  };
+  std::string low;
+  for (char c : v) low += (char) std::tolower((unsigned char) c);
+  for (const auto &m : M) if (low == m[0]) return tr(m[1]);
+  std::string out = v;
+  for (char &c : out) if (c == '_') c = ' ';
+  if (!out.empty()) out[0] = (char) std::toupper((unsigned char) out[0]);
+  return out;
+}
+inline void show() {
+  Ui &u = ui();
+  if (u.status == nullptr) return;
+  std::string t = tr(state_text());
+  if (d().battery >= 0) t += " \xC2\xB7 " + std::to_string(d().battery) + "%";
+  lv_label_set_text(u.status, t.c_str());
+  if (u.start != nullptr) lv_label_set_text(u.start, tr(busy() ? "Pauze" : "Start"));
+  for (int i = 0; i < SETTINGS; i++)
+    if (u.val[i] != nullptr) lv_label_set_text(u.val[i], d().set[i].value.empty() ? "\xE2\x80\x93" : pretty(d().set[i].value).c_str());
+}
+}  // namespace vac
+
+inline void vacuum_build(lv_obj_t *layer_obj, const Fonts &f) {
+  const int W = lay().full, cols = lay().cols, cw = cell_w(W, cols);
+  vac::Ui &u = vac::ui();
+  lv_obj_t *body = body_make(layer_obj, true, true);
+  label(body, vac::d().name.c_str(), 0, 0, W, f.f20 != nullptr ? f.f20 : f.f16, TEXT);
+  u.status = label(body, "", 0, 28, W, f.f12, MUTED);
+  // start / pause (all rooms, with the settings below)
+  lv_obj_t *b = btn(body, 0, 50, W, 52, VAC_START);
+  u.start = label(b, "Start", 0, 15, W, f.f16, TEXT);
+  lv_obj_set_style_text_align(u.start, LV_TEXT_ALIGN_CENTER, 0);
+  // settings: mode | suction | mop - tap = next option. Side by side on a wide screen, one per row on the remote.
+  const char *caps[] = {"Modus", "Zuigkracht", "Dweilen"};
+  int n = 0;
+  for (int i = 0; i < vac::SETTINGS; i++) n += vac::shown(i) ? 1 : 0;
+  const bool wide = W >= 360;
+  const int sw = wide ? (W - (n - 1) * COL_GAP) / std::max(n, 1) : W;
+  int x = 0, y = 110;
+  for (int i = 0; i < vac::SETTINGS; i++) {
+    u.val[i] = nullptr;
+    if (!vac::shown(i)) continue;
+    if (wide) {
+      lv_obj_t *o = btn(body, x, y, sw, 50, VAC_SET + i);
+      label(o, caps[i], 8, 7, sw - 16, f.f12, MUTED);
+      u.val[i] = label(o, "", 8, 25, sw - 16, f.f14 != nullptr ? f.f14 : f.f12, TEXT);
+      x += sw + COL_GAP;
+    } else {
+      lv_obj_t *o = btn(body, 0, y, W, 36, VAC_SET + i);
+      label(o, caps[i], 10, 10, 90, f.f12, MUTED);
+      const lv_font_t *vf = f.f14 != nullptr ? f.f14 : f.f12;
+      u.val[i] = label(o, "", 84, 9, W - 94, vf, TEXT);
+      lv_obj_set_style_text_align(u.val[i], LV_TEXT_ALIGN_RIGHT, 0);
+      if (vf != nullptr) lv_obj_set_height(u.val[i], lv_font_get_line_height(vf));   // one line, "..." when long
+      y += 42;
+    }
+  }
+  if (wide && n > 0) y += 58;
+  // dock | locate
+  const int bw = (W - COL_GAP) / 2;
+  const char *names[] = {"Naar dock", "Zoek"};
+  const int acts[] = {VAC_DOCK, VAC_LOCATE};
+  for (int i = 0; i < 2; i++) {
+    lv_obj_t *o = btn(body, i * (bw + COL_GAP), y, bw, 38, acts[i]);
+    lv_obj_t *l = label(o, names[i], 2, 10, bw - 4, f.f14 != nullptr ? f.f14 : f.f12, TEXT2);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+  }
+  y += 48;
+  // rooms (one room only)
+  const auto &rooms = vac::d().rooms;
+  if (!rooms.empty()) label(body, "Kamers", 0, y, W, f.f12, MUTED);
+  for (size_t i = 0; i < rooms.size() && (int) i < vac::MAX_ROOMS; i++) {
+    const int rx = (i % cols) * (cw + COL_GAP), ry = y + 20 + (i / cols) * 52;
+    lv_obj_t *r = btn(body, rx, ry, cw, 46, VAC_ROOM + (int) i);
+    lv_obj_t *l = label(r, rooms[i].c_str(), 4, 14, cw - 8, f.f14 != nullptr ? f.f14 : f.f12, TEXT);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+  }
+  if (!rooms.empty()) detail(body, 0, y + 20 + ((int) rooms.size() + cols - 1) / cols * 52, 1, 60, BG, 0, 0);   // room to scroll past the bottom buttons
+  vac::show();
 }
 
 // NOIR TV (simulator build(1)): titel, status uit HA, aan/uit, 6 app-tegels (scrollt), Terug/Thuis
@@ -2000,6 +2123,10 @@ inline void build_all(lv_obj_t *home, const Fonts &f, const ImageSet &bl, JsonAr
   mouse_build(s.mouse, f);
   bottom_button(s.mouse, ICO_BACK, "Terug", 12, BACK, f);
   bottom_button(s.mouse, ICO_HOME, "Thuis", 124, HOME, f);
+  s.vacuum = layer_make(home, bl);
+  vacuum_build(s.vacuum, f);
+  bottom_button(s.vacuum, ICO_BACK, "Terug", 12, BACK, f);
+  bottom_button(s.vacuum, ICO_HOME, "Thuis", 124, HOME, f);
   s.keys = layer_make(home, bl);
   keys_build(s.keys, f);
   bottom_button(s.keys, ICO_BACK, "Terug", 12, BACK, f);
@@ -2041,7 +2168,7 @@ inline void lights_rebuild() {
 
 inline lv_obj_t *layer_of(int cur_screen) {
   UiState &s = st();
-  return cur_screen == S_TV ? s.tv : cur_screen == S_LIGHTS ? s.light : cur_screen == S_SETTINGS ? s.settings : cur_screen == S_AIRCO ? s.airco : cur_screen == S_TEST ? s.test : cur_screen == S_SCENES ? s.scenes : cur_screen == S_AUDIO ? s.audio : cur_screen == S_MOUSE ? s.mouse : cur_screen == S_KEYS ? s.keys : s.layer_obj;
+  return cur_screen == S_TV ? s.tv : cur_screen == S_LIGHTS ? s.light : cur_screen == S_SETTINGS ? s.settings : cur_screen == S_AIRCO ? s.airco : cur_screen == S_TEST ? s.test : cur_screen == S_SCENES ? s.scenes : cur_screen == S_AUDIO ? s.audio : cur_screen == S_MOUSE ? s.mouse : cur_screen == S_KEYS ? s.keys : cur_screen == S_VACUUM ? s.vacuum : s.layer_obj;
 }
 
 // Een NOIR-pagina tonen (de andere verbergen); de statusbalk verhuist mee
@@ -2091,9 +2218,10 @@ inline void rebuild_all() {
     choice_close();
     const bool vis = s.visible;
     const int cur_screen = s.cur_screen;
-    lv_obj_t *gone[] = {s.layer_obj, s.tv, s.light, s.settings, s.airco, s.test, s.scenes, s.audio, s.mouse, s.keys};
+    lv_obj_t *gone[] = {s.layer_obj, s.tv, s.light, s.settings, s.airco, s.test, s.scenes, s.audio, s.mouse, s.keys, s.vacuum};
     for (lv_obj_t *o : gone) if (o != nullptr) lv_obj_delete(o);   // kop hangt aan een ervan
-    s.layer_obj = s.tv = s.light = s.settings = s.airco = s.test = s.scenes = s.scenes_body = s.audio = s.audio_body = s.mouse = s.keys = nullptr;
+    s.layer_obj = s.tv = s.light = s.settings = s.airco = s.test = s.scenes = s.scenes_body = s.audio = s.audio_body = s.mouse = s.keys = s.vacuum = nullptr;
+    vac::ui() = vac::Ui();
     keys::kb().wheel = keys::kb().typed = nullptr;
     audio::ui() = audio::Ui();
     for (auto &t : keytest::st_().tile) t = nullptr;

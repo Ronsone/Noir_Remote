@@ -31,3 +31,9 @@ text:
     delete:
       selector:
         number: {min: 0, max: 20}
+vacuum_room:
+  fields:
+    segment:
+      required: true
+      selector:
+        number: {min: 0, max: 100}
