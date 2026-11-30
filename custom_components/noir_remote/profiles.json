@@ -7,7 +7,7 @@
     "tested": "LG webOS TVs (2016+)",
     "codes": {
       "power_on": 196, "power_off": 197, "power": 8,
-      "up": 64, "down": 65, "left": 7, "right": 6, "ok": 68, "back": 40, "menu": 67, "info": 170,
+      "up": 64, "down": 65, "left": 7, "right": 6, "ok": 68, "back": 40, "menu": 67, "home": 124, "info": 170,
       "play": 176, "stop": 177, "rewind": 143, "ff": 142, "ch_up": 0, "ch_down": 1,
       "red": 114, "green": 113, "yellow": 99, "blue": 97,
       "vol_up": 2, "vol_down": 3, "mute": 9
