@@ -132,6 +132,7 @@ inline void key(int k, bool pressed, bool held_long) {
   const bool was_dark = !screen_on();
   a.last_input = millis();
   a.wake = true;
+  if (noir::charge_open()) { if (pressed) noir::charge_hide(); return; }   // any key closes the charging screen
   // Button test (Settings): every key shows its name and number unfiltered, so ghosts are visible; Terug leaves it
   if (noir::st().cur_screen == noir::S_TEST && k != 102) { noir::keytest::key_in(k, pressed); return; }
   if (k < 1 || k > 127) { key_to_modules_(k, pressed); return; }   // power key (GPI) etc.

@@ -341,6 +341,20 @@ static int g_shot = 0;
 static void screenshot(const char *name = nullptr) {
   lv_draw_buf_t *b = lv_snapshot_take(lv_screen_active(), LV_COLOR_FORMAT_ARGB8888);
   if (b == nullptr) { std::printf("[sim] screenshot failed (memory)\n"); return; }
+  // the top layer too (pop-ups, toasts, the charging screen), blended over the screen
+  if (lv_obj_get_child_count(lv_layer_top()) > 0) {
+    lv_draw_buf_t *t = lv_snapshot_take(lv_layer_top(), LV_COLOR_FORMAT_ARGB8888);
+    if (t != nullptr && t->header.w == b->header.w && t->header.h == b->header.h) {
+      for (uint32_t y = 0; y < b->header.h; y++) {
+        uint8_t *d = b->data + y * b->header.stride, *o = t->data + y * t->header.stride;
+        for (uint32_t x = 0; x < b->header.w * 4; x += 4) {
+          const int a = o[x + 3];
+          for (int c = 0; c < 3; c++) d[x + c] = (uint8_t) ((o[x + c] * a + d[x + c] * (255 - a)) / 255);
+        }
+      }
+    }
+    if (t != nullptr) lv_draw_buf_destroy(t);
+  }
   char fn[64];
   if (name) std::snprintf(fn, sizeof(fn), "%s", name);
   else std::snprintf(fn, sizeof(fn), "noir-%d.bmp", ++g_shot);
@@ -392,11 +406,12 @@ static void demo_cb(lv_timer_t *tm) {
   static const S steps[] = {{HOME, "demo-01-home.bmp"}, {TV, "demo-02-tv.bmp"}, {LIGHTS, "demo-03-lights.bmp"},
                             {SCENES, "demo-04-scenes.bmp"}, {AUDIO, "demo-05-audio.bmp"}, {-1, "demo-05b-audio-bottom.bmp"},
                             {AIRCO, "demo-06-airco.bmp"}, {SETTINGS, "demo-07-settings.bmp"}, {KEYTEST, "demo-08-buttontest.bmp"},
-                            {MOUSE, "demo-09-mouse.bmp"}};
+                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}};
   const int n = sizeof(steps) / sizeof(steps[0]);
   if (step > 0) screenshot(steps[step - 1].file);
   if (step >= n) { lv_timer_delete(tm); std::exit(0); }
   if (steps[step].action == -1) lv_obj_scroll_to_y(st().audio_body, 200, LV_ANIM_OFF);
+  else if (steps[step].action == -2) charge_show(62);   // the charging screen (in the firmware: module Power)
   else action(steps[step].action);
   if (steps[step].action == LIGHTS) action(LAMP + 0);
   if (steps[step].action == KEYTEST) { key(14); key(41); }

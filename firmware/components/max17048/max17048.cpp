@@ -23,8 +23,10 @@ bool MAX17048Component::read_word_(uint8_t reg, uint16_t &value) {
 void MAX17048Component::setup() {
   uint16_t version = 0;
   if (!this->read_word_(REG_VERSION, version)) {
-    ESP_LOGE(TAG, "Failed to communicate with MAX17048");
-    this->mark_failed();
+    // Not marked failed: one missed read at boot (pull-ups just powered, gauge just reset after a flat battery)
+    // would otherwise leave the battery % empty until the next restart. update() keeps trying.
+    ESP_LOGW(TAG, "No answer from MAX17048 at start - trying again every update");
+    this->status_set_warning();
     return;
   }
   ESP_LOGCONFIG(TAG, "MAX17048 detected, version register: 0x%04X", version);
@@ -39,6 +41,7 @@ void MAX17048Component::update() {
     const float voltage = vcell_raw * 0.000078125f;
     if (this->voltage_sensor_ != nullptr) this->voltage_sensor_->publish_state(voltage);
   } else {
+    ESP_LOGW(TAG, "No answer from MAX17048");
     this->status_set_warning();
     return;
   }

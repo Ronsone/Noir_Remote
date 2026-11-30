@@ -129,7 +129,7 @@ tca8418:
 sensor:
   - platform: max17048
     address: 0x36
-    update_interval: 30s
+    update_interval: 10s   # also tells within ~10 s that the charger went in (charging screen)
     battery_level:
       id: battery_pct
       name: "Battery"
