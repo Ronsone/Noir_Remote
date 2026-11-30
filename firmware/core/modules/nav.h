@@ -36,6 +36,13 @@ struct Nav : Module {
     lv_obj_get_coords(o, &a);
     return {(a.x1 + a.x2) / 2, (a.y1 + a.y2) / 2};
   }
+  // The list a button sits in when that list scrolls (tiles, lamps, rooms): the arrows first go through all of it -
+  // also what is scrolled out of view - before they jump to the buttons outside it (Back / Home at the bottom).
+  static lv_obj_t *scroller(lv_obj_t *o) {
+    for (lv_obj_t *p = o != nullptr ? lv_obj_get_parent(o) : nullptr; p != nullptr; p = lv_obj_get_parent(p))
+      if (lv_obj_has_flag(p, LV_OBJ_FLAG_SCROLLABLE) && lv_obj_get_scroll_top(p) + lv_obj_get_scroll_bottom(p) > 0) return p;
+    return nullptr;
+  }
   bool valid() const {
     if (focus == nullptr || !lv_obj_is_valid(focus) || !shown(focus)) return false;
     lv_obj_t *r = root();   // a pop-up opened or closed: the ring belongs to what is on top now
@@ -83,17 +90,30 @@ struct Nav : Module {
     std::vector<lv_obj_t *> all;
     collect(layer, all);
     if (all.empty()) return;
-    if (!valid()) {   // first press: show the ring top left
-      lv_obj_t *best = all[0];
-      for (lv_obj_t *o : all) { lv_point_t c = centre(o), b = centre(best); if (c.y < b.y - 8 || (abs(c.y - b.y) <= 8 && c.x < b.x)) best = o; }
-      set_focus(best);
+    if (!valid()) {   // first press: the ring on the first tile (top left) - small buttons in the header (on/off) only when
+                      // the screen has no tiles
+      const int tile_h = noir::sc(44);
+      auto h = [](lv_obj_t *o) { lv_area_t a; lv_obj_get_coords(o, &a); return (int) (a.y2 - a.y1); };
+      bool tiles = false;
+      for (lv_obj_t *o : all) if (h(o) >= tile_h && !is_slider(o)) tiles = true;
+      lv_obj_t *best = nullptr;
+      for (lv_obj_t *o : all) {
+        if (tiles && (h(o) < tile_h || is_slider(o))) continue;
+        if (best == nullptr) { best = o; continue; }
+        lv_point_t c = centre(o), b = centre(best);
+        if (c.y < b.y - 8 || (abs(c.y - b.y) <= 8 && c.x < b.x)) best = o;
+      }
+      set_focus(best != nullptr ? best : all[0]);
       return;
     }
     const lv_point_t f = centre(focus);
     lv_obj_t *best = nullptr;
     long best_score = 0;
+    lv_obj_t *list = scroller(focus);
+    for (int pass = 0; pass < 2 && best == nullptr; pass++)   // pass 0: within the scrolling list, pass 1: everything
     for (lv_obj_t *o : all) {
       if (o == focus) continue;
+      if (pass == 0 && (list == nullptr || scroller(o) != list)) continue;
       const lv_point_t c = centre(o);
       const int dx = c.x - f.x, dy = c.y - f.y;
       int along, across;   // distance in the direction, and sideways
