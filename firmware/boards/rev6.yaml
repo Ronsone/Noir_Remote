@@ -141,6 +141,12 @@ sensor:
       id: battery_rate
       name: "Battery charge rate"
       entity_category: diagnostic
+    resets:
+      name: "Battery gauge restarts"
+      entity_category: diagnostic
+    misses:
+      name: "Battery gauge no answer"
+      entity_category: diagnostic
 
 # ---- Test the battery sleep (Home Assistant > noir-remote > Diagnostics): sleeps as with a flat battery; the power
 # key or the 15-minute timer brings it back ---------------------------------------------------------------------------
