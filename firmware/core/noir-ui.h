@@ -119,7 +119,7 @@ enum Action : int { BACK = 1, HOME = 100, TV = 101, AUDIO = 102, LIGHTS = 103, S
 struct Fonts { const lv_font_t *f12{nullptr}, *f14{nullptr}, *f16{nullptr}, *ico{nullptr}, *f20{nullptr}, *large{nullptr}; };
 
 // TV sources (NOIR Builder): name on the tile, source for HA, logo key (logos.yaml). Up to 8.
-struct TvApp { std::string name, source, logo; };
+struct TvApp { std::string name, source, logo, img; };   // img: your own picture (NOIR Builder), else the logo
 inline std::vector<TvApp> &tv_apps() { static std::vector<TvApp> a; return a; }
 inline std::map<std::string, const void *> &logos() { static std::map<std::string, const void *> m; return m; }
 inline const void *logo_src(const std::string &k) { auto it = logos().find(k); return it == logos().end() ? nullptr : it->second; }
@@ -1098,6 +1098,15 @@ inline void tv_build(lv_obj_t *layer_obj, const Fonts &f, const ImageSet &bl) {
   for (size_t i = 0; i < apps.size() && i < 8; i++) {
     const int x = (i % n) * (cw + COL_GAP), y = 60 + (i / n) * 80;
     lv_obj_t *b = btn(body, x, y, cw, 76, TV_APP + (int) i);
+    if (const void *art = pics::get(apps[i].img, sc(cw), sc(76))) {   // your own picture fills the tile, name on a strip
+      lv_obj_set_style_clip_corner(b, true, 0);
+      lv_obj_t *im = lv_image_create(b);
+      lv_image_set_src(im, art);
+      lv_obj_remove_flag(im, LV_OBJ_FLAG_CLICKABLE);
+      lv_obj_t *strip = detail(b, 0, 52, cw, 24, 0x000000, 150, 0);
+      label(strip, apps[i].name.c_str(), 8, 4, cw - 16, f.f12, 0xF2F3F5);
+      continue;
+    }
     const void *lg = logo_src(apps[i].logo);
     if (lg != nullptr) {
       lv_obj_t *im = lv_image_create(b);

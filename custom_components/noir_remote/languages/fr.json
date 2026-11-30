@@ -188,7 +188,9 @@
   "Background too": "Arrière-plan aussi",
   "Make the set": "Créer l'ensemble",
   "Each picture costs a little with your AI service. Press Save afterwards – the remote fetches the pictures by itself.": "Chaque image coûte un peu chez ton service d'IA. Appuie ensuite sur Enregistrer – la télécommande récupère les images toute seule.",
-  "Press Save – the remote fetches the pictures by itself.": "Appuie sur Enregistrer – la télécommande récupère les images toute seule."
+  "Press Save – the remote fetches the pictures by itself.": "Appuie sur Enregistrer – la télécommande récupère les images toute seule.",
+  "Own picture (optional)": "Image personnelle (facultatif)",
+  "Own picture: instead of the logo – upload one, let the AI draw one, or make one with the tile maker (Look tab: colours and emoji).": "Image personnelle : à la place du logo – importe-en une, laisse l'IA en dessiner une, ou crée-la avec le créateur de tuiles (onglet Apparence : couleurs et emoji)."
  },
  "remote": {
   "Terug": "Retour",

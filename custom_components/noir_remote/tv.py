@@ -52,5 +52,8 @@ def clean_apps(apps) -> list[dict]:
         logo = a.get("logo")
         if logo is None:
             logo = guess_logo(name + " " + str(a.get("source", "")))
-        out.append({"name": name, "source": str(a.get("source") or name)[:40], "logo": str(logo)})
+        app = {"name": name, "source": str(a.get("source") or name)[:40], "logo": str(logo)}
+        if re.fullmatch(r"[0-9a-f]{12}", str(a.get("img", ""))):   # your own picture (images.py)
+            app["img"] = a["img"]
+        out.append(app)
     return out[:MAX_APPS]

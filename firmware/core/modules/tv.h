@@ -5,7 +5,8 @@
 //   tv.speaker  media_player for on/off together with the TV and the volume keys (optional)
 //   tv.ir       {"p":"nec","a":4,"on":196,"off":197,"power":8,"keys":{"14":64,...}}  (keycode -> command)
 //               empty = no infrared, everything via Home Assistant
-//   tv.apps     [{"name":"PS5","source":"PS5 Gameconsole","logo":"playstation"}, ...]  (up to 8)
+//   tv.apps     [{"name":"PS5","source":"PS5 Gameconsole","logo":"playstation","img":"<picture id>"}, ...]  (up to 8;
+//               img = your own picture from the NOIR Builder, drawn instead of the logo)
 namespace noirapp {
 
 struct Tv : Module {
@@ -73,8 +74,8 @@ struct Tv : Module {
     std::string sig;
     for (JsonObjectConst a : tv["apps"].as<JsonArrayConst>()) {
       if (apps.size() >= 8) break;
-      apps.push_back({a["name"] | "", a["source"] | "", a["logo"] | ""});
-      sig += apps.back().name + "|" + apps.back().source + "|" + apps.back().logo + ";";
+      apps.push_back({a["name"] | "", a["source"] | "", a["logo"] | "", a["img"] | ""});
+      sig += apps.back().name + "|" + apps.back().source + "|" + apps.back().logo + "|" + apps.back().img + ";";
     }
     if (sig != apps_sig) {
       apps_sig = sig;

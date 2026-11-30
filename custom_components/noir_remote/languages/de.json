@@ -188,7 +188,9 @@
   "Background too": "Hintergrund auch",
   "Make the set": "Set erstellen",
   "Each picture costs a little with your AI service. Press Save afterwards – the remote fetches the pictures by itself.": "Jedes Bild kostet bei deinem KI-Dienst ein wenig. Drücke danach auf Speichern – die Fernbedienung holt die Bilder selbst.",
-  "Press Save – the remote fetches the pictures by itself.": "Drücke auf Speichern – die Fernbedienung holt die Bilder selbst."
+  "Press Save – the remote fetches the pictures by itself.": "Drücke auf Speichern – die Fernbedienung holt die Bilder selbst.",
+  "Own picture (optional)": "Eigenes Bild (optional)",
+  "Own picture: instead of the logo – upload one, let the AI draw one, or make one with the tile maker (Look tab: colours and emoji).": "Eigenes Bild: statt des Logos – lade eines hoch, lass die KI eines zeichnen oder erstelle eines mit dem Kachel-Ersteller (Reiter Aussehen: Farben und Emoji)."
  },
  "remote": {
   "Terug": "Zurück",

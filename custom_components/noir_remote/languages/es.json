@@ -188,7 +188,9 @@
   "Background too": "También el fondo",
   "Make the set": "Crear el conjunto",
   "Each picture costs a little with your AI service. Press Save afterwards – the remote fetches the pictures by itself.": "Cada imagen cuesta un poco en tu servicio de IA. Pulsa Guardar después – el mando descarga las imágenes solo.",
-  "Press Save – the remote fetches the pictures by itself.": "Pulsa Guardar – el mando descarga las imágenes solo."
+  "Press Save – the remote fetches the pictures by itself.": "Pulsa Guardar – el mando descarga las imágenes solo.",
+  "Own picture (optional)": "Imagen propia (opcional)",
+  "Own picture: instead of the logo – upload one, let the AI draw one, or make one with the tile maker (Look tab: colours and emoji).": "Imagen propia: en lugar del logo – sube una, deja que la IA dibuje una o créala con el creador de mosaicos (pestaña Aspecto: colores y emoji)."
  },
  "remote": {
   "Terug": "Atrás",
