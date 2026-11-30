@@ -105,7 +105,7 @@ struct Tv : Module {
     if (k == 41) {   // Home key on the TV screen: once = the TV's Home, twice quickly = NOIR Home (elsewhere: module Home)
       if (!on_screen()) return false;
       if (home_at != 0) { home_at = 0; noirapp::action(noir::HOME); }
-      else home_at = millis() + 400;   // wait a moment: a second press makes it NOIR Home
+      else home_at = millis() + 500;   // wait a moment: a second press makes it NOIR Home
       return true;
     }
     const int c = code(k);

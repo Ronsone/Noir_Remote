@@ -111,7 +111,7 @@ inline void touched() { app().last_input = millis(); app().wake = true; }
 //    which no other key went down. A key that hangs or flickers does nothing.
 //  - Other keys act right away (arrows and volume repeat while held), but a second key that goes down within 80 ms of
 //    the first is taken as a ghost of the first and ignored - with its release.
-//  - The same key again within 120 ms of its release is contact bounce: ignored.
+//  - The same key again within 120 ms of its release is contact bounce: ignored (Home 41 and key 45: 50 ms - they know a double press).
 struct KeyFilter {
   uint32_t down_ms[128]{};
   uint32_t up_ms[128]{};   // last release (bounce: the same key again within 120 ms)
@@ -141,7 +141,8 @@ inline void key(int k, bool pressed, bool held_long) {
   const uint32_t now = millis();
   if (pressed) {
     for (int i = 1; i < 128; i++) if (i != k && slow_key(i) && f.down_ms[i] != 0) f.spoiled[i] = true;   // another key during a slow key
-    if (f.up_ms[k] != 0 && now - f.up_ms[k] < 120) {   // nobody presses that fast: contact bounce
+    const uint32_t bounce = (k == 41 || k == 45) ? 50 : 120;   // 41 and 45 know a double press: let a quick second press through
+    if (f.up_ms[k] != 0 && now - f.up_ms[k] < bounce) {   // nobody presses that fast: contact bounce
       ESP_LOGD("noir", "Key %d ignored: bounce", k);
       f.passed[k] = false;
       f.down_ms[k] = 0;
@@ -167,7 +168,7 @@ inline void key(int k, bool pressed, bool held_long) {
   const uint32_t held = f.down_ms[k] != 0 ? now - f.down_ms[k] : 0;
   f.down_ms[k] = 0;
   if (slow_key(k) && f.last_key == k) {
-    if (held >= 80 && held <= 800 && !f.spoiled[k] && !was_dark) { key_to_modules_(k, true); key_to_modules_(k, false); }
+    if (held >= (k == 41 ? 30u : 80u) && held <= 800 && !f.spoiled[k] && !was_dark) { key_to_modules_(k, true); key_to_modules_(k, false); }
     else ESP_LOGD("noir", "Key %d ignored: held %u ms%s", k, (unsigned) held, f.spoiled[k] ? ", other key during it" : "");
     return;
   }
