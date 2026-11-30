@@ -21,7 +21,7 @@ struct Tv : Module {
 
   static bool arrow(int k) { return k == 14 || k == 35 || k == 15 || k == 32; }
   static bool repeats(int k) { return arrow(k) || k == 33 || k == 43; }   // hold = repeat (arrows, volume)
-  static bool nav(int k) { return arrow(k) || k == 34 || k == 31 || k == 13 || k == 3; }   // remote navigation elsewhere
+  static bool nav(int k) { return arrow(k) || k == 34 || k == 31 || k == 13 || k == 3 || k == 45; }   // remote navigation elsewhere
   static bool on_screen() { return noir::st().cur_screen == noir::S_TV; }
   static const std::string &entity() { return noir::tv::entity_ref(); }
   int code(int k) const { auto it = keys.find(k); return it == keys.end() ? -1 : it->second; }
@@ -102,6 +102,10 @@ struct Tv : Module {
     if (!pressed) { held = 0; return false; }
     if (k == 102) { action(noir::TV_POWER); return true; }   // power key
     const int c = code(k);
+    if (k == 45 && on_screen() && c < 0 && !entity().empty()) {   // TV Home without infrared: through the LG integration
+      ha("webostv.button", {{"entity_id", entity()}, {"button", "HOME"}});
+      return true;
+    }
     if (c < 0) return false;
     if (!on_screen() && nav(k)) return false;   // outside the TV screen these navigate the remote
     ir.send(c);                                  // the rest (media, channel, colour, volume) reaches the TV everywhere

@@ -74,6 +74,7 @@ struct Home : Module {
     switch (k) {
       case 13: action(noir::BACK); return true;        // back
       case 41: action(noir::HOME); return true;        // return key: home
+      case 45: action(noir::HOME); return true;        // 45: on the TV screen the TV's Home (module TV), elsewhere NOIR Home
       case 3: action(noir::SETTINGS); return true;  // menu: settings
       default: return false;
     }
