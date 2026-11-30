@@ -3,10 +3,10 @@ from __future__ import annotations
 
 import copy
 
-from .const import AIRCO_IR, BOARDS, DEFAULT_MODEL, LANG_PACKS, LANGUAGES, LEGACY_DEVICE, MAX_AIRCO_UNITS, MAX_AUDIO_SOURCES, PROFILES
+from .const import AIRCO_IR, BOARDS, DEFAULT_MODEL, LANG_PACKS, LANGUAGES, LEGACY_DEVICE, MAX_AIRCO_UNITS, MAX_AUDIO_SOURCES, MAX_VACUUM_ROOMS, PROFILES
 from .tv import clean_apps, ir_block
 
-FN = {"tv", "lights", "scenes", "settings", "alloff", "tv_power", "audio", "airco", "mouse"}
+FN = {"tv", "lights", "scenes", "settings", "alloff", "tv_power", "audio", "airco", "mouse", "vacuum"}
 INFO = {"weather", "calendar", "value"}   # tiles that show information (info.py) instead of opening something
 
 
@@ -24,6 +24,8 @@ def normalize(model: dict | None) -> dict:
             m["airco"].update(v)
         elif k == "audio" and isinstance(v, dict):
             m["audio"].update(v)
+        elif k == "vacuum" and isinstance(v, dict):
+            m["vacuum"].update(v)
         elif k in m:
             m[k] = v
     m["tv"] = {k: m["tv"].get(k, d) for k, d in DEFAULT_MODEL["tv"].items()}   # drop old keys
@@ -31,6 +33,11 @@ def normalize(model: dict | None) -> dict:
     m["audio"] = {k: m["audio"].get(k, d) for k, d in DEFAULT_MODEL["audio"].items()}
     m["audio"]["sources"] = clean_sources(m["audio"]["sources"])
     m["airco"] = {"units": clean_units(m["airco"].get("units"))}
+    v = m["vacuum"]
+    m["vacuum"] = {"entity": str(v.get("entity", "")) if str(v.get("entity", "")).startswith("vacuum.") else "",
+                   "name": str(v.get("name", "")).strip()[:24],
+                   **{k: (str(v.get(k, "")) if str(v.get(k, "")).startswith("select.") else "") for k in ("mode", "suction", "mop")},
+                   "rooms": clean_rooms(v.get("rooms"))}
     devs = m.get("devices") if isinstance(m.get("devices"), dict) else {}
     m["devices"] = {str(k)[:40]: {"tiles": [t for t in v.get("tiles", []) if isinstance(t, dict)][:24]}
                     for k, v in devs.items() if isinstance(v, dict) and isinstance(v.get("tiles"), list)}
@@ -52,6 +59,25 @@ def clean_units(units) -> list:
             continue
         out.append({"name": str(u.get("name", "")).strip()[:16], "control": c})
     return out[:MAX_AIRCO_UNITS]
+
+
+def clean_rooms(rooms) -> list:
+    """Vacuum rooms: [{"name", "seg"}] (the vacuum's room number) or [{"name", "entity"}] (script, scene or button)."""
+    out = []
+    for r in rooms if isinstance(rooms, list) else []:
+        if not isinstance(r, dict) or not str(r.get("name", "")).strip():
+            continue
+        room = {"name": str(r["name"]).strip()[:16]}
+        ent = str(r.get("entity", "")).strip()
+        if ent.split(".")[0] in ("script", "scene", "button") and ent.split(".", 1)[-1] and "." in ent:
+            room["entity"] = ent
+        else:
+            try:
+                room["seg"] = int(r.get("seg"))
+            except (TypeError, ValueError):
+                continue
+        out.append(room)
+    return out[:MAX_VACUUM_ROOMS]
 
 
 def clean_sources(sources) -> list:
@@ -126,6 +152,7 @@ def payload(model: dict, version: str, device: str = "", primary: str = "", info
         "audio": audio_block(m["audio"]),
         "airco": {"units": [{"name": u["name"], **({"ir": u["control"][3:]} if u["control"].startswith("ir:") else {"entity": u["control"]})}
                             for u in m["airco"]["units"] if "ir" in caps or not u["control"].startswith("ir:")]},
+        "vacuum": m["vacuum"],
     }
 
 

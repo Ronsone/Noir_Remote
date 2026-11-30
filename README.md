@@ -32,6 +32,7 @@
 | **Scenes** | Your scenes and scripts, plus *All off*. |
 | **Audio** | Your speaker: on/off, its sources, volume, subwoofer and what is playing. Play/pause and next with the remote's keys. |
 | **Airco** | One or more aircos (rooms): a dial around the temperature, modes, fan and swing. Any airco in Home Assistant, or the remote's own infrared (Mitsubishi Heavy). |
+| **Vacuum** | Any robot vacuum in Home Assistant: status and battery, start/pause, back to the dock, locate. Optional settings you tap through on the remote – cleaning mode (vacuum, mop or both), suction, mop water – and up to 8 room tiles (room number for Dreame, Xiaomi, Roborock; a script for any other brand). |
 | **Keys** | **Home (41)**: on the TV screen once = the TV's Home menu, twice = NOIR Home; elsewhere NOIR Home. **Key 45**: once = the TV mouse, twice = switch between mouse and keyboard. Volume and mute reach your speaker or TV on every screen. |
 | **D-pad** | The screen you see decides: on the TV screen the arrows go to the TV, on the Airco screen they set temperature and mode, everywhere else a focus ring moves over the buttons and sliders – OK presses, hold OK = long press, left/right moves a slider. |
 | **Settings** | On the remote: **Full** (always ready) or **Eco** (longer battery), four skins, Wi-Fi, a button test. |
@@ -149,7 +150,7 @@ firmware/
     noir-ui.h         the screens (shared with the simulator)
     mdi_icons.h       the icons NOIR Builder offers (tools/check_icons.py keeps the font in sync)
     noir-app.h        starts the modules
-    modules/          one file per feature: core, home, lights, scenes, tv, audio, airco, mouse (+ keyboard), info, power, nav
+    modules/          one file per feature: core, home, lights, scenes, tv, audio, airco, mouse (+ keyboard), vacuum, info, power, nav
   boards/rev6.yaml    OpenRemote Rev6 hardware: display, touch, keys, infrared, battery + its capabilities
   components/         Rev6 drivers (from ESPHomeRemote by Aggro600)
   logos/              logos for TV sources (made by tools/make_logos.py)
