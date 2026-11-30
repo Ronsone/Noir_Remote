@@ -150,3 +150,11 @@ button:
     entity_category: diagnostic
     on_press:
       - lambda: 'noirapp::power::sleep_now();'
+
+# ---- Which motion sensor is on board (first step to "screen on when picked up") ---------------------------------
+text_sensor:
+  - platform: template
+    name: "Motion sensor"
+    entity_category: diagnostic
+    update_interval: 600s
+    lambda: 'return noirapp::motion::find(id(i2c_bus));'
