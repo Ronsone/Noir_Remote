@@ -25,7 +25,8 @@ esphome:
         - lambda: |-
             // flat battery guard (modules/power.h): after a wake from its own deep sleep the remote reads the MAX17048
             // here, before Wi-Fi, and sleeps on when still almost empty. +VSW off = GPIO38 HIGH, backlight off = GPIO9 HIGH.
-            noirapp::power::early(id(i2c_bus), 0x36, 38, 1, 9, 1);
+            // (test it: Home Assistant > noir-remote > "Test battery sleep", then the power key)
+            noirapp::power::early(id(i2c_bus), 0x36, 38, 1, 9, 1, 8);   // 8 = keypad interrupt: the power key wakes it
             gpio_set_direction(GPIO_NUM_38, GPIO_MODE_OUTPUT);
             gpio_set_level(GPIO_NUM_38, 0);
 
@@ -140,3 +141,12 @@ sensor:
       id: battery_rate
       name: "Battery charge rate"
       entity_category: diagnostic
+
+# ---- Test the battery sleep (Home Assistant > noir-remote > Diagnostics): sleeps as with a flat battery; the power
+# key or the 15-minute timer brings it back ---------------------------------------------------------------------------
+button:
+  - platform: template
+    name: "Test battery sleep"
+    entity_category: diagnostic
+    on_press:
+      - lambda: 'noirapp::power::sleep_now();'
