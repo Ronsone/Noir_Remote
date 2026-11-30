@@ -182,6 +182,7 @@ inline const char *tr(const char *nl) {
     {"Zonnig", "Sunny"}, {"Helder", "Clear"}, {"Half bewolkt", "Partly cloudy"}, {"Bewolkt", "Cloudy"}, {"Regen", "Rain"},
     {"Stortregen", "Pouring"}, {"Sneeuw", "Snow"}, {"Mist", "Fog"}, {"Onweer", "Thunder"}, {"Wind", "Windy"},
     {"Accu bijna leeg \xE2\x80\x93 laad me op", "Battery almost empty \xE2\x80\x93 charge me"},
+    {"Opladen", "Charging"}, {"Vol", "Full"},
     {"Muis", "Mouse"}, {"Slepen = bewegen \xC2\xB7 tikken = klikken", "Drag = move \xC2\xB7 tap = click"},
     {"De muis werkt met een LG webOS-tv", "The mouse works with an LG webOS TV"},
     {"Weer", "Weather"}, {"Agenda", "Calendar"}, {"Vandaag", "Today"}, {"Morgen", "Tomorrow"}, {"Geen afspraken", "No events"},
@@ -2057,6 +2058,63 @@ inline void status(int uu, int mm, int pct, bool charging, bool ha, int rssi = -
 
 // Korte melding bovenaan (verdwijnt vanzelf na ms). Eigen label op lv_layer_top - de pil van de firmware
 // (tasten::modus_anzeige) hoort bij de volgmodus en verdwijnt niet vanzelf (2026-11-21: bleef staan na Stumm).
+// ---- Charging screen: shown when the charger goes in (module Power). A calm overlay: the clock, an arc that fills
+// with the battery %, "Opladen · 34%" (or "Vol"). A tap or a key closes it; it also goes when the charger comes out.
+struct Charge { lv_obj_t *over{nullptr}, *clock{nullptr}, *arc{nullptr}, *pct{nullptr}, *text{nullptr}; };
+inline Charge &charge() { static Charge c; return c; }
+inline bool charge_open() { return charge().over != nullptr; }
+inline void charge_hide() {
+  Charge &c = charge();
+  if (c.over != nullptr) lv_obj_delete_async(c.over);
+  c = Charge();
+}
+inline void charge_update(int pct) {
+  Charge &c = charge();
+  if (c.over == nullptr) return;
+  const int p = std::max(0, std::min(100, pct));
+  lv_arc_set_value(c.arc, p);
+  lv_label_set_text_fmt(c.pct, "%d", p);   // the large font has digits only; the % is in the line below
+  std::string t = p >= 99 ? std::string(tr("Vol")) : std::string(tr("Opladen")) + " \xC2\xB7 " + std::to_string(p) + "%";
+  lv_label_set_text(c.text, t.c_str());
+  if (st().clock != nullptr) lv_label_set_text(c.clock, lv_label_get_text(st().clock));
+}
+inline void charge_show(int pct) {
+  Charge &c = charge();
+  const Fonts &f = st().fonts;
+  if (c.over == nullptr) {
+    c.over = lv_obj_create(lv_layer_top());
+    lv_obj_remove_style_all(c.over);
+    lv_obj_set_size(c.over, lay().w, lay().h);
+    lv_obj_set_style_bg_color(c.over, k(BG), 0);
+    lv_obj_set_style_bg_opa(c.over, LV_OPA_COVER, 0);
+    lv_obj_add_flag(c.over, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_remove_flag(c.over, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_event_cb(c.over, [](lv_event_t *) { charge_hide(); }, LV_EVENT_CLICKED, nullptr);
+    const int x = panel_x(), y = (lay().hd - 320) / 2;   // the 240 x 320 design, in the middle of any screen
+    c.clock = label(c.over, "--:--", x + 20, y + 28, 200, f.f20 != nullptr ? f.f20 : f.f16, MUTED);
+    lv_obj_set_style_text_align(c.clock, LV_TEXT_ALIGN_CENTER, 0);
+    c.arc = lv_arc_create(c.over);
+    lv_obj_set_size(c.arc, sc(150), sc(150));
+    lv_obj_set_pos(c.arc, sc(x + 45), sc(y + 74));
+    lv_arc_set_bg_angles(c.arc, 135, 45);
+    lv_arc_set_range(c.arc, 0, 100);
+    lv_obj_remove_style(c.arc, nullptr, LV_PART_KNOB);
+    lv_obj_remove_flag(c.arc, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_style_arc_width(c.arc, sc(5), LV_PART_MAIN);
+    lv_obj_set_style_arc_color(c.arc, k(BORDER), LV_PART_MAIN);
+    lv_obj_set_style_arc_width(c.arc, sc(6), LV_PART_INDICATOR);
+    lv_obj_set_style_arc_color(c.arc, k(0xBFC2C9), LV_PART_INDICATOR);
+    lv_obj_set_style_arc_rounded(c.arc, true, LV_PART_INDICATOR);
+    const lv_font_t *big = f.large != nullptr ? f.large : f.f20;
+    c.pct = label(c.over, "", x + 45, y + 74 + (150 - dp(lv_font_get_line_height(big))) / 2, 150, big, TEXT);
+    lv_obj_set_style_text_align(c.pct, LV_TEXT_ALIGN_CENTER, 0);
+    c.text = label(c.over, "", x + 20, y + 240, 200, f.f16, TEXT2);
+    lv_obj_set_style_text_align(c.text, LV_TEXT_ALIGN_CENTER, 0);
+  }
+  charge_update(pct);
+  lv_obj_move_foreground(c.over);
+}
+
 inline void toast(const char *text_s, uint32_t ms = 1500) {
   static lv_obj_t *t = nullptr;
   static lv_timer_t *gone = nullptr;
