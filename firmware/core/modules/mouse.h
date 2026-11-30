@@ -42,7 +42,7 @@ struct Mouse : Module {
     if (k == 45) {
       if (!pressed) return true;
       if (k45_at != 0) { k45_at = 0; open(on_keys() ? noir::S_MOUSE : noir::S_KEYS); }   // twice: switch
-      else k45_at = millis() + 400;                                                     // once: wait for a second press
+      else k45_at = millis() + 500;                                                     // once: wait for a second press
       return true;
     }
     if (on_keys()) {
