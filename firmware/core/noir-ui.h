@@ -319,6 +319,26 @@ static const char *ICO_BACK = "\U000F004D";
 static const char *ICO_HOME = "\U000F02DC";
 
 // Lege NOIR-laag over page_home (volle 240 x 320, achtergrond + Obsidian-wallpaper)
+// ---- Your own look (NOIR Builder > Look): pictures for tiles and the background, an accent colour -----------------
+// Pictures come from Home Assistant at exactly the size they are drawn (module Pictures, modules/pictures.h, fetches
+// what get() asked for and rebuilds the screens when it arrived). Until a picture is there, the tile shows its icon.
+namespace pics {
+struct Want { std::string id; int w, h; };
+inline std::map<std::string, lv_image_dsc_t *> &have() { static std::map<std::string, lv_image_dsc_t *> m; return m; }
+inline std::vector<Want> &wants() { static std::vector<Want> v; return v; }
+inline std::string key(const std::string &id, int w, int h) { return id + "@" + std::to_string(w) + "x" + std::to_string(h); }
+inline std::string &bg() { static std::string b; return b; }   // background picture id ("" = NOIR's wallpaper)
+inline uint32_t &accent() { static uint32_t a = 0; return a; }  // 0x1rrggbb, 0 = the skin's accent
+inline const void *get(const std::string &id, int w, int h) {
+  if (id.empty() || w < 8 || h < 8) return nullptr;
+  auto it = have().find(key(id, w, h));
+  if (it != have().end()) return it->second;
+  for (const Want &x : wants()) if (x.id == id && x.w == w && x.h == h) return nullptr;
+  wants().push_back({id, w, h});
+  return nullptr;
+}
+}  // namespace pics
+
 inline lv_obj_t *layer_make(lv_obj_t *home, const ImageSet &bl) {
   lv_obj_t *layer_obj = lv_obj_create(home);
   lv_obj_remove_style_all(layer_obj);
@@ -331,7 +351,14 @@ inline lv_obj_t *layer_make(lv_obj_t *home, const ImageSet &bl) {
   lv_obj_set_style_bg_opa(layer_obj, LV_OPA_COVER, 0);
   lv_obj_remove_flag(layer_obj, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_add_flag(layer_obj, LV_OBJ_FLAG_CLICKABLE);   // a tap on the background stays on this layer
-  if (bl.wall != nullptr) {   // wallpaper
+  const void *own = pics::get(pics::bg(), lay().w, lay().h);   // your own background, at the screen's size
+  if (own != nullptr) {
+    lv_obj_t *bg = lv_image_create(layer_obj);
+    lv_image_set_src(bg, own);
+    lv_obj_set_pos(bg, 0, 0);
+    lv_obj_set_style_image_opa(bg, 190, 0);   // a little darker: text stays readable
+    lv_obj_remove_flag(bg, LV_OBJ_FLAG_CLICKABLE);
+  } else if (bl.wall != nullptr) {   // wallpaper
     lv_obj_t *bg = lv_image_create(layer_obj);
     lv_image_set_src(bg, bl.wall);
     lv_obj_set_pos(bg, 0, 0);
@@ -627,6 +654,22 @@ inline void item_tile(lv_obj_t *body, JsonObjectConst it, int index, const Fonts
     if (t == "weather") weather_tile(b, e, pw, ph, f);
     else if (t == "calendar") calendar_tile(b, e, pw, ph, f);
     else value_tile(b, e, label_t, pw, ph, f);
+    return;
+  }
+  const void *art = pics::get(it["img"] | "", sc(pw), sc(ph));   // your own tile picture fills the tile
+  if (art != nullptr) {
+    lv_obj_t *b = btn(body, px, py, pw, ph, ITEM + index);
+    lv_obj_set_style_clip_corner(b, true, 0);
+    lv_obj_t *im = lv_image_create(b);
+    lv_image_set_src(im, art);
+    lv_obj_set_pos(im, 0, 0);
+    lv_obj_remove_flag(im, LV_OBJ_FLAG_CLICKABLE);
+    if (*label_t) {   // the name on a dark strip at the bottom
+      const int sh = ph >= 46 ? 24 : ph;
+      lv_obj_t *strip = detail(b, 0, ph - sh, pw, sh, 0x000000, ph >= 46 ? 150 : 110, 0);
+      lv_obj_t *l = label(strip, label_t, 10, (sh - 16) / 2, pw - 20, f.f12, 0xF2F3F5);
+      (void) l;
+    }
     return;
   }
   const void *img_src = noir_beeld(icon, bl);
@@ -1979,6 +2022,7 @@ inline void theme_colors_() {
   Theme &t = theme();
   const int n = std::max(0, std::min(SKINS - 1, t.skin));
   t.bg = SKIN_COLOR[n][0]; t.surf = SKIN_COLOR[n][1]; t.text = SKIN_COLOR[n][2]; t.accent = SKIN_COLOR[n][3];
+  if (pics::accent() != 0) t.accent = pics::accent() & 0xFFFFFF;   // your own accent colour (NOIR Builder > Look)
 }
 // At start (saved value) - before bouwen()
 inline void theme_load(int skin) {
