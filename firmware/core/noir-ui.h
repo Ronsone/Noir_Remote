@@ -103,6 +103,7 @@ inline int cell_w(int w, int n) { return (w - (n - 1) * COL_GAP) / n; }
 inline int rnd(int r) { return r >= LV_RADIUS_CIRCLE ? r : sc(r >= 10 ? theme().radius : r); }
 
 enum Action : int { BACK = 1, HOME = 100, TV = 101, AUDIO = 102, LIGHTS = 103, SCENES = 104, AIRCO = 105, MOUSE = 106, SETTINGS = 113,
+                   KEYS = 109, KEY_TYPE = 110, KEY_DEL = 111, KEY_SPACE = 112, KEY_ENTER = 114,
                    SET_WIFI = 131, SET_FULL = 132, SET_ECO = 133, DIM_DONE = 128,
                    AIRCO_POWER = 140, AIRCO_MIN = 141, AIRCO_PLUS = 142, AIRCO_FAN = 143, AIRCO_SWING = 144, AIRCO_UNIT = 147, KEYTEST = 160, TEST_RESET = 161, SCENE_ALL_OFF = 170,
                    AUDIO_NOW = 107 /* tap "now playing": play/pause */, AUDIO_POWER = 189,
@@ -124,7 +125,7 @@ struct ImageSet {
   const void *wall{nullptr}, *tv{nullptr}, *audio{nullptr}, *light{nullptr}, *scenes{nullptr};
 };
 
-enum Screen : int { S_HOME = 0, S_TV = 1, S_LIGHTS = 2, S_SETTINGS = 3, S_AIRCO = 4, S_TEST = 5, S_SCENES = 6, S_AUDIO = 7, S_MOUSE = 8, S_COUNT = 9 };
+enum Screen : int { S_HOME = 0, S_TV = 1, S_LIGHTS = 2, S_SETTINGS = 3, S_AIRCO = 4, S_TEST = 5, S_SCENES = 6, S_AUDIO = 7, S_MOUSE = 8, S_KEYS = 9, S_COUNT = 10 };
 
 struct UiState {
   lv_obj_t *layer_obj{nullptr};                  // NOIR Thuis
@@ -146,6 +147,7 @@ struct UiState {
   std::function<JsonArrayConst()> scenes_items;   // configuratorpagina "noir_scenes"
   lv_obj_t *audio{nullptr}, *audio_body{nullptr};
   lv_obj_t *mouse{nullptr};                 // touchpad for the TV's cursor
+  lv_obj_t *keys{nullptr};                  // keyboard for the TV (letter wheel)
   lv_obj_t *home{nullptr};
   lv_obj_t *big_clock{nullptr};             // large clock on Home (big screens)
   std::function<JsonArrayConst()> items;    // tegels van NOIR Thuis (configurator), voor het herbouwen
@@ -185,6 +187,8 @@ inline const char *tr(const char *nl) {
     {"Opladen", "Charging"}, {"Vol", "Full"},
     {"Muis", "Mouse"}, {"Slepen = bewegen \xC2\xB7 tikken = klikken", "Drag = move \xC2\xB7 tap = click"},
     {"De muis werkt met een LG webOS-tv", "The mouse works with an LG webOS TV"},
+    {"Toetsenbord", "Keyboard"}, {"Wis", "Delete"}, {"Spatie", "Space"}, {"Typ", "Type"},
+    {"Op/neer = letter \xC2\xB7 OK = typen", "Up/down = letter \xC2\xB7 OK = type"},
     {"Weer", "Weather"}, {"Agenda", "Calendar"}, {"Vandaag", "Today"}, {"Morgen", "Tomorrow"}, {"Geen afspraken", "No events"},
   };
   for (const auto &r : T) if (strcmp(r[0], nl) == 0) return r[1];
@@ -819,6 +823,86 @@ inline void mouse_build(lv_obj_t *layer_obj, const Fonts &f) {
   glyph_label(st, "\U000F0143", 7, 8, f, MUTED);                      // mdi:chevron-up / chevron-down: scroll
   glyph_label(st, "\U000F0140", 7, H - 56 - 30, f, MUTED);
   if (mouse::pad().timer == nullptr) mouse::pad().timer = lv_timer_create(mouse::flush_, 40, nullptr);
+}
+
+// ---- Keyboard: type on the TV (search boxes) with a letter wheel ------------------------------------------------
+// Turn the wheel (swipe, or the D-pad up/down - hold = fast), OK or "Typ" types the letter; left = delete, right =
+// space. Each letter goes straight to the TV as noir_remote.text (NOIR Remote -> the LG's on-screen keyboard).
+namespace keys {
+static const char *const CHARS = "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl\nm\nn\no\np\nq\nr\ns\nt\nu\nv\nw\nx\ny\nz\n"
+                                 "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n.\n,\n@\n-\n_\n!\n?\n/\n:\n&\n'";
+static const int COUNT = 26 + 10 + 11;
+struct Kb { lv_obj_t *wheel{nullptr}, *typed{nullptr}; std::string text; };
+inline Kb &kb() { static Kb k; return k; }
+inline void show_() {
+  Kb &k = kb();
+  if (k.typed == nullptr) return;
+  const std::string t = k.text.size() > 18 ? "\xE2\x80\xA6" + k.text.substr(k.text.size() - 17) : k.text;
+  lv_label_set_text(k.typed, (t + "_").c_str());
+}
+inline void send_(const Data &d) { if (ha()) ha()("noir_remote.text", d); }
+inline void step(int d) {
+  Kb &k = kb();
+  if (k.wheel == nullptr) return;
+  const int i = ((int) lv_roller_get_selected(k.wheel) + d % COUNT + COUNT) % COUNT;
+  lv_roller_set_selected(k.wheel, i, std::abs(d) > 1 ? LV_ANIM_OFF : LV_ANIM_ON);
+}
+inline void put_(const std::string &c) { kb().text += c; show_(); send_({{"text", c}}); }
+inline void type() {
+  Kb &k = kb();
+  if (k.wheel == nullptr) return;
+  char c[8];
+  lv_roller_get_selected_str(k.wheel, c, sizeof(c));
+  put_(c);
+}
+inline void space() { put_(" "); }
+inline void del() {
+  Kb &k = kb();
+  if (!k.text.empty()) { k.text.pop_back(); while (!k.text.empty() && (k.text.back() & 0xC0) == 0x80) k.text.pop_back(); }
+  show_();
+  send_({{"delete", "1"}});
+}
+inline void enter() { kb().text.clear(); show_(); send_({{"enter", "1"}}); }
+}  // namespace keys
+
+inline void keys_build(lv_obj_t *layer_obj, const Fonts &f) {
+  const int W = lay().full, H = lay().hd - 90;
+  keys::Kb &kb = keys::kb();
+  lv_obj_t *body = body_make(layer_obj, false, true);
+  label(body, tr("Toetsenbord"), 0, 0, W, f.f20 != nullptr ? f.f20 : f.f16, TEXT);
+  label(body, tr("Op/neer = letter \xC2\xB7 OK = typen"), 0, 28, W, f.f12, MUTED);
+  lv_obj_t *box = detail(body, 0, 50, W, 34, SURF2, 235, 10);
+  lv_obj_set_style_border_width(box, 1, 0);
+  lv_obj_set_style_border_color(box, k(BORDER), 0);
+  kb.typed = label(box, "_", 10, 7, W - 20, f.f16, TEXT);
+  lv_label_set_long_mode(kb.typed, LV_LABEL_LONG_MODE_CLIP);
+  // the wheel: big letters, the chosen one in the middle
+  const int wy = 92, wh = H - wy - 58;
+  kb.wheel = lv_roller_create(body);
+  lv_roller_set_options(kb.wheel, keys::CHARS, LV_ROLLER_MODE_NORMAL);
+  lv_obj_set_pos(kb.wheel, sc(W / 2 - 50), sc(wy));
+  lv_obj_set_size(kb.wheel, sc(100), sc(wh));
+  lv_obj_set_style_bg_color(kb.wheel, k(SURF2), 0);
+  lv_obj_set_style_bg_opa(kb.wheel, 235, 0);
+  lv_obj_set_style_border_width(kb.wheel, 1, 0);
+  lv_obj_set_style_border_color(kb.wheel, k(BORDER), 0);
+  lv_obj_set_style_radius(kb.wheel, sc(16), 0);
+  lv_obj_set_style_text_color(kb.wheel, k(MUTED), 0);
+  lv_obj_set_style_text_align(kb.wheel, LV_TEXT_ALIGN_CENTER, 0);
+  if (f.f20 != nullptr) lv_obj_set_style_text_font(kb.wheel, f.f20, 0);
+  lv_obj_set_style_bg_color(kb.wheel, k(0xBFC2C9), LV_PART_SELECTED);
+  lv_obj_set_style_bg_opa(kb.wheel, 40, LV_PART_SELECTED);
+  lv_obj_set_style_text_color(kb.wheel, k(TEXT), LV_PART_SELECTED);
+  // buttons: delete | type | space | enter
+  const int by = H - 42, bw = (W - 3 * COL_GAP) / 4;
+  const char *const names[] = {"Wis", "Typ", "Spatie", "Enter"};
+  const int acts[] = {KEY_DEL, KEY_TYPE, KEY_SPACE, KEY_ENTER};
+  for (int i = 0; i < 4; i++) {
+    lv_obj_t *b = btn(body, i * (bw + COL_GAP), by, bw, 38, acts[i]);
+    lv_obj_t *l = label(b, tr(names[i]), 0, 10, bw, f.f14 != nullptr ? f.f14 : f.f12, i == 1 ? TEXT : TEXT2);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+  }
+  keys::show_();
 }
 
 // NOIR TV (simulator build(1)): titel, status uit HA, aan/uit, 6 app-tegels (scrollt), Terug/Thuis
@@ -1916,6 +2000,10 @@ inline void build_all(lv_obj_t *home, const Fonts &f, const ImageSet &bl, JsonAr
   mouse_build(s.mouse, f);
   bottom_button(s.mouse, ICO_BACK, "Terug", 12, BACK, f);
   bottom_button(s.mouse, ICO_HOME, "Thuis", 124, HOME, f);
+  s.keys = layer_make(home, bl);
+  keys_build(s.keys, f);
+  bottom_button(s.keys, ICO_BACK, "Terug", 12, BACK, f);
+  bottom_button(s.keys, ICO_HOME, "Thuis", 124, HOME, f);
   s.settings = layer_make(home, bl);
   settings_build(s.settings, f);
   bottom_button(s.settings, ICO_BACK, "Terug", 12, BACK, f);
@@ -1953,7 +2041,7 @@ inline void lights_rebuild() {
 
 inline lv_obj_t *layer_of(int cur_screen) {
   UiState &s = st();
-  return cur_screen == S_TV ? s.tv : cur_screen == S_LIGHTS ? s.light : cur_screen == S_SETTINGS ? s.settings : cur_screen == S_AIRCO ? s.airco : cur_screen == S_TEST ? s.test : cur_screen == S_SCENES ? s.scenes : cur_screen == S_AUDIO ? s.audio : cur_screen == S_MOUSE ? s.mouse : s.layer_obj;
+  return cur_screen == S_TV ? s.tv : cur_screen == S_LIGHTS ? s.light : cur_screen == S_SETTINGS ? s.settings : cur_screen == S_AIRCO ? s.airco : cur_screen == S_TEST ? s.test : cur_screen == S_SCENES ? s.scenes : cur_screen == S_AUDIO ? s.audio : cur_screen == S_MOUSE ? s.mouse : cur_screen == S_KEYS ? s.keys : s.layer_obj;
 }
 
 // Een NOIR-pagina tonen (de andere verbergen); de statusbalk verhuist mee
@@ -2003,9 +2091,10 @@ inline void rebuild_all() {
     choice_close();
     const bool vis = s.visible;
     const int cur_screen = s.cur_screen;
-    lv_obj_t *gone[] = {s.layer_obj, s.tv, s.light, s.settings, s.airco, s.test, s.scenes, s.audio, s.mouse};
+    lv_obj_t *gone[] = {s.layer_obj, s.tv, s.light, s.settings, s.airco, s.test, s.scenes, s.audio, s.mouse, s.keys};
     for (lv_obj_t *o : gone) if (o != nullptr) lv_obj_delete(o);   // kop hangt aan een ervan
-    s.layer_obj = s.tv = s.light = s.settings = s.airco = s.test = s.scenes = s.scenes_body = s.audio = s.audio_body = s.mouse = nullptr;
+    s.layer_obj = s.tv = s.light = s.settings = s.airco = s.test = s.scenes = s.scenes_body = s.audio = s.audio_body = s.mouse = s.keys = nullptr;
+    keys::kb().wheel = keys::kb().typed = nullptr;
     audio::ui() = audio::Ui();
     for (auto &t : keytest::st_().tile) t = nullptr;
     keytest::st_().info = nullptr;

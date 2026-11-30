@@ -213,6 +213,11 @@
   "De muis werkt met een LG webOS-tv": "The mouse works with an LG webOS TV",
   "Accu bijna leeg – laad me op": "Battery almost empty – charge me",
   "Opladen": "Charging",
-  "Vol": "Full"
+  "Vol": "Full",
+  "Toetsenbord": "Keyboard",
+  "Wis": "Delete",
+  "Spatie": "Space",
+  "Typ": "Type",
+  "Op/neer = letter · OK = typen": "Up/down = letter · OK = type"
  }
 }

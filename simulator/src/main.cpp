@@ -302,6 +302,11 @@ void action(int a) {
       break;
     case AIRCO: if (g_web) { toast("Airco: op de remote"); break; } show_screen(S_AIRCO); break;
     case MOUSE: if (tv_mouse()) show_screen(S_MOUSE); else toast("De muis werkt met een LG webOS-tv"); break;
+    case KEYS: if (tv_mouse()) show_screen(S_KEYS); else toast("De muis werkt met een LG webOS-tv"); break;
+    case KEY_TYPE: keys::type(); break;
+    case KEY_DEL: keys::del(); break;
+    case KEY_SPACE: keys::space(); break;
+    case KEY_ENTER: keys::enter(); break;
     case AIRCO_POWER: airco::toggle_power(); break;
     case AIRCO_MIN: airco::temp_stap(-1); break;
     case AIRCO_PLUS: airco::temp_stap(1); break;
@@ -406,12 +411,13 @@ static void demo_cb(lv_timer_t *tm) {
   static const S steps[] = {{HOME, "demo-01-home.bmp"}, {TV, "demo-02-tv.bmp"}, {LIGHTS, "demo-03-lights.bmp"},
                             {SCENES, "demo-04-scenes.bmp"}, {AUDIO, "demo-05-audio.bmp"}, {-1, "demo-05b-audio-bottom.bmp"},
                             {AIRCO, "demo-06-airco.bmp"}, {SETTINGS, "demo-07-settings.bmp"}, {KEYTEST, "demo-08-buttontest.bmp"},
-                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}};
+                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}, {-3, "demo-11-keyboard.bmp"}};
   const int n = sizeof(steps) / sizeof(steps[0]);
   if (step > 0) screenshot(steps[step - 1].file);
   if (step >= n) { lv_timer_delete(tm); std::exit(0); }
   if (steps[step].action == -1) lv_obj_scroll_to_y(st().audio_body, 200, LV_ANIM_OFF);
-  else if (steps[step].action == -2) charge_show(62);   // the charging screen (in the firmware: module Power)
+  else if (steps[step].action == -2) charge_show(62);
+    else if (steps[step].action == -3) { charge_hide(); action(KEYS); keys::step(13); keys::type(); keys::step(-9); keys::type(); keys::step(7); }   // the charging screen (in the firmware: module Power)
   else action(steps[step].action);
   if (steps[step].action == LIGHTS) action(LAMP + 0);
   if (steps[step].action == KEYTEST) { key(14); key(41); }
