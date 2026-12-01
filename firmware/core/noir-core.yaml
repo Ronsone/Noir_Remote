@@ -115,6 +115,11 @@ sensor:
     update_interval: 30s
 
 text_sensor:
+  - platform: template   # your look: skin, pictures held / wanted / failed (see modules/pictures.h)
+    name: "NOIR look"
+    entity_category: diagnostic
+    update_interval: 10s
+    lambda: 'return noir::pics::status();'
   - platform: template
     id: noir_config_version
     name: "NOIR config"
