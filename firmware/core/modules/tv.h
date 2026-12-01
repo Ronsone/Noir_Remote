@@ -18,6 +18,7 @@ struct Tv : Module {
   int held{0};
   uint32_t held_next{0};
   uint32_t home_at{0};   // Home key once on the TV screen: send the TV's Home at this time (unless pressed again)
+  bool picking{false};   // TV screen just opened: arrows + OK choose a source first, after that they go to the TV
 
   const char *name() const override { return "tv"; }
 
@@ -91,8 +92,13 @@ struct Tv : Module {
                     }});
   }
   bool action(int a) override {
-    if (a >= noir::TV_APP && a < noir::TV_APP + 8) { app_tile(a - noir::TV_APP); return true; }
-    if (a == noir::TV) { noir::show_screen(noir::S_TV); if (!noir::tv_aan()) power_on(); return true; }
+    if (a >= noir::TV_APP && a < noir::TV_APP + 8) { picking = false; app_tile(a - noir::TV_APP); return true; }
+    if (a == noir::TV) {
+      noir::show_screen(noir::S_TV);
+      picking = !noir::tv_apps().empty();   // the D-pad first goes over the sources (module Nav), OK picks one
+      if (!noir::tv_aan()) power_on();
+      return true;
+    }
     if (a == noir::TV_POWER) {
       if (noir::tv_aan()) { power_off(); noir::toast("TV uit"); } else { power_on(); noir::toast("TV aan"); }
       return true;
@@ -101,6 +107,7 @@ struct Tv : Module {
   }
   bool key(int k, bool pressed) override {
     if (noir::speaker_e::key_in(k, pressed)) return true;   // volume / mute -> speaker (with repeat)
+    if (picking && on_screen() && (arrow(k) || k == 34)) return false;   // choosing a source: module Nav moves the ring
     if (!pressed) { held = 0; return false; }
     if (k == 102) { action(noir::TV_POWER); return true; }   // power key
     if (k == 41) {   // Home key on the TV screen: once = the TV's Home, twice quickly = NOIR Home (elsewhere: module Home)

@@ -35,12 +35,13 @@ struct Theme {
   uint32_t bg{BG}, surf{SURF}, text{TEXT}, accent{0xBFC2C9};
 };
 inline Theme &theme() { static Theme t; return t; }
-static const int SKINS = 4;
-static const char *SKIN_NAMES[SKINS] = {"NOIR / Obsidian", "SIGNATURE / Graphite", "PURE / Black", "Nautisch / Navy"};
+static const int SKINS = 4;      // the built-in skins
+static const int CUSTOM = 4;     // skin 5: your own look from the NOIR Builder (Obsidian + your accent and background)
+static const char *SKIN_NAMES[SKINS + 1] = {"NOIR / Obsidian", "SIGNATURE / Graphite", "PURE / Black", "Nautisch / Navy", "Eigen / Custom"};
 // bg, surf, text, accent - radius
-static const uint32_t SKIN_COLOR[4][4] = {{0x07080A, 0x1A1C20, 0xF2F3F5, 0xBFC2C9}, {0x0C0E12, 0x20242B, 0xF2F3F5, 0xD4D9E2},
-                                          {0x000000, 0x111214, 0xF5F5F5, 0xCCCCCC}, {0x071322, 0x14283A, 0xF5EEDC, 0xD6AB61}};
-static const int SKIN_RADIUS[4] = {16, 14, 12, 16};
+static const uint32_t SKIN_COLOR[5][4] = {{0x07080A, 0x1A1C20, 0xF2F3F5, 0xBFC2C9}, {0x0C0E12, 0x20242B, 0xF2F3F5, 0xD4D9E2},
+                                          {0x000000, 0x111214, 0xF5F5F5, 0xCCCCCC}, {0x071322, 0x14283A, 0xF5EEDC, 0xD6AB61}, {0x07080A, 0x1A1C20, 0xF2F3F5, 0xBFC2C9}};
+static const int SKIN_RADIUS[5] = {16, 14, 12, 16, 16};
 
 inline uint32_t mix(uint32_t a, uint32_t b, int pct) {
   uint32_t v = 0;
@@ -329,6 +330,7 @@ inline std::vector<Want> &wants() { static std::vector<Want> v; return v; }
 inline std::string key(const std::string &id, int w, int h) { return id + "@" + std::to_string(w) + "x" + std::to_string(h); }
 inline std::string &bg() { static std::string b; return b; }   // background picture id ("" = NOIR's wallpaper)
 inline uint32_t &accent() { static uint32_t a = 0; return a; }  // 0x1rrggbb, 0 = the skin's accent
+inline bool own_look() { return accent() != 0 || !bg().empty(); }   // the Builder set a look: skin "Eigen / Custom" is offered
 inline const void *get(const std::string &id, int w, int h) {
   if (id.empty() || w < 8 || h < 8) return nullptr;
   auto it = have().find(key(id, w, h));
@@ -351,7 +353,7 @@ inline lv_obj_t *layer_make(lv_obj_t *home, const ImageSet &bl) {
   lv_obj_set_style_bg_opa(layer_obj, LV_OPA_COVER, 0);
   lv_obj_remove_flag(layer_obj, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_add_flag(layer_obj, LV_OBJ_FLAG_CLICKABLE);   // a tap on the background stays on this layer
-  const void *own = pics::get(pics::bg(), lay().w, lay().h);   // your own background, at the screen's size
+  const void *own = theme().skin == CUSTOM ? pics::get(pics::bg(), lay().w, lay().h) : nullptr;   // skin Custom: your background
   if (own != nullptr) {
     lv_obj_t *bg = lv_image_create(layer_obj);
     lv_image_set_src(bg, own);
@@ -2029,14 +2031,14 @@ inline std::function<void(int)> &save_skin() { static std::function<void(int)> f
 inline void rebuild_all();
 inline void theme_colors_() {
   Theme &t = theme();
-  const int n = std::max(0, std::min(SKINS - 1, t.skin));
+  const int n = std::max(0, std::min(CUSTOM, t.skin));
   t.bg = SKIN_COLOR[n][0]; t.surf = SKIN_COLOR[n][1]; t.text = SKIN_COLOR[n][2]; t.accent = SKIN_COLOR[n][3];
-  if (pics::accent() != 0) t.accent = pics::accent() & 0xFFFFFF;   // your own accent colour (NOIR Builder > Look)
+  if (n == CUSTOM && pics::accent() != 0) t.accent = pics::accent() & 0xFFFFFF;   // skin Custom: your accent (NOIR Builder > Look)
 }
 // At start (saved value) - before bouwen()
 inline void theme_load(int skin) {
   Theme &t = theme();
-  t.skin = std::max(0, std::min(SKINS - 1, skin));
+  t.skin = std::max(0, std::min(CUSTOM, skin));
   t.radius = SKIN_RADIUS[t.skin];
   theme_colors_();
 }
@@ -2065,7 +2067,7 @@ inline void choice_open_(lv_event_t *e) {
   if (ch.over != nullptr) return;
   const Fonts &f = st().fonts;
   const char *const *name_list = SKIN_NAMES;
-  const int n = SKINS, chosen = theme().skin;
+  const int n = SKINS + (pics::own_look() ? 1 : 0), chosen = theme().skin;   // "Eigen / Custom" once the Builder set a look
   ch.over = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(ch.over);
   lv_obj_set_size(ch.over, lay().w, lay().h);

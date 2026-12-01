@@ -28,7 +28,13 @@ struct Pictures : Module {
       noir::pics::accent() = a;
       noir::pics::bg() = bg;
       failed.clear();
-      noir::theme_load(noir::theme().skin);   // also before the screens exist (the saved config at start): the colours
+      // a new look from the Builder: show it (skin Custom); no look any more: back to Obsidian. You can still pick another
+      // skin under Settings > Skin.
+      int skin = noir::theme().skin;
+      if (noir::pics::own_look()) skin = noir::CUSTOM;
+      else if (skin == noir::CUSTOM) skin = 0;
+      if (skin != noir::theme().skin && noir::save_skin()) noir::save_skin()(skin);
+      noir::theme_load(skin);   // also before the screens exist (the saved config at start): the colours
       if (app().built) noir::rebuild_all();
     }
   }
