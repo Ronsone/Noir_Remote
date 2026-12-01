@@ -163,16 +163,12 @@
   "Locate": "Localizar",
   "Look": "Aspecto",
   "Upload": "Subir",
-  "Maker": "Crear",
   "Accent colour": "Color de acento",
   "The focus ring, selected buttons and sliders. Empty = the skin's own colour.": "El anillo de foco, los botones elegidos y los deslizadores. Vacío = el color del tema.",
   "Skin colour": "Color del tema",
   "the skin's": "la del tema",
   "Background": "Fondo",
   "Your tiles": "Tus mosaicos",
-  "Tile maker": "Creador de mosaicos",
-  "Emoji or word, e.g. 🎬": "Emoji o palabra, p. ej. 🎬",
-  "Choose two colours and an emoji or word, then press Maker at a tile.": "Elige dos colores y un emoji o palabra, y pulsa Crear en un mosaico.",
   "Style": "Estilo",
   "e.g. dark film noir, gold light, minimal": "p. ej. cine negro oscuro, luz dorada, minimalista",
   "Press Save – the remote fetches the pictures by itself.": "Pulsa Guardar – el mando descarga las imágenes solo.",
@@ -181,8 +177,8 @@
   "Pictures from your chatbot": "Imágenes de tu chatbot",
   "Describe a style, copy the prompt and paste it in any chatbot that makes pictures (ChatGPT, Gemini, Copilot, …). It lists every tile with the shape it has on this device. Then upload the pictures below.": "Describe un estilo, copia el prompt y pégalo en cualquier chatbot que cree imágenes (ChatGPT, Gemini, Copilot, …). Incluye cada mosaico con la forma que tiene en este dispositivo. Después sube las imágenes abajo.",
   "Copy prompt": "Copiar prompt",
-  "Per tile on Home: your own picture or one from the tile maker. The name stays on it. TV sources: on the TV tab.": "Por mosaico en Home: tu propia imagen o una del creador de mosaicos. El nombre se mantiene. Fuentes de TV: en la pestaña TV.",
-  "Own picture: instead of the logo – upload one (the prompt on the Look tab includes your sources) or make one with the tile maker.": "Imagen propia: en lugar del logo – sube una (el prompt de la pestaña Aspecto incluye tus fuentes) o créala con el creador de mosaicos."
+  "Per tile on Home: upload your own picture. The name stays on it. TV sources: on the TV tab.": "Por mosaico en Home: sube tu propia imagen. El nombre se mantiene. Fuentes de TV: en la pestaña TV.",
+  "Own picture: instead of the logo – upload one (the prompt on the Look tab includes your sources).": "Imagen propia: en lugar del logo – sube una (el prompt de la pestaña Aspecto incluye tus fuentes)."
  },
  "remote": {
   "Terug": "Atrás",

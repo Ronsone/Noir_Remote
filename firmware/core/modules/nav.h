@@ -61,7 +61,8 @@ struct Nav : Module {
       lv_obj_set_style_border_opa(ring, 235, 0);
       lv_obj_set_style_border_width(ring, noir::sc(2), 0);
     }
-    lv_obj_set_style_border_color(ring, noir::k(0xBFC2C9), 0);   // the accent colour (skin or your own)
+    // your own accent colour (NOIR Builder > Look) with every skin; without one the skin's accent
+    lv_obj_set_style_border_color(ring, noir::pics::accent() != 0 ? lv_color_hex(noir::pics::accent() & 0xFFFFFF) : noir::k(0xBFC2C9), 0);
     lv_area_t a;
     lv_obj_get_coords(focus, &a);
     const int pad = is_slider(focus) ? noir::sc(9) : 0;   // a slider is thin: ring around it with room

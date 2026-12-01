@@ -163,16 +163,12 @@
   "Locate": "Localiser",
   "Look": "Apparence",
   "Upload": "Importer",
-  "Maker": "Créer",
   "Accent colour": "Couleur d'accent",
   "The focus ring, selected buttons and sliders. Empty = the skin's own colour.": "L'anneau de focus, les boutons choisis et les curseurs. Vide = la couleur du thème.",
   "Skin colour": "Couleur du thème",
   "the skin's": "celle du thème",
   "Background": "Arrière-plan",
   "Your tiles": "Tes tuiles",
-  "Tile maker": "Créateur de tuiles",
-  "Emoji or word, e.g. 🎬": "Emoji ou mot, ex. 🎬",
-  "Choose two colours and an emoji or word, then press Maker at a tile.": "Choisis deux couleurs et un emoji ou un mot, puis appuie sur Créer à côté d'une tuile.",
   "Style": "Style",
   "e.g. dark film noir, gold light, minimal": "ex. film noir sombre, lumière dorée, minimal",
   "Press Save – the remote fetches the pictures by itself.": "Appuie sur Enregistrer – la télécommande récupère les images toute seule.",
@@ -181,8 +177,8 @@
   "Pictures from your chatbot": "Images de ton chatbot",
   "Describe a style, copy the prompt and paste it in any chatbot that makes pictures (ChatGPT, Gemini, Copilot, …). It lists every tile with the shape it has on this device. Then upload the pictures below.": "Décris un style, copie le prompt et colle-le dans n'importe quel chatbot qui crée des images (ChatGPT, Gemini, Copilot, …). Il liste chaque tuile avec sa forme sur cet appareil. Importe ensuite les images ci-dessous.",
   "Copy prompt": "Copier le prompt",
-  "Per tile on Home: your own picture or one from the tile maker. The name stays on it. TV sources: on the TV tab.": "Pour chaque tuile de Home : ta propre image ou une du créateur de tuiles. Le nom reste dessus. Sources TV : onglet TV.",
-  "Own picture: instead of the logo – upload one (the prompt on the Look tab includes your sources) or make one with the tile maker.": "Image personnelle : à la place du logo – importe-en une (le prompt de l'onglet Apparence inclut tes sources) ou crée-la avec le créateur de tuiles."
+  "Per tile on Home: upload your own picture. The name stays on it. TV sources: on the TV tab.": "Pour chaque tuile de Home : importe ta propre image. Le nom reste dessus. Sources TV : onglet TV.",
+  "Own picture: instead of the logo – upload one (the prompt on the Look tab includes your sources).": "Image personnelle : à la place du logo – importe-en une (le prompt de l'onglet Apparence inclut tes sources)."
  },
  "remote": {
   "Terug": "Retour",

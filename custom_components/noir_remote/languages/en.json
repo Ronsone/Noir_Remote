@@ -163,16 +163,12 @@
   "Locate": "Locate",
   "Look": "Look",
   "Upload": "Upload",
-  "Maker": "Maker",
   "Accent colour": "Accent colour",
   "The focus ring, selected buttons and sliders. Empty = the skin's own colour.": "The focus ring, selected buttons and sliders. Empty = the skin's own colour.",
   "Skin colour": "Skin colour",
   "the skin's": "the skin's",
   "Background": "Background",
   "Your tiles": "Your tiles",
-  "Tile maker": "Tile maker",
-  "Emoji or word, e.g. 🎬": "Emoji or word, e.g. 🎬",
-  "Choose two colours and an emoji or word, then press Maker at a tile.": "Choose two colours and an emoji or word, then press Maker at a tile.",
   "Style": "Style",
   "e.g. dark film noir, gold light, minimal": "e.g. dark film noir, gold light, minimal",
   "Press Save – the remote fetches the pictures by itself.": "Press Save – the remote fetches the pictures by itself.",
@@ -181,8 +177,8 @@
   "Pictures from your chatbot": "Pictures from your chatbot",
   "Describe a style, copy the prompt and paste it in any chatbot that makes pictures (ChatGPT, Gemini, Copilot, …). It lists every tile with the shape it has on this device. Then upload the pictures below.": "Describe a style, copy the prompt and paste it in any chatbot that makes pictures (ChatGPT, Gemini, Copilot, …). It lists every tile with the shape it has on this device. Then upload the pictures below.",
   "Copy prompt": "Copy prompt",
-  "Per tile on Home: your own picture or one from the tile maker. The name stays on it. TV sources: on the TV tab.": "Per tile on Home: your own picture or one from the tile maker. The name stays on it. TV sources: on the TV tab.",
-  "Own picture: instead of the logo – upload one (the prompt on the Look tab includes your sources) or make one with the tile maker.": "Own picture: instead of the logo – upload one (the prompt on the Look tab includes your sources) or make one with the tile maker."
+  "Per tile on Home: upload your own picture. The name stays on it. TV sources: on the TV tab.": "Per tile on Home: upload your own picture. The name stays on it. TV sources: on the TV tab.",
+  "Own picture: instead of the logo – upload one (the prompt on the Look tab includes your sources).": "Own picture: instead of the logo – upload one (the prompt on the Look tab includes your sources)."
  },
  "remote": {
   "Terug": "Back",
