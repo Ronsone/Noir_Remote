@@ -54,7 +54,7 @@ DEFAULT_MODEL = {
     # rooms [{"name": "Kitchen", "seg": 3} | {"name": "Hall", "entity": "script.hall"}] (up to 8)
     "vacuum": {"entity": "", "name": "", "mode": "", "suction": "", "mop": "", "rooms": []},
     # look: your own accent colour ("#rrggbb", "" = the skin's) and background picture (images.py id, "" = NOIR's)
-    "look": {"accent": "", "bg": "", "ai": "", "prompt": ""},   # ai / prompt: the Builder's AI tile set
+    "look": {"accent": "", "bg": "", "prompt": ""},   # prompt: the style for the Builder's chatbot prompt
     # each other NOIR device its own home screen: {"noir-wall": {"tiles": [...]}}; the first remote uses "tiles" above
     "devices": {},
 }
