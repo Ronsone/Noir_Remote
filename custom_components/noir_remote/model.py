@@ -40,8 +40,7 @@ def normalize(model: dict | None) -> dict:
     acc = str(lk.get("accent", "")).strip().lower()
     m["look"] = {"accent": acc if re.fullmatch(r"#[0-9a-f]{6}", acc) else "",
                  "bg": str(lk.get("bg", "")) if re.fullmatch(r"[0-9a-f]{12}", str(lk.get("bg", ""))) else "",
-                 "ai": str(lk.get("ai", "")) if str(lk.get("ai", "")).startswith("ai_task.") else "",   # Builder only
-                 "prompt": str(lk.get("prompt", ""))[:200]}
+                 "prompt": str(lk.get("prompt", ""))[:200]}   # Builder only: the style for the chatbot prompt
     v = m["vacuum"]
     m["vacuum"] = {"entity": str(v.get("entity", "")) if str(v.get("entity", "")).startswith("vacuum.") else "",
                    "name": str(v.get("name", "")).strip()[:24],
