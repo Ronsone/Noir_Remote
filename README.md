@@ -27,7 +27,7 @@
 | | |
 |---|---|
 | **Home** | Big tiles. You choose what each one opens. |
-| **TV** | Any TV in Home Assistant. Your inputs and apps as tiles with their logo. Keys by infrared. **Mouse** (LG webOS): a touchpad screen moves the TV's cursor – drag, tap to click, a strip to scroll (like a phone); open it with the mouse button on the TV screen, a *TV mouse* tile or key 45. **Keyboard** (LG webOS): type in the TV's search boxes with a letter wheel – swipe it or use up/down (hold = faster), OK types, left deletes, right is a space. |
+| **TV** | Any TV in Home Assistant. Your inputs and apps as tiles with their logo – or your own picture. Keys by infrared. **Mouse** (LG webOS): a touchpad screen moves the TV's cursor – drag, tap to click, a strip to scroll (like a phone); open it with the mouse button on the TV screen, a *TV mouse* tile or key 45. **Keyboard** (LG webOS): type in the TV's search boxes with a letter wheel – swipe it or use up/down (hold = faster), OK types, left deletes, right is a space. |
 | **Lights** | Tap = on/off, hold = dim. |
 | **Scenes** | Your scenes and scripts, plus *All off*. |
 | **Audio** | Your speaker: on/off, its sources, volume, subwoofer and what is playing. Play/pause and next with the remote's keys. |
@@ -35,7 +35,7 @@
 | **Vacuum** | Any robot vacuum in Home Assistant: status and battery, start/pause, back to the dock, locate. Optional settings you tap through on the remote – cleaning mode (vacuum, mop or both), suction, mop water – and up to 8 room tiles (room number for Dreame, Xiaomi, Roborock; a script for any other brand). |
 | **Keys** | **Home (41)**: on the TV screen once = the TV's Home menu, twice = NOIR Home; elsewhere NOIR Home. **Key 45**: once = the TV mouse, twice = switch between mouse and keyboard. Volume and mute reach your speaker or TV on every screen. |
 | **D-pad** | The screen you see decides: on the TV screen the arrows go to the TV, on the Airco screen they set temperature and mode, everywhere else a focus ring moves over the buttons and sliders – OK presses, hold OK = long press, left/right moves a slider. |
-| **Your look** | In the NOIR Builder (*Look*): your own accent colour, your own background, and a picture per tile – upload one, draw one with the tile maker (two colours + an emoji or word); the Builder writes a prompt for any chatbot (ChatGPT, Gemini, …) so the pictures it makes fit each tile. The remote fetches the pictures at its own size. |
+| **Your look** | In the NOIR Builder (*Look*): your own accent colour, your own background, and a picture per tile and per TV source. Upload one, or draw one with the tile maker (two colours + an emoji or word). For a matching set the Builder writes a prompt for any chatbot that makes pictures (ChatGPT, Gemini, Copilot, …): your style plus every tile with the shape it has on your screen. The remote fetches the pictures at its own size. |
 | **Settings** | On the remote: **Full** (always ready) or **Eco** (longer battery), four skins, Wi-Fi, a button test. |
 | **Battery** | Never runs flat: below 5 % it says *Battery almost empty – charge me* and sleeps (Wi-Fi and screen off). The power key wakes it; it also looks every 15 minutes and starts by itself once it is charging or has enough again. Plug in the charger and a **charging screen** shows the clock and the battery % (a tap or key closes it). In Home Assistant: battery %, voltage, charge rate, and *Test battery sleep*. |
 
@@ -99,6 +99,8 @@ The NOIR Builder is the page in Home Assistant's sidebar where you build your re
 | **TV** | 1 your TV · 2 its brand for infrared – press **Test · On** to check · 3 your speaker (optional, with *Switch it on with: source* for speakers that wake up that way) · 4 tap the inputs and apps you want; logos are picked for you. Your TV must be on to see its inputs. More in [docs/tv.md](docs/tv.md). |
 | **Audio** | 1 your speaker · 2 tap its sources (up to 6), rename them · 3 *Now playing* from another player (optional, e.g. Music Assistant) · 4 a subwoofer level (optional). |
 | **Airco** | Per room: a name and how it is controlled – a **climate entity** in Home Assistant (any brand) or the remote's **own infrared** (Mitsubishi Heavy). Up to 4 rooms; on the remote you switch between them. |
+| **Vacuum** | 1 your robot vacuum · 2 optional settings to tap through on the remote (select entities: cleaning mode, suction, mop water – picked for you when the vacuum has them) · 3 rooms: a room number (Dreame, Xiaomi, Roborock; the vacuum's own rooms show as chips) or a script for any other brand. |
+| **Look** | Accent colour, background and a picture per tile: upload or tile maker. **Copy prompt** gives you a text for any chatbot that makes pictures – it lists every tile with its shape on the chosen device, your TV sources and the background. TV sources get their own picture on the **TV** tab. |
 | **Remote** | Mode (**Full** / **Eco**), language, **Updates** (one **Update** button for the remote and NOIR Remote itself, channel **Stable** or **Test**) and *First-time setup* with a link to the installer. |
 
 A screen only works once it has a tile on **Home** – e.g. add a tile *Audio screen* after setting up Audio.
@@ -107,7 +109,7 @@ A screen only works once it has a tile on **Home** – e.g. add a tile *Audio sc
 
 **NOIR on your phone** (proof of concept): Home Assistant gets a sidebar item **NOIR** – the remote's own screens, running in your browser (the same screen code, built to WebAssembly). Your tiles, lights, scenes and TV sources work there with your own Home Assistant rights; the weather, calendar and value tiles too. Audio and Airco stay on the remote for now. In the Builder the phone shows up as the device *noir-phone*, so it can have its own home screen.
 
-**More NOIR devices** (e.g. a wall panel next to your remote): each one shows up at the top of the Builder by itself, with its board and screen size. Pick one and give it its own home screen – a device starts with the tiles of your first remote and gets its own list as soon as you change something. Tiles come in three sizes (**Half**, **Full**, **Large**); the preview shows the device's real grid. What a device can't do is hidden for it: infrared (TV keys, airco by IR), the battery modes. Lights, scenes, TV, audio and airco are shared by all devices. **Update** updates every NOIR device one after the other, then NOIR Remote itself.
+**More NOIR devices** (e.g. a wall panel next to your remote): each one shows up at the top of the Builder by itself, with its board and screen size. Pick one and give it its own home screen – a device starts with the tiles of your first remote and gets its own list as soon as you change something. Tiles come in three sizes (**Half**, **Full**, **Large**); the preview shows the device's real grid. What a device can't do is hidden for it: infrared (TV keys, airco by IR), the battery modes. Lights, scenes, TV, audio and airco are shared by all devices. **Update** updates every NOIR device one after the other, then NOIR Remote itself. And when a remote gets a new release another way (Home Assistant's own update, for example), NOIR Remote downloads the same version of itself and asks for a restart.
 
 <details><summary><b>Screenshots of every tab</b></summary>
 
@@ -127,7 +129,7 @@ Your screens and settings stay.
 - **the remote** downloads its new firmware itself and restarts;
 - **NOIR Remote in Home Assistant** (the Builder and the link to your remotes) is updated through HACS, then Home Assistant restarts and the Builder reloads by itself. No new version = no restart.
 
-**Stable** (default) gets released versions only. **Test** gets the newest build first – for testers; its version ends in *beta* (e.g. `0.7.4-beta.31`), so you always see you are on a test build. Switch back to Stable any time.
+**Stable** (default) gets released versions only. **Test** gets the newest build first – for testers; its version ends in *beta* (e.g. `0.7.4-beta.31`), so you always see you are on a test build. Switch back to Stable any time. To test new Builder features too, a test build can come with a pre-release of the app: in HACS open NOIR Remote → ⋮ → *Redownload*, turn on *show beta versions* and pick it.
 (You can still update the usual way too: *Settings → Updates* in Home Assistant.)
 
 **Coming from version 0.2** (with a `secrets.yaml`)? Install the new firmware once with the [installer](https://ronsone.github.io/Noir_Remote/) via USB and set up Wi-Fi (steps 2 and 3).
@@ -138,7 +140,7 @@ In Home Assistant, delete the old *noir-remote* under ESPHome first; the new one
 With Python 3: `pip install esphome`, then in the folder `firmware`: `esphome run noir-remote.yaml`.
 GitHub checks that the firmware builds on every change in `firmware/` (`.github/workflows/firmware.yml`). **Run workflow** publishes the newest build to the **test** channel. The **stable** channel only changes when you **release**:
 raise `substitutions: version` in `noir-remote.yaml`, then *GitHub → Actions → Firmware → Run workflow*, tick **Make it stable** → **Run workflow** (it makes the release `v` + that version itself). Or by hand: *Releases → Draft a new release*, tag `v0.7.5` → **Publish**.
-Only then do the installer and the remotes on Stable get it.
+Only then do the installer and the remotes on Stable get it. Tick **pre-release** instead for a test build with a pre-release of the app (HACS beta); stable stays as it is.
 </details>
 
 ## Inside
