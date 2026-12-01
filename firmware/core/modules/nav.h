@@ -116,12 +116,18 @@ struct Nav : Module {
       if (pass == 0 && (list == nullptr || scroller(o) != list)) continue;
       const lv_point_t c = centre(o);
       const int dx = c.x - f.x, dy = c.y - f.y;
+      lv_area_t fa, oa;
+      lv_obj_get_coords(focus, &fa);
+      lv_obj_get_coords(o, &oa);
+      // a button that lies under (or beside) the focused one counts as straight ahead, even when its centre is off to
+      // the side - a wide button under two narrow ones (Settings > Skin) must not be skipped
+      const bool cols = oa.x1 <= fa.x2 && oa.x2 >= fa.x1, rows = oa.y1 <= fa.y2 && oa.y2 >= fa.y1;
       int along, across;   // distance in the direction, and sideways
       switch (k) {
-        case 14: along = -dy; across = abs(dx); break;   // up
-        case 35: along = dy; across = abs(dx); break;    // down
-        case 15: along = -dx; across = abs(dy); break;   // left
-        default: along = dx; across = abs(dy); break;    // right
+        case 14: along = -dy; across = cols ? 0 : abs(dx); break;   // up
+        case 35: along = dy; across = cols ? 0 : abs(dx); break;    // down
+        case 15: along = -dx; across = rows ? 0 : abs(dy); break;   // left
+        default: along = dx; across = rows ? 0 : abs(dy); break;    // right
       }
       if (along <= 4) continue;
       const long score = (long) along + 2L * across;     // prefer straight ahead
