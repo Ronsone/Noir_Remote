@@ -329,8 +329,10 @@ inline std::map<std::string, lv_image_dsc_t *> &have() { static std::map<std::st
 inline std::vector<Want> &wants() { static std::vector<Want> v; return v; }
 inline std::string key(const std::string &id, int w, int h) { return id + "@" + std::to_string(w) + "x" + std::to_string(h); }
 inline std::string &bg() { static std::string b; return b; }   // background picture id ("" = NOIR's wallpaper)
+inline bool &has_art() { static bool a = false; return a; }    // a tile or TV source has your own picture
 inline uint32_t &accent() { static uint32_t a = 0; return a; }  // 0x1rrggbb, 0 = the skin's accent
-inline bool own_look() { return accent() != 0 || !bg().empty(); }   // the Builder set a look: skin "Eigen / Custom" is offered
+inline bool own_look() { return accent() != 0 || !bg().empty() || has_art(); }   // the Builder set a look: skin "Eigen / Custom" is offered
+inline bool on() { return theme().skin == CUSTOM; }   // your pictures only with skin Custom; other skins: NOIR's icons and logos
 inline const void *get(const std::string &id, int w, int h) {
   if (id.empty() || w < 8 || h < 8) return nullptr;
   auto it = have().find(key(id, w, h));
@@ -353,7 +355,7 @@ inline lv_obj_t *layer_make(lv_obj_t *home, const ImageSet &bl) {
   lv_obj_set_style_bg_opa(layer_obj, LV_OPA_COVER, 0);
   lv_obj_remove_flag(layer_obj, LV_OBJ_FLAG_SCROLLABLE);
   lv_obj_add_flag(layer_obj, LV_OBJ_FLAG_CLICKABLE);   // a tap on the background stays on this layer
-  const void *own = theme().skin == CUSTOM ? pics::get(pics::bg(), lay().w, lay().h) : nullptr;   // skin Custom: your background
+  const void *own = pics::on() ? pics::get(pics::bg(), lay().w, lay().h) : nullptr;   // skin Custom: your background
   if (own != nullptr) {
     lv_obj_t *bg = lv_image_create(layer_obj);
     lv_image_set_src(bg, own);
@@ -658,7 +660,7 @@ inline void item_tile(lv_obj_t *body, JsonObjectConst it, int index, const Fonts
     else value_tile(b, e, label_t, pw, ph, f);
     return;
   }
-  const void *art = pics::get(it["img"] | "", sc(pw), sc(ph));   // your own tile picture fills the tile
+  const void *art = pics::on() ? pics::get(it["img"] | "", sc(pw), sc(ph)) : nullptr;   // skin Custom: your tile picture
   if (art != nullptr) {
     lv_obj_t *b = btn(body, px, py, pw, ph, ITEM + index);
     lv_obj_set_style_clip_corner(b, true, 0);
@@ -1100,7 +1102,7 @@ inline void tv_build(lv_obj_t *layer_obj, const Fonts &f, const ImageSet &bl) {
   for (size_t i = 0; i < apps.size() && i < 8; i++) {
     const int x = (i % n) * (cw + COL_GAP), y = 60 + (i / n) * 80;
     lv_obj_t *b = btn(body, x, y, cw, 76, TV_APP + (int) i);
-    if (const void *art = pics::get(apps[i].img, sc(cw), sc(76))) {   // your own picture fills the tile, name on a strip
+    if (const void *art = pics::on() ? pics::get(apps[i].img, sc(cw), sc(76)) : nullptr) {   // skin Custom: your picture
       lv_obj_set_style_clip_corner(b, true, 0);
       lv_obj_t *im = lv_image_create(b);
       lv_image_set_src(im, art);

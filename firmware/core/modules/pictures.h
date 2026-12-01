@@ -21,10 +21,14 @@ struct Pictures : Module {
   void configure(JsonObjectConst cfg) override {
     JsonObjectConst lk = cfg["look"];
     const std::string acc = lk["accent"] | "", bg = lk["bg"] | "";
+    std::string art;   // your pictures on tiles / TV sources also make it "a look" (skin Custom)
+    for (JsonObjectConst it : cfg["home"].as<JsonArrayConst>()) art += std::string(it["img"] | "");
+    for (JsonObjectConst a : cfg["tv"]["apps"].as<JsonArrayConst>()) art += std::string(a["img"] | "");
     uint32_t a = 0;
     if (acc.size() == 7 && acc[0] == '#') a = 0x1000000 | (uint32_t) strtoul(acc.c_str() + 1, nullptr, 16);
-    if (acc + "|" + bg != sig) {
-      sig = acc + "|" + bg;
+    if (acc + "|" + bg + "|" + art != sig) {
+      sig = acc + "|" + bg + "|" + art;
+      noir::pics::has_art() = !art.empty();
       noir::pics::accent() = a;
       noir::pics::bg() = bg;
       failed.clear();
