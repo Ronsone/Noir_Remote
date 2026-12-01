@@ -520,7 +520,9 @@ class NoirBuilder extends HTMLElement {
     const tv = this.s.model.tv, at = `data-l="tv" data-i="0"`, st = this._hass?.states || {};
     const apps = tv.apps || [];
     // preview: same grid as the remote (2 columns, logo + name)
-    const tiles = apps.slice(0, 6).map((a, n) => `<span class="nvk big" style="left:${(n % 2) * 112}px;top:${52 + Math.floor(n / 2) * 80}px;width:104px;height:76px;align-items:center;justify-content:flex-end;gap:4px">
+    const tiles = apps.slice(0, 6).map((a, n) => this._thumb(a.img)   // your own picture: fills the tile, name on a strip (like the remote)
+      ? `<span class="nvk big" style="left:${(n % 2) * 112}px;top:${52 + Math.floor(n / 2) * 80}px;width:104px;height:76px;background:url(${this._thumb(a.img)}) center/cover;justify-content:flex-end;padding:0;overflow:hidden"><b style="font-size:12px;background:rgba(0,0,0,.55);width:100%;padding:3px 8px;box-sizing:border-box">${esc(a.name)}</b></span>`
+      : `<span class="nvk big" style="left:${(n % 2) * 112}px;top:${52 + Math.floor(n / 2) * 80}px;width:104px;height:76px;align-items:center;justify-content:flex-end;gap:4px">
       ${a.logo ? `<img src="${LOGO_URL(esc(a.logo))}" width="34" height="34" style="margin-bottom:auto;margin-top:6px">` : ""}<b style="font-size:12px;color:#bfc2c9">${esc(a.name)}</b></span>`).join("")
       || `<small class="nvs" style="top:80px">${L("No sources yet")}</small>`;
     const tvs = st[tv.entity];
