@@ -332,7 +332,14 @@ inline std::string &bg() { static std::string b; return b; }   // background pic
 inline bool &has_art() { static bool a = false; return a; }    // a tile or TV source has your own picture
 inline uint32_t &accent() { static uint32_t a = 0; return a; }  // 0x1rrggbb, 0 = the skin's accent
 inline bool own_look() { return accent() != 0 || !bg().empty() || has_art(); }   // the Builder set a look: skin "Eigen / Custom" is offered
-inline bool on() { return theme().skin == CUSTOM; }   // your pictures only with skin Custom; other skins: NOIR's icons and logos
+inline bool on() { return theme().skin == CUSTOM; }
+inline int &failed_n() { static int n = 0; return n; }   // pictures that did not load (for the diagnostics)
+// Diagnostics (Home Assistant: "NOIR look"): which skin, whether there is a look, pictures held / wanted / failed
+inline std::string status() {
+  return "skin " + std::to_string(theme().skin) + (on() ? " (custom)" : "") + " | look " + (own_look() ? "yes" : "no") +
+         " | pictures " + std::to_string(have().size()) + " | wanted " + std::to_string(wants().size()) +
+         " | failed " + std::to_string(failed_n());
+}   // your pictures only with skin Custom; other skins: NOIR's icons and logos
 inline const void *get(const std::string &id, int w, int h) {
   if (id.empty() || w < 8 || h < 8) return nullptr;
   auto it = have().find(key(id, w, h));

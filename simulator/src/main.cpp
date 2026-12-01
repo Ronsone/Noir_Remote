@@ -416,7 +416,7 @@ static void demo_cb(lv_timer_t *tm) {
   static const S steps[] = {{HOME, "demo-01-home.bmp"}, {TV, "demo-02-tv.bmp"}, {LIGHTS, "demo-03-lights.bmp"},
                             {SCENES, "demo-04-scenes.bmp"}, {AUDIO, "demo-05-audio.bmp"}, {-1, "demo-05b-audio-bottom.bmp"},
                             {AIRCO, "demo-06-airco.bmp"}, {SETTINGS, "demo-07-settings.bmp"}, {KEYTEST, "demo-08-buttontest.bmp"},
-                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}, {-3, "demo-11-keyboard.bmp"}, {-4, "demo-12-vacuum.bmp"}, {-5, "demo-13-own-look.bmp"}};
+                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}, {-3, "demo-11-keyboard.bmp"}, {-4, "demo-12-vacuum.bmp"}, {-5, "demo-13-own-look.bmp"}, {-6, "demo-14-skin-obsidian.bmp"}, {-7, "demo-15-skin-custom-again.bmp"}};
   const int n = sizeof(steps) / sizeof(steps[0]);
   if (step > 0) screenshot(steps[step - 1].file);
   if (step >= n) { lv_timer_delete(tm); std::exit(0); }
@@ -426,10 +426,12 @@ static void demo_cb(lv_timer_t *tm) {
       g_home[0]["img"] = "demo00000001";
       g_home[1]["img"] = "demo00000002";
       pics::accent() = 0x1D6AB61;
-      theme_load(theme().skin);
+      theme_load(CUSTOM);
       show_screen(S_HOME);
       rebuild_all();
     }
+    else if (steps[step].action == -6) skin_choose(0);        // another skin: NOIR's icons again
+    else if (steps[step].action == -7) skin_choose(CUSTOM);   // back to Custom: your pictures again
     else if (steps[step].action == -4) {   // a Dreame with its settings and rooms
       vac::Data &v = vac::d();
       v.entity = "vacuum.dreame"; v.name = "Dreame L10s"; v.state = "docked"; v.battery = 100;

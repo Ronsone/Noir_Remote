@@ -32,6 +32,7 @@ struct Pictures : Module {
       noir::pics::accent() = a;
       noir::pics::bg() = bg;
       failed.clear();
+      noir::pics::failed_n() = 0;
       // a new look from the Builder: show it (skin Custom); no look any more: back to Obsidian. You can still pick another
       // skin under Settings > Skin.
       int skin = noir::theme().skin;
@@ -106,6 +107,7 @@ struct Pictures : Module {
     } else {
       ESP_LOGW("noir", "Picture %s not loaded (HTTP %d, %u of %u bytes)", key.c_str(), job.status, (unsigned) job.len, (unsigned) job.want);
       failed.insert(key);
+      noir::pics::failed_n() = (int) failed.size();
     }
     if (job.buf != nullptr) { heap_caps_free(job.buf); job.buf = nullptr; }
     for (size_t i = 0; i < wants.size(); i++)
