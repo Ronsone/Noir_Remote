@@ -28,7 +28,8 @@ struct Pictures : Module {
       noir::pics::accent() = a;
       noir::pics::bg() = bg;
       failed.clear();
-      if (app().built) { noir::theme_load(noir::theme().skin); noir::rebuild_all(); }
+      noir::theme_load(noir::theme().skin);   // also before the screens exist (the saved config at start): the colours
+      if (app().built) noir::rebuild_all();
     }
   }
 
