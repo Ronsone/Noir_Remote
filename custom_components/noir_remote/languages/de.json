@@ -163,16 +163,12 @@
   "Locate": "Suchen",
   "Look": "Aussehen",
   "Upload": "Hochladen",
-  "Maker": "Erstellen",
   "Accent colour": "Akzentfarbe",
   "The focus ring, selected buttons and sliders. Empty = the skin's own colour.": "Fokusring, gewählte Tasten und Regler. Leer = die Farbe des Skins.",
   "Skin colour": "Skin-Farbe",
   "the skin's": "die des Skins",
   "Background": "Hintergrund",
   "Your tiles": "Deine Kacheln",
-  "Tile maker": "Kachel-Ersteller",
-  "Emoji or word, e.g. 🎬": "Emoji oder Wort, z. B. 🎬",
-  "Choose two colours and an emoji or word, then press Maker at a tile.": "Wähle zwei Farben und ein Emoji oder Wort, dann drücke bei einer Kachel auf Erstellen.",
   "Style": "Stil",
   "e.g. dark film noir, gold light, minimal": "z. B. dunkler Film noir, goldenes Licht, minimal",
   "Press Save – the remote fetches the pictures by itself.": "Drücke auf Speichern – die Fernbedienung holt die Bilder selbst.",
@@ -181,8 +177,8 @@
   "Pictures from your chatbot": "Bilder aus deinem Chatbot",
   "Describe a style, copy the prompt and paste it in any chatbot that makes pictures (ChatGPT, Gemini, Copilot, …). It lists every tile with the shape it has on this device. Then upload the pictures below.": "Beschreibe einen Stil, kopiere den Prompt und füge ihn in einen beliebigen Chatbot ein, der Bilder erstellt (ChatGPT, Gemini, Copilot, …). Er nennt jede Kachel mit ihrer Form auf diesem Gerät. Lade die Bilder danach unten hoch.",
   "Copy prompt": "Prompt kopieren",
-  "Per tile on Home: your own picture or one from the tile maker. The name stays on it. TV sources: on the TV tab.": "Pro Kachel auf Home: dein eigenes Bild oder eines aus dem Kachel-Ersteller. Der Name bleibt darauf. TV-Quellen: im Reiter TV.",
-  "Own picture: instead of the logo – upload one (the prompt on the Look tab includes your sources) or make one with the tile maker.": "Eigenes Bild: statt des Logos – lade eines hoch (der Prompt im Reiter Aussehen enthält deine Quellen) oder erstelle eines mit dem Kachel-Ersteller."
+  "Per tile on Home: upload your own picture. The name stays on it. TV sources: on the TV tab.": "Pro Kachel auf Home: lade dein eigenes Bild hoch. Der Name bleibt darauf. TV-Quellen: im Reiter TV.",
+  "Own picture: instead of the logo – upload one (the prompt on the Look tab includes your sources).": "Eigenes Bild: statt des Logos – lade eines hoch (der Prompt im Reiter Aussehen enthält deine Quellen)."
  },
  "remote": {
   "Terug": "Zurück",
