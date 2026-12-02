@@ -19,6 +19,7 @@ KEYCODES = {"up": 14, "down": 35, "left": 15, "right": 32, "ok": 34, "back": 13,
 # A device reports its board, screen size and capabilities when it fetches its screens (firmware 0.7.6+).
 BOARDS = {
     "rev6": {"name": "OpenRemote Rev6", "keys": KEYCODES},
+    "crowpanel101": {"name": "Elecrow CrowPanel 10.1\" (wall panel)", "keys": {}},
     "phone": {"name": "Phone (NOIR panel)", "keys": {}},   # sidebar "NOIR" in Home Assistant, the same screens in the browser
     "browser": {"name": "Browser (NOIR panel)", "keys": {}},   # the same panel on a PC or tablet
 }

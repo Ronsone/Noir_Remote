@@ -1,0 +1,110 @@
+# =============================================================================
+# Board: Elecrow CrowPanel Advanced 10.1" (ESP32-P4, 1024 x 600 EK79007 over MIPI-DSI, GT911 touch, ESP32-C6 for Wi-Fi)
+# Wall panel: touch only - no keys, no infrared, no battery. What a board must provide: see firmware/core/noir-core.yaml.
+#
+# Pins after Elecrow's examples and the community board file of homeassistant_espscreen (MaxGramser, "crowpanel101",
+# verified there on a V1.2 board). Board revisions (printed on the back of the board):
+#   V1.1 / V1.2  Wi-Fi data lines D0-D3 = GPIO17, 16, 15, 14 (this file)
+#   V1.0         D0-D3 = GPIO14, 15, 16, 17 - set crow_d0..crow_d3 the other way round in the device file
+# ESP32-P4 silicon before v3 (v1.x, the boot log says "chip revision"): crow_engineering_sample "true" (this file);
+# v3 chips: "false".
+# Needs ESPHome 2026.9.1 or newer (mipi_dsi start-up on the P4).
+# =============================================================================
+
+substitutions:
+  noir_board: crowpanel101
+  noir_width: "1024"
+  noir_height: "600"
+  noir_touch: "true"
+  noir_keys: "false"
+  noir_ir: "false"
+  noir_battery_sensor: "false"
+  noir_battery: "-1"
+  noir_battery_v: "-1.0f"
+  noir_charging: "false"
+  crow_d0: GPIO17
+  crow_d1: GPIO16
+  crow_d2: GPIO15
+  crow_d3: GPIO14
+  crow_engineering_sample: "true"
+
+esp32:
+  variant: esp32p4
+  flash_size: 16MB
+  cpu_frequency: 360MHz
+  engineering_sample: ${crow_engineering_sample}
+  framework:
+    type: esp-idf
+    advanced:
+      execute_from_psram: true
+    sdkconfig_options:
+      CONFIG_ESP_HOSTED_DFLT_TASK_FROM_SPIRAM: "y"
+
+psram:
+  mode: hex
+  speed: 200MHz
+
+esp_ldo:
+  - channel: 3        # MIPI-DSI PHY
+    voltage: 2.5V
+  - channel: 4
+    voltage: 2.5V
+
+# Wi-Fi: the ESP32-C6 next to the P4, over SDIO
+esp32_hosted:
+  variant: esp32c6
+  reset_pin: GPIO32
+  cmd_pin: GPIO19
+  clk_pin: GPIO18
+  d0_pin: ${crow_d0}
+  d1_pin: ${crow_d1}
+  d2_pin: ${crow_d2}
+  d3_pin: ${crow_d3}
+  active_high: true
+  sdio_frequency: 40MHz
+
+i2c:
+  - id: touch_bus
+    sda: GPIO45
+    scl: GPIO46
+    frequency: 400kHz
+    sda_pullup_enabled: false
+    scl_pullup_enabled: false
+
+switch:
+  - platform: gpio
+    id: panel_power   # power of the LCD panel
+    internal: true
+    pin: GPIO29
+    restore_mode: ALWAYS_ON
+
+output:
+  - platform: ledc
+    id: backlight_pwm
+    pin: GPIO31
+    frequency: 20000Hz
+    zero_means_zero: true
+
+light:
+  - platform: monochromatic
+    id: display_backlight
+    output: backlight_pwm
+    default_transition_length: 200ms
+    restore_mode: ALWAYS_OFF
+
+display:
+  - platform: mipi_dsi
+    id: main_display
+    model: WAVESHARE-ESP32-P4-WIFI6-TOUCH-LCD-7B   # the same EK79007 1024 x 600 panel, its timings and init
+    reset_pin: GPIO41
+    update_interval: never
+    auto_clear_enabled: false
+
+touchscreen:
+  - platform: gt911
+    id: main_touch
+    i2c_id: touch_bus
+    display: main_display
+    reset_pin: GPIO40
+    interrupt_pin: GPIO42
+    update_interval: 20ms
