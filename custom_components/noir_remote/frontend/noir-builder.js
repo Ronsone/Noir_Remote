@@ -221,16 +221,6 @@ class NoirBuilder extends HTMLElement {
       <button class="i" data-a="down" data-l="${list}" data-i="${i}" ${i === len - 1 ? "disabled" : ""} title="${L("Down")}"><ha-icon icon="mdi:arrow-down"></ha-icon></button>
       <button class="i" data-a="del" data-l="${list}" data-i="${i}" title="${L("Remove")}"><ha-icon icon="mdi:close"></ha-icon></button></span>`;
   }
-  _layout(tiles) {   // same grid as the remote: half tiles pair up, full tiles take a row
-    let x = 0, y = 0;
-    return tiles.map((t) => {
-      const full = t.size === "full";
-      if (full && x) { x = 0; y += 2; }
-      const p = { x: full ? 0 : x, y, w: full ? 6 : 3, h: 2 };
-      if (full) y += 2; else if (x === 0) x = 3; else { x = 0; y += 2; }
-      return p;
-    });
-  }
   _phone(title, inner, g, bare = false) {   // g = grid of the chosen device (Home); without it the remote's 240 x 320
     // bare: Home on a big screen - like the firmware, no Back / Home bar there
     const now = new Date(), clock = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;

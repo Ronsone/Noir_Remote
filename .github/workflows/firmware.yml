@@ -149,7 +149,9 @@ jobs:
             if [ "$NOIR_STABLE" = "true" ] && [ "${!build_var}" = "true" ]; then   # a new stable firmware for this device
               cp "$d/beta/firmware."* "$d/"; manifest "$d" "${!ver_var}" "$chip" "$label"
               gh release upload "$tag" "rel/${pre}firmware.ota.bin" "rel/${pre}firmware.factory.bin" --clobber
-            elif ! keep "$( [ "$dir" = "." ] && echo . || echo "$dir" )"; then   # the stable one stays (none yet: this build)
+            elif ! keep "$( [ "$dir" = "." ] && echo . || echo "$dir" )" || [ "$(jq -r '.name // empty' "$d/manifest.json")" != "$label" ]; then
+              # the stable one stays - none yet, or one of another device (the wall's stable slot once held a NOIR
+              # Remote 0.7.15 build: Home Assistant saw it as newer than 0.1.0 and offered it): this build
               cp "$d/beta/firmware."* "$d/" && cp "$d/beta/manifest.json" "$d/"
             fi
           }

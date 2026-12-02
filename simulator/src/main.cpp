@@ -443,7 +443,8 @@ static void demo_cb(lv_timer_t *tm) {
         {"t":"action","label":"TV","icon":"noir:tv","fn":"tv","size":"S"},{"t":"action","label":"Alles uit","icon":"mdi:power","fn":"alloff","size":"S"}])");
       info::calendar()["calendar.home"] = {{"Vandaag", "22:00", "Voetbal kijken", ""}, {"Morgen", "08:30", "Tandarts", ""},
                                            {"vr 4 dec", "18:00", "Etentje bij Sam", ""}, {"za 5 dec", "", "Sinterklaas", ""},
-                                           {"ma 7 dec", "09:00", "Werk - kwartaaloverleg", ""}};
+                                           {"ma 7 dec", "09:00", "Werk - kwartaaloverleg", ""},
+                                           {"di 8 dec", "19:30", "Padel", ""}, {"wo 9 dec", "12:00", "Lunch met Sanne", ""}};
       lamps().clear();
       for (auto x : {std::make_pair("Woonkamer", 178), std::make_pair("Eettafel", 102), std::make_pair("Keuken", -2), std::make_pair("Hal", -2)}) {
         Lamp l; l.name_s = x.first; l.entity_ref = std::string("light.") + x.first; l.dim = true;
