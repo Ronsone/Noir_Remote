@@ -20,7 +20,9 @@ _LOGGER = logging.getLogger(__name__)
 TTL = 60          # seconds an answer is reused
 HOURS, DAYS, EVENTS, POINTS = 4, 5, 8, 24
 
-_cache: dict[str, tuple[float, dict]] = {}
+_cache: dict[str, tuple] = {}   # key -> (time, object, state's last_updated)
+_hist: dict[str, tuple[float, list[float]]] = {}   # entity -> (time, the last 24 hours)
+HIST_TTL = 300
 
 WEEKDAYS = {   # short weekday names, Monday first
     "nl": ["ma", "di", "wo", "do", "vr", "za", "zo"],
@@ -39,12 +41,17 @@ MONTHS = {
 
 
 async def info(hass: HomeAssistant, entity: str, lang: str) -> dict:
-    """The info object for one entity (cached for a minute). {} when it does not exist or has nothing yet."""
+    """The info object for one entity. Weather and calendar: cached for a minute; a value: until its state changes
+    (the recorder's 24 hours behind it: cached for a few minutes). {} when it does not exist or has nothing yet."""
     key = f"{lang}|{entity}"
     hit = _cache.get(key)
-    if hit and time.monotonic() - hit[0] < TTL:
-        return hit[1]
     domain = entity.split(".", 1)[0]
+    if hit and time.monotonic() - hit[0] < TTL and domain in ("weather", "calendar"):
+        return hit[1]
+    if hit and domain not in ("weather", "calendar"):   # a value: fresh as soon as its state changed (live prices)
+        st = hass.states.get(entity)
+        if st is not None and hit[2] == st.last_updated and time.monotonic() - hit[0] < TTL:
+            return hit[1]
     try:
         if domain == "weather":
             out = await _weather(hass, entity, lang)
@@ -55,7 +62,8 @@ async def info(hass: HomeAssistant, entity: str, lang: str) -> dict:
     except Exception as err:  # noqa: BLE001 - a tile shows "—" rather than breaking the request
         _LOGGER.debug("NOIR info for %s failed: %s", entity, err)
         out = hit[1] if hit else {}
-    _cache[key] = (time.monotonic(), out)
+    st = hass.states.get(entity)
+    _cache[key] = (time.monotonic(), out, st.last_updated if st is not None else None)
     return out
 
 
@@ -183,7 +191,12 @@ async def _value(hass: HomeAssistant, entity: str, lang: str) -> dict:
         v = float(st.state)
     except ValueError:   # not a number: show the state as text
         return {"n": str(st.attributes.get("friendly_name") or entity)[:20], "v": st.state[:20], "ch": "", "tr": 0, "hs": []}
-    hist = await _history(hass, entity)
+    h = _hist.get(entity)
+    if h and time.monotonic() - h[0] < HIST_TTL:
+        hist = h[1]
+    else:
+        hist = await _history(hass, entity)
+        _hist[entity] = (time.monotonic(), hist)
     out = {"n": str(st.attributes.get("friendly_name") or entity)[:20],
            "v": fmt(v, str(st.attributes.get("unit_of_measurement") or ""), lang), "ch": "", "tr": 0,
            "hs": [round(x, 4) for x in _points(hist + [v])]}
