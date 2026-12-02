@@ -24,6 +24,7 @@ static const IconEntry MDI_ICONS[] = {
   {"lightbulb", 0xF0335}, {"mouse", 0xF037D},
   {"lock", 0xF033E},
   {"robot-vacuum", 0xF070D},
+  {"pause", 0xF03E4}, {"skip-next", 0xF04AD}, {"skip-previous", 0xF04AE},
   {"movie-open", 0xF0FCE},
   {"music", 0xF075A},
   {"netflix", 0xF0746},

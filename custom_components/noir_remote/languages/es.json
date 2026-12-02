@@ -181,7 +181,16 @@
   "Own picture: instead of the logo – upload one (the prompt on the Look tab includes your sources).": "Imagen propia: en lugar del logo – sube una (el prompt de la pestaña Aspecto incluye tus fuentes).",
   "Button name, e.g. PS5 on/off": "Nombre del botón, p. ej. PS5 encender/apagar",
   "Button for this source": "Botón para esta fuente",
-  "Pick a source on the remote: the TV screen goes one level deeper – big logo, the TV's status, on/off, mouse and these buttons. Hold Back for the sources again.": "Elige una fuente en el mando: la pantalla de TV baja un nivel – logo grande, estado de la TV, encender/apagar, ratón y estos botones. Mantén Atrás = de nuevo las fuentes."
+  "Pick a source on the remote: the TV screen goes one level deeper – big logo, the TV's status, on/off, mouse and these buttons. Hold Back for the sources again.": "Elige una fuente en el mando: la pantalla de TV baja un nivel – logo grande, estado de la TV, encender/apagar, ratón y estos botones. Mantén Atrás = de nuevo las fuentes.",
+  "Clock (time, date, weather)": "Reloj (hora, fecha, tiempo)",
+  "Values in one tile (prices)": "Valores en un mosaico (cotizaciones)",
+  "Now playing (Spotify, …)": "Reproduciendo (Spotify, …)",
+  "Clock": "Reloj",
+  "Prices": "Cotizaciones",
+  "Now playing": "Reproduciendo",
+  "Choose up to 6 values": "Elige hasta 6 valores",
+  "values": "valores",
+  "(optional)": "(opcional)"
  },
  "remote": {
   "Terug": "Atrás",
@@ -288,6 +297,27 @@
   "Nat": "Mojado",
   "Bronnen": "Fuentes",
   "Aan/uit": "Encender/apagar",
-  "Pijltjes en OK gaan naar de TV · lang Terug = bronnen": "Flechas y OK van a la TV · mantén Atrás = fuentes"
+  "Pijltjes en OK gaan naar de TV · lang Terug = bronnen": "Flechas y OK van a la TV · mantén Atrás = fuentes",
+  "zondag": "domingo",
+  "maandag": "lunes",
+  "dinsdag": "martes",
+  "woensdag": "miércoles",
+  "donderdag": "jueves",
+  "vrijdag": "viernes",
+  "zaterdag": "sábado",
+  "januari": "enero",
+  "februari": "febrero",
+  "maart": "marzo",
+  "april": "abril",
+  "mei": "mayo",
+  "juni": "junio",
+  "juli": "julio",
+  "augustus": "agosto",
+  "september": "septiembre",
+  "oktober": "octubre",
+  "november": "noviembre",
+  "december": "diciembre",
+  "Nu speelt": "Reproduciendo",
+  "geen wifi": "sin Wi-Fi"
  }
 }

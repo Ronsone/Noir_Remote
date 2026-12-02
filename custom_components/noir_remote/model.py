@@ -9,6 +9,8 @@ from .tv import clean_apps, ir_block
 
 FN = {"tv", "lights", "scenes", "settings", "alloff", "tv_power", "audio", "airco", "mouse", "vacuum"}
 INFO = {"weather", "calendar", "value"}   # tiles that show information (info.py) instead of opening something
+# wall-panel tiles: clock (+ weather entity, optional), several values in one tile, Now playing of a media player
+PANEL = {"clock", "ticker", "media"}
 
 
 def normalize(model: dict | None) -> dict:
@@ -128,6 +130,15 @@ def payload(model: dict, version: str, device: str = "", primary: str = "", info
         opens = t.get("opens", "")
         if opens in INFO and t.get("entity"):   # weather / calendar / value tile
             it["t"], it["entity"] = opens, t["entity"]
+        elif opens == "clock":
+            it["t"] = "clock"
+            if str(t.get("entity", "")).startswith("weather."):
+                it["entity"] = t["entity"]
+        elif opens == "ticker":
+            it["t"] = "ticker"
+            it["ents"] = [str(e) for e in (t.get("ents") or []) if isinstance(e, str) and "." in e][:6]
+        elif opens == "media" and str(t.get("entity", "")).startswith("media_player."):
+            it["t"], it["entity"] = "media", t["entity"]
         elif opens in FN:
             it["fn"] = opens
         elif t.get("entity"):

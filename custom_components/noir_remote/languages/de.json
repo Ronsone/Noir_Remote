@@ -181,7 +181,16 @@
   "Own picture: instead of the logo – upload one (the prompt on the Look tab includes your sources).": "Eigenes Bild: statt des Logos – lade eines hoch (der Prompt im Reiter Aussehen enthält deine Quellen).",
   "Button name, e.g. PS5 on/off": "Name der Taste, z. B. PS5 an/aus",
   "Button for this source": "Taste für diese Quelle",
-  "Pick a source on the remote: the TV screen goes one level deeper – big logo, the TV's status, on/off, mouse and these buttons. Hold Back for the sources again.": "Wählst du auf der Fernbedienung eine Quelle, geht der TV-Bildschirm eine Ebene tiefer – großes Logo, Status des Fernsehers, an/aus, Maus und diese Tasten. Lange Zurück = wieder die Quellen."
+  "Pick a source on the remote: the TV screen goes one level deeper – big logo, the TV's status, on/off, mouse and these buttons. Hold Back for the sources again.": "Wählst du auf der Fernbedienung eine Quelle, geht der TV-Bildschirm eine Ebene tiefer – großes Logo, Status des Fernsehers, an/aus, Maus und diese Tasten. Lange Zurück = wieder die Quellen.",
+  "Clock (time, date, weather)": "Uhr (Zeit, Datum, Wetter)",
+  "Values in one tile (prices)": "Werte in einer Kachel (Kurse)",
+  "Now playing (Spotify, …)": "Läuft gerade (Spotify, …)",
+  "Clock": "Uhr",
+  "Prices": "Kurse",
+  "Now playing": "Läuft gerade",
+  "Choose up to 6 values": "Bis zu 6 Werte wählen",
+  "values": "Werte",
+  "(optional)": "(optional)"
  },
  "remote": {
   "Terug": "Zurück",
@@ -288,6 +297,27 @@
   "Nat": "Nass",
   "Bronnen": "Quellen",
   "Aan/uit": "An/aus",
-  "Pijltjes en OK gaan naar de TV · lang Terug = bronnen": "Pfeile und OK gehen an den TV · lange Zurück = Quellen"
+  "Pijltjes en OK gaan naar de TV · lang Terug = bronnen": "Pfeile und OK gehen an den TV · lange Zurück = Quellen",
+  "zondag": "Sonntag",
+  "maandag": "Montag",
+  "dinsdag": "Dienstag",
+  "woensdag": "Mittwoch",
+  "donderdag": "Donnerstag",
+  "vrijdag": "Freitag",
+  "zaterdag": "Samstag",
+  "januari": "Januar",
+  "februari": "Februar",
+  "maart": "März",
+  "april": "April",
+  "mei": "Mai",
+  "juni": "Juni",
+  "juli": "Juli",
+  "augustus": "August",
+  "september": "September",
+  "oktober": "Oktober",
+  "november": "November",
+  "december": "Dezember",
+  "Nu speelt": "Läuft gerade",
+  "geen wifi": "kein WLAN"
  }
 }
