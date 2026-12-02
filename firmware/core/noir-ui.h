@@ -154,6 +154,8 @@ struct UiState {
   int cur_screen{S_HOME};                       // laatst getoonde NOIR-pagina
   std::string tv_state;                     // "on", "off", "unavailable" ... (uit HA)
   std::string tv_src;                       // the source the TV reports
+  std::string ip;                           // the device's IP address (Settings)
+  lv_obj_t *ip_lbl{nullptr};
   bool visible{false};
   std::function<void(int)> actie;   // filled in by the firmware (noirapp::action)
   const lv_font_t *toast_font{nullptr};
@@ -212,6 +214,7 @@ inline const char *tr(const char *nl) {
     {"Hoog", "High"}, {"Licht vochtig", "Slightly damp"}, {"Vochtig", "Damp"}, {"Nat", "Wet"},
     {"Bronnen", "Sources"}, {"Aan/uit", "On/off"},
     {"Pijltjes en OK gaan naar de TV \xC2\xB7 lang Terug = bronnen", "Arrows and OK go to the TV \xC2\xB7 hold Back = sources"},
+    {"geen wifi", "no Wi-Fi"},
     {"Toetsenbord", "Keyboard"}, {"Wis", "Delete"}, {"Spatie", "Space"}, {"Typ", "Type"},
     {"Op/neer = letter \xC2\xB7 OK = typen", "Up/down = letter \xC2\xB7 OK = type"},
     {"Weer", "Weather"}, {"Agenda", "Calendar"}, {"Vandaag", "Today"}, {"Morgen", "Tomorrow"}, {"Geen afspraken", "No events"},
@@ -2210,6 +2213,14 @@ inline void btn_text_(lv_obj_t *b, const char *t, const Fonts &f) {
   lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_center(l);
 }
+// Settings: "IP 192.168.1.23" (from the firmware every second; "" = no Wi-Fi)
+inline void ip_show(const std::string &ip) {
+  UiState &s = st();
+  s.ip = ip;
+  if (s.ip_lbl == nullptr) return;
+  const std::string t = ip.empty() ? std::string("IP \xE2\x80\x94 ") + tr("geen wifi") : "IP " + ip;
+  if (t != lv_label_get_text(s.ip_lbl)) lv_label_set_text(s.ip_lbl, t.c_str());
+}
 inline void settings_build(lv_obj_t *layer_obj, const Fonts &f) {
   // NOIR Remote: only what matters - mode, skin, Wi-Fi
   lv_obj_t *body = body_make(layer_obj, false);
@@ -2226,6 +2237,9 @@ inline void settings_build(lv_obj_t *layer_obj, const Fonts &f) {
   choice_list_(body, 122, f);
   btn_text_(btn(body, 0, 170, 104, 40, SET_WIFI), "Wi-Fi", f);
   btn_text_(btn(body, 112, 170, 104, 40, KEYTEST), "Knoppentest", f);
+  // the device's address on your network (no need to look it up in the router)
+  st().ip_lbl = label(body, "", 0, 218, 216, f.f12, MUTED);
+  ip_show(st().ip);
 }
 
 // Lagen over page_home bouwen (eenmalig). home = page_home->obj.
@@ -2375,6 +2389,7 @@ inline void rebuild_all() {
     keytest::st_().info = nullptr;
     airco::ui() = airco::Ui();
     s.big_clock = nullptr;
+    s.ip_lbl = nullptr;
     s.topbar = s.clock = s.batt_txt = s.batt_fill = s.ha_dot = s.tv_status = s.home_body = s.lights_body = nullptr;
     for (Lamp &l : lamps()) l.lbl = nullptr;
     build_all(s.home, s.fonts, s.images, s.items ? s.items() : JsonArrayConst());

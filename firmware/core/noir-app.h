@@ -197,6 +197,13 @@ inline void tick(uint32_t now, int hh, int mm, int pct, bool ha_ok, int rssi) {
   if (now - cfg_time > 15UL * 60 * 1000) { cfg_time = now; fetch_config(); }
   if (now - last < 1000) return;
   last = now;
+  {   // the IP address for Settings
+    std::string ip;
+    if (esphome::wifi::global_wifi_component != nullptr && esphome::wifi::global_wifi_component->is_connected())
+      for (auto &a : esphome::wifi::global_wifi_component->get_ip_addresses())
+        if (a.is_ip4() && a.is_set()) { char b[esphome::network::IP_ADDRESS_BUFFER_SIZE]; ip = a.str_to(b); break; }
+    noir::ip_show(ip);
+  }
   noir::status(hh, mm, pct, false, ha_ok, rssi);
 }
 
