@@ -187,9 +187,28 @@ async def _value(hass: HomeAssistant, entity: str, lang: str) -> dict:
     out = {"n": str(st.attributes.get("friendly_name") or entity)[:20],
            "v": fmt(v, str(st.attributes.get("unit_of_measurement") or ""), lang), "ch": "", "tr": 0,
            "hs": [round(x, 4) for x in _points(hist + [v])]}
-    if hist and hist[0]:
+    pct = _own_change(st.attributes)   # the day change the sensor reports itself (Yahoo Finance, crypto sensors)
+    if pct is None and hist and hist[0]:   # else: since 24 hours ago, from the recorder
         pct = (v - hist[0]) / abs(hist[0]) * 100
-        s = f"{pct:+.1f}%"
+    if pct is not None:
+        s = f"{pct:+.2f}%" if abs(pct) < 10 else f"{pct:+.1f}%"   # 2 decimals: small moves show too
         out["ch"] = s.replace(".", ",") if lang != "en" else s
-        out["tr"] = 1 if pct > 0.05 else -1 if pct < -0.05 else 0
+        out["tr"] = 1 if pct > 0.005 else -1 if pct < -0.005 else 0
     return out
+
+
+# Attributes in which sensors report their own change in percent (Yahoo Finance, CoinGecko / cryptoinfo, ...)
+CHANGE_ATTRS = ("regularMarketChangePercent", "change_percent", "percent_change_24h", "price_change_percentage_24h",
+                "change_24h_percent", "changePercent")
+
+
+def _own_change(attrs) -> float | None:
+    for k in CHANGE_ATTRS:
+        x = attrs.get(k)
+        if x is None:
+            continue
+        try:
+            return float(str(x).rstrip("%"))
+        except ValueError:
+            continue
+    return None
