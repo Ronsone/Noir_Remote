@@ -178,7 +178,10 @@
   "Describe a style, copy the prompt and paste it in any chatbot that makes pictures (ChatGPT, Gemini, Copilot, …). It lists every tile with the shape it has on this device. Then upload the pictures below.": "Décris un style, copie le prompt et colle-le dans n'importe quel chatbot qui crée des images (ChatGPT, Gemini, Copilot, …). Il liste chaque tuile avec sa forme sur cet appareil. Importe ensuite les images ci-dessous.",
   "Copy prompt": "Copier le prompt",
   "Per tile on Home: upload your own picture. The name stays on it. TV sources: on the TV tab.": "Pour chaque tuile de Home : importe ta propre image. Le nom reste dessus. Sources TV : onglet TV.",
-  "Own picture: instead of the logo – upload one (the prompt on the Look tab includes your sources).": "Image personnelle : à la place du logo – importe-en une (le prompt de l'onglet Apparence inclut tes sources)."
+  "Own picture: instead of the logo – upload one (the prompt on the Look tab includes your sources).": "Image personnelle : à la place du logo – importe-en une (le prompt de l'onglet Apparence inclut tes sources).",
+  "Button name, e.g. PS5 on/off": "Nom du bouton, ex. PS5 marche/arrêt",
+  "Button for this source": "Bouton pour cette source",
+  "Pick a source on the remote: the TV screen goes one level deeper – big logo, the TV's status, on/off, mouse and these buttons. Hold Back for the sources again.": "Choisis une source sur la télécommande : l'écran TV descend d'un niveau – grand logo, état de la TV, marche/arrêt, souris et ces boutons. Appui long sur Retour = de nouveau les sources."
  },
  "remote": {
   "Terug": "Retour",
@@ -282,6 +285,9 @@
   "Hoog": "Élevé",
   "Licht vochtig": "Légèrement humide",
   "Vochtig": "Humide",
-  "Nat": "Mouillé"
+  "Nat": "Mouillé",
+  "Bronnen": "Sources",
+  "Aan/uit": "Marche/arrêt",
+  "Pijltjes en OK gaan naar de TV · lang Terug = bronnen": "Flèches et OK vont à la TV · Retour long = sources"
  }
 }
