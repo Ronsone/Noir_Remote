@@ -190,7 +190,9 @@
   "Now playing": "Läuft gerade",
   "Choose up to 6 values": "Bis zu 6 Werte wählen",
   "values": "Werte",
-  "(optional)": "(optional)"
+  "(optional)": "(optional)",
+  "Lamps on Home (tap = on/off)": "Lampen auf Home (Tippen = an/aus)",
+  "Add lamps on the Lights tab": "Füge Lampen im Reiter Licht hinzu"
  },
  "remote": {
   "Terug": "Zurück",

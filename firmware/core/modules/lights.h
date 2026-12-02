@@ -15,7 +15,13 @@ struct Lights : Module {
     if (a == noir::DIM_DONE) { noir::dimmer_close(); return true; }
     return false;
   }
-  void tick(uint32_t now) override { noir::lights_http::poll_tick(now, noir::at_lights() && screen_on()); }
+  // lamp states while the Lights screen is open - or Home with a lamps tile
+  void tick(uint32_t now) override {
+    bool home_tile = false;
+    if (noir::st().cur_screen == noir::S_HOME && noir::st().visible)
+      for (JsonObjectConst it : list_of("home")) if (std::string(it["t"] | "") == "lamps") { home_tile = true; break; }
+    noir::lights_http::poll_tick(now, (noir::at_lights() || home_tile) && screen_on());
+  }
   void all_off() override {
     std::string all;
     for (const auto &l : noir::lamps()) { if (l.entity_ref.empty()) continue; if (!all.empty()) all += ","; all += l.entity_ref; }

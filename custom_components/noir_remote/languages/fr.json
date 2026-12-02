@@ -190,7 +190,9 @@
   "Now playing": "En cours",
   "Choose up to 6 values": "Choisis jusqu'à 6 valeurs",
   "values": "valeurs",
-  "(optional)": "(facultatif)"
+  "(optional)": "(facultatif)",
+  "Lamps on Home (tap = on/off)": "Lampes sur Home (appui = marche/arrêt)",
+  "Add lamps on the Lights tab": "Ajoute des lampes dans l'onglet Éclairage"
  },
  "remote": {
   "Terug": "Retour",

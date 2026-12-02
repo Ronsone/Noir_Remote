@@ -190,7 +190,9 @@
   "Now playing": "Now playing",
   "Choose up to 6 values": "Choose up to 6 values",
   "values": "values",
-  "(optional)": "(optional)"
+  "(optional)": "(optional)",
+  "Lamps on Home (tap = on/off)": "Lamps on Home (tap = on/off)",
+  "Add lamps on the Lights tab": "Add lamps on the Lights tab"
  },
  "remote": {
   "Terug": "Back",

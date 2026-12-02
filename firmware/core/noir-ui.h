@@ -127,7 +127,7 @@ enum Action : int { BACK = 1, HOME = 100, TV = 101, AUDIO = 102, LIGHTS = 103, S
                    TV_POWER = 120, TV_APP = 200 /* 200-207: source tiles */,
                    ITEM = 1000 /* 1000+i: tegel i van de configuratorpagina "noir" */ };
 
-struct Fonts { const lv_font_t *f12{nullptr}, *f14{nullptr}, *f16{nullptr}, *ico{nullptr}, *f20{nullptr}, *large{nullptr}; };
+struct Fonts { const lv_font_t *f12{nullptr}, *f14{nullptr}, *f16{nullptr}, *ico{nullptr}, *f20{nullptr}, *large{nullptr}, *huge{nullptr}; };   // huge: 96 px digits (clock tile)
 
 // TV sources (NOIR Builder): name on the tile, source for HA, logo key (logos.yaml). Up to 8.
 struct TvExtra { std::string label, entity; };   // a button of its own for this source (e.g. PS5 on/off)
@@ -222,6 +222,7 @@ inline const char *tr(const char *nl) {
     {"vrijdag", "Friday"}, {"zaterdag", "Saturday"}, {"januari", "January"}, {"februari", "February"}, {"maart", "March"},
     {"april", "April"}, {"mei", "May"}, {"juni", "June"}, {"juli", "July"}, {"augustus", "August"}, {"september", "September"},
     {"oktober", "October"}, {"november", "November"}, {"december", "December"}, {"Nu speelt", "Now playing"},
+    {"uit", "off"}, {"aan", "on"},
     {"Toetsenbord", "Keyboard"}, {"Wis", "Delete"}, {"Spatie", "Space"}, {"Typ", "Type"},
     {"Op/neer = letter \xC2\xB7 OK = typen", "Up/down = letter \xC2\xB7 OK = type"},
     {"Weer", "Weather"}, {"Agenda", "Calendar"}, {"Vandaag", "Today"}, {"Morgen", "Tomorrow"}, {"Geen afspraken", "No events"},
@@ -676,9 +677,18 @@ inline void value_tile(lv_obj_t *b, const std::string &e, const char *name, int 
 #endif
 }
 
+// A small heading in a tile: "KOERSEN" - capitals, a little letter spacing, muted
+inline lv_obj_t *caption(lv_obj_t *p, const char *t, int x, int y, int w, const Fonts &f) {
+  std::string u = tr(t);
+  for (char &c : u) if (c >= 'a' && c <= 'z') c = (char) (c - 32);
+  lv_obj_t *l = label(p, "", x, y, w, f.f12, MUTED);
+  lv_label_set_text(l, u.c_str());
+  lv_obj_set_style_text_letter_space(l, sc(1), 0);
+  return l;
+}
 // Tiles that show information instead of doing something (module Info fills them)
 inline bool info_tile(const std::string &t) {
-  return t == "weather" || t == "calendar" || t == "value" || t == "clock" || t == "ticker" || t == "media";
+  return t == "weather" || t == "calendar" || t == "value" || t == "clock" || t == "ticker" || t == "media" || t == "lamps";
 }
 // The date for clock tiles, from the firmware every minute: weekday 1 = Sunday (ESPHome), month 1-12
 inline void date_set(int wday, int mday, int month) {
@@ -694,9 +704,9 @@ inline void date_set(int wday, int mday, int month) {
 // Clock: the time big, the date, and the weather of a weather entity (optional) - the wall panel's centre piece
 inline void clock_tile(lv_obj_t *b, const std::string &e, int w, int h, const Fonts &f) {
   UiState &s = st();
-  const lv_font_t *big = f.large != nullptr ? f.large : f.f20;
+  const lv_font_t *big = f.huge != nullptr && sc(h) >= 150 ? f.huge : f.large != nullptr ? f.large : f.f20;
   const int lh = dp(lv_font_get_line_height(big));
-  const int y0 = std::max(6, (h - lh - 56) / 2);
+  const int y0 = std::max(0, (h - lh - 56) / 2);
   s.big_clock = label(b, "--:--", 0, y0, w, big, TEXT);
   lv_obj_set_style_text_align(s.big_clock, LV_TEXT_ALIGN_CENTER, 0);
   s.clock_date = label(b, s.date.c_str(), 0, y0 + lh + 4, w, f.f16, TEXT);
@@ -711,11 +721,15 @@ inline void clock_tile(lv_obj_t *b, const std::string &e, int w, int h, const Fo
 }
 // Prices / values: up to 6 sensors in one tile, each "name   value  change"
 inline void ticker_tile(lv_obj_t *b, JsonObjectConst it, const char *title, int w, int h, const Fonts &f) {
-  int y = 10;
-  if (*title) { label(b, title, 12, y, w - 24, f.f12, MUTED); y += 22; }
-  const int rh = std::max(22, std::min(36, (h - y - 8) / std::max<int>(1, it["ents"].size())));
+  int y = 12;
+  caption(b, *title ? title : "Koersen", 16, y, w - 32, f);
+  y += 22;
+  const int n = std::max<int>(1, it["ents"].size());
+  const int rh = std::max(19, std::min(40, (h - y - 6) / n));
+  int row = 0;
   for (JsonVariantConst ev : it["ents"].as<JsonArrayConst>()) {
     if (y + rh > h - 4) break;
+    if (row++ > 0) detail(b, 16, y, w - 32, 1, 0xFFFFFF, 18, 0);   // a thin line between the rows
     const std::string e = ev | "";
     auto vi = info::values().find(e);
     const info::Value *x = vi == info::values().end() ? nullptr : &vi->second;
@@ -724,9 +738,9 @@ inline void ticker_tile(lv_obj_t *b, JsonObjectConst it, const char *title, int 
     const int ty = y + (rh - 18) / 2;
     const lv_font_t *rf = f.f14 != nullptr ? f.f14 : f.f12;
     const int nw = w * 2 / 5 - 12;   // name 40 %, value + change 60 %, each on one line ("..." when too long)
-    lv_obj_t *nl = label(b, ok ? x->name.c_str() : e.c_str(), 12, ty, nw, rf, TEXT);
+    lv_obj_t *nl = label(b, ok ? x->name.c_str() : e.c_str(), 16, ty, nw, rf, TEXT);
     const std::string v = ok ? x->text + (x->change.empty() ? "" : "  " + x->change) : "\xE2\x80\x94";
-    lv_obj_t *vl = label(b, v.c_str(), 12 + nw, ty, w - 24 - nw, rf, ok ? TEXT : MUTED);
+    lv_obj_t *vl = label(b, v.c_str(), 16 + nw, ty, w - 32 - nw, rf, ok ? TEXT : MUTED);
     lv_obj_set_style_text_align(vl, LV_TEXT_ALIGN_RIGHT, 0);
     if (rf != nullptr) { lv_obj_set_height(nl, lv_font_get_line_height(rf)); lv_obj_set_height(vl, lv_font_get_line_height(rf)); }
     if (ok && x->trend != 0 && !x->change.empty()) lv_obj_set_style_text_color(vl, k(c), 0);
@@ -739,13 +753,21 @@ inline void media_tile(lv_obj_t *b, const std::string &e, const char *title, int
   const info::Media *x = mi == info::media().end() ? nullptr : &mi->second;
   const bool ok = x != nullptr && x->known;
   const bool playing = ok && x->state == "playing";
-  label(b, *title ? title : "Nu speelt", 12, 10, w - 24, f.f12, MUTED);
-  lv_obj_t *t = label(b, ok && !x->title.empty() ? x->title.c_str() : (ok && x->state == "off" ? "Uit" : "Niets aan het afspelen"), 12, 32, w - 24, f.f16, TEXT);
+  // an album square on the left (a note - the remote has no cover art), the text next to it
+  const int as = h >= 120 ? std::min(60, h - 84) : 0, tx = as > 0 ? 16 + as + 14 : 16;
+  if (as > 0) {
+    lv_obj_t *art = detail(b, 16, 14, as, as, 0x2B3038, 255, 12);
+    lv_obj_set_style_bg_grad_color(art, k(0x14161A), 0);
+    lv_obj_set_style_bg_grad_dir(art, LV_GRAD_DIR_VER, 0);
+    if (f.ico != nullptr) { lv_obj_t *g = glyph_label(art, "\U000F075A", 0, 0, f, TEXT2); lv_obj_center(g); }   // mdi:music
+  }
+  caption(b, *title ? title : "Nu speelt", tx, 16, w - tx - 16, f);
+  lv_obj_t *t = label(b, ok && !x->title.empty() ? x->title.c_str() : (ok && x->state == "off" ? "Uit" : "Niets aan het afspelen"), tx, 38, w - tx - 16, f.f16, TEXT);
   if (f.f16 != nullptr) lv_obj_set_height(t, lv_font_get_line_height(f.f16));
-  if (ok && !x->artist.empty()) label(b, x->artist.c_str(), 12, 54, w - 24, f.f12, MUTED);
+  if (ok && !x->artist.empty()) label(b, x->artist.c_str(), tx, 60, w - tx - 16, f.f12, MUTED);
   if (h < 100) return;
   const char *glyphs[] = {"\U000F04AE", playing ? "\U000F03E4" : "\U000F040A", "\U000F04AD"};   // mdi skip-previous, pause / play, skip-next
-  const int bw = 44, gap = 8, x0 = 12, by = h - bw - 10;
+  const int bw = std::min(44, h / 3), gap = 8, x0 = 16, by = h - bw - 12;
   for (int i = 0; i < 3; i++) {
     lv_obj_t *bt = btn(b, x0 + i * (bw + gap), by, bw, bw, MEDIA_BTN + index * 3 + i);
     if (i == 1) lv_obj_set_style_bg_color(bt, k(0xBFC2C9), 0);
@@ -759,6 +781,9 @@ inline void media_tile(lv_obj_t *b, const std::string &e, const char *title, int
   }
 }
 
+inline void lamps_tile(lv_obj_t *body, const char *title, int px, int py, int pw, int ph, const Fonts &f);   // below (needs Lamp)
+inline void lamps_home_forget();
+
 // One tile from an item (JSON from NOIR Builder) at its place in the grid (dp)
 inline void item_tile(lv_obj_t *body, JsonObjectConst it, int index, const Fonts &f, const ImageSet &bl, int px, int py, int pw, int ph) {
   const char *label_t = it["label"] | "";
@@ -769,10 +794,15 @@ inline void item_tile(lv_obj_t *body, JsonObjectConst it, int index, const Fonts
     lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
     return;
   }
+  if (t == "lamps") { lamps_tile(body, label_t, px, py, pw, ph, f); return; }
+  if (t == "clock") {   // stands free: no button, no frame
+    lv_obj_t *b = detail(body, px, py, pw, ph, BG, 0, 0);
+    clock_tile(b, it["entity"] | "", pw, ph, f);
+    return;
+  }
   if (info_tile(t)) {
     lv_obj_t *b = btn(body, px, py, pw, ph, ITEM + index);
     const std::string e = it["entity"] | "";
-    if (t == "clock") { clock_tile(b, e, pw, ph, f); return; }
     if (t == "ticker") { ticker_tile(b, it, label_t, pw, ph, f); return; }
     if (t == "media") { media_tile(b, e, label_t, index, pw, ph, f); return; }
     if (t == "weather") weather_tile(b, e, pw, ph, f);
@@ -862,6 +892,7 @@ inline void home_build(lv_obj_t *layer_obj, const Fonts &f, const ImageSet &bl, 
   UiState &s = st();
   const Layout &L = lay();
   airco_tile() = AircoTile();   // the home tiles are rebuilt: the old airco tile is gone
+  lamps_home_forget();   // ... and so are the rows of a lamps tile
   lv_obj_t *body = s.home_body = body_make(layer_obj, true, true);
   lv_obj_set_height(body, sc(L.hd - 84));
   int top = TILES_Y;
@@ -914,7 +945,8 @@ inline void home_build(lv_obj_t *layer_obj, const Fonts &f, const ImageSet &bl, 
         rows = std::max(rows, (y + h + ROW_GAP) / (dry.rh + ROW_GAP));
       }
       const int room = L.hd - 84 - top - 6;
-      if (rows > 0) g.rh = std::max(g.rh, std::min((int) (g.cw * 1.1f), (room - (rows - 1) * ROW_GAP) / rows));
+      // the rows fit the screen: taller when there is room, shorter (down to 56 dp) when there are many
+      if (rows > 0) g.rh = std::max(56, std::min((int) (g.cw * 1.1f), (room - (rows - 1) * ROW_GAP) / rows));
     }
     int i = 0;
     for (JsonObjectConst it : items) {
@@ -1334,6 +1366,7 @@ struct Lamp {
   std::string state;   // "" = nog onbekend
   int bri{-1};         // 0-255, -1 = onbekend/uit
   lv_obj_t *lbl{nullptr};
+  lv_obj_t *home_state{nullptr}, *home_dot{nullptr};   // its row in a lamps tile on Home
 };
 inline std::vector<Lamp> &lamps() { static std::vector<Lamp> l; return l; }
 inline bool lamp_aan(const Lamp &l) { return l.state == "on"; }
@@ -1342,6 +1375,11 @@ inline int lamp_pct(const Lamp &l) { return l.bri < 0 ? -1 : (l.bri * 100 + 127)
 inline void lamp_text(int i) {
   if (i < 0 || i >= (int) lamps().size()) return;
   Lamp &l = lamps()[i];
+  if (l.home_state != nullptr) {   // the row in a lamps tile on Home: "70%" / "uit" and a dot
+    const std::string w = l.state.empty() ? "\xE2\x80\x94" : !lamp_aan(l) ? tr("uit") : l.dim && lamp_pct(l) >= 0 ? std::to_string(std::max(1, lamp_pct(l))) + "%" : tr("aan");
+    if (w != lv_label_get_text(l.home_state)) lv_label_set_text(l.home_state, w.c_str());
+    if (l.home_dot != nullptr) lv_obj_set_style_bg_color(l.home_dot, k(lamp_aan(l) ? 0xBFC2C9 : 0x383C43), 0);
+  }
   if (l.lbl == nullptr) return;
   std::string w;
   if (l.state.empty()) w = "\xE2\x80\x94";                                   // —
@@ -1355,6 +1393,30 @@ inline void lamp_text(int i) {
   lv_obj_set_style_text_opa(l.lbl, lamp_aan(l) || l.state.empty() ? 255 : 170, 0);
 }
 inline void lamps_text() { for (int i = 0; i < (int) lamps().size(); i++) lamp_text(i); }
+inline void lamps_home_forget() { for (Lamp &l : lamps()) l.home_state = l.home_dot = nullptr; }
+// Lamps: the lamps of the Lights screen right on Home - name, a dot, "70%" / "uit"; a tap switches one
+inline void lamps_tile(lv_obj_t *body, const char *title, int px, int py, int pw, int ph, const Fonts &f) {
+  lv_obj_t *b = detail(body, px, py, pw, ph, SURF, 232, theme().radius);
+  lv_obj_set_style_border_width(b, 1, 0);
+  lv_obj_set_style_border_color(b, k(BORDER), 0);
+  lv_obj_set_style_border_opa(b, 115, 0);
+  caption(b, *title ? title : "Verlichting", 16, 12, pw - 32, f);
+  const int rh = 40;
+  int y = 34;
+  for (size_t i = 0; i < lamps().size() && y + rh <= ph - 4; i++, y += rh) {
+    Lamp &l = lamps()[i];
+    lv_obj_t *r = btn(b, 8, y, pw - 16, rh - 4, LAMP + (int) i);
+    lv_obj_set_style_bg_opa(r, LV_OPA_TRANSP, 0);
+    lv_obj_set_style_border_width(r, 0, 0);
+    l.home_dot = detail(r, 8, (rh - 4) / 2 - 5, 10, 10, 0x383C43, 255, 5);
+    label(r, l.name_s.c_str(), 26, (rh - 4) / 2 - 9, pw - 110, f.f14 != nullptr ? f.f14 : f.f12, TEXT);
+    l.home_state = label(r, "", pw - 16 - 76, (rh - 4) / 2 - 8, 64, f.f12, MUTED);
+    lv_obj_set_style_text_align(l.home_state, LV_TEXT_ALIGN_RIGHT, 0);
+    lamp_text((int) i);
+  }
+  if (lamps().empty()) label(b, "Nog geen lampen. Configurator \xE2\x86\x92 NOIR \xE2\x86\x92 Verlichting.", 16, 36, pw - 32, f.f12, MUTED);
+}
+
 
 // "Naam=entity|Naam=entity" (substitution noir_lampen) -> lampen()
 inline void lamps_from_text(const char *list_obj) {
