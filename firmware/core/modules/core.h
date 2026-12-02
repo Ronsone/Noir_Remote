@@ -49,12 +49,14 @@ struct App {
   bool wake{false};            // display should wake up
   bool built{false};           // screens exist
   bool eco{false};             // mode: false = Full (always ready), true = Eco (longer battery)
+  bool battery{true};          // the device runs on a battery (Rev6); a wall panel does not: its screen stays on
 };
 inline App &app() { static App a; return a; }
 inline uint32_t idle_ms() { return millis() - app().last_input; }
 inline bool wake_flag() { bool w = app().wake; app().wake = false; return w; }
-inline uint32_t dim_s() { return app().eco ? 10 : 30; }   // display timeouts per mode (seconds)
-inline uint32_t off_s() { return app().eco ? 20 : 60; }
+// display timeouts per mode (seconds). A device without a battery (wall panel) ignores Eco: dims after 2 minutes, never off.
+inline uint32_t dim_s() { return !app().battery ? 120 : app().eco ? 10 : 30; }
+inline uint32_t off_s() { return !app().battery ? 1000000 : app().eco ? 20 : 60; }
 inline bool screen_on() { return idle_ms() < off_s() * 1000; }
 inline JsonArrayConst list_of(const char *name) { return app().cfg[name].as<JsonArrayConst>(); }
 
