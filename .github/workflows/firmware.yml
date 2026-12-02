@@ -33,9 +33,11 @@ permissions:
   pages: write
   id-token: write
 
+# A push only checks the build: its own group (a newer push cancels it), so it never pushes a waiting publish
+# (Run workflow / release) out of the queue - GitHub keeps one waiting run per group.
 concurrency:
-  group: pages
-  cancel-in-progress: false
+  group: ${{ github.event_name == 'push' && 'check' || 'pages' }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   build:
