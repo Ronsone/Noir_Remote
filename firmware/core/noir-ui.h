@@ -114,6 +114,7 @@ inline int rnd(int r) { return r >= LV_RADIUS_CIRCLE ? r : sc(r >= 10 ? theme().
 enum Action : int { BACK = 1, HOME = 100, TV = 101, AUDIO = 102, LIGHTS = 103, SCENES = 104, AIRCO = 105, MOUSE = 106, SETTINGS = 113,
                    KEYS = 109, KEY_TYPE = 110, KEY_DEL = 111, KEY_SPACE = 112, KEY_ENTER = 114,
                    TV_EXTRA = 5000 /* 5000-5003: extra buttons of the source on screen */,
+                   MEDIA_BTN = 5200 /* 5200 + tile*3 + 0 previous, 1 play/pause, 2 next (Now playing tiles) */,
                    VACUUM = 115, VAC_START = 116, VAC_DOCK = 117, VAC_LOCATE = 118, VAC_SET = 4720 /* 4720-4722: mode, suction, mop */,
                    VAC_ROOM = 4700 /* 4700+i: room i of the vacuum */,
                    SET_WIFI = 131, SET_FULL = 132, SET_ECO = 133, DIM_DONE = 128,
@@ -168,7 +169,9 @@ struct UiState {
   lv_obj_t *tvnow{nullptr}, *tvnow_body{nullptr}, *tvnow_status{nullptr};   // the TV, driving one source
   lv_obj_t *vacuum{nullptr};                // robot vacuum
   lv_obj_t *home{nullptr};
-  lv_obj_t *big_clock{nullptr};             // large clock on Home (big screens)
+  lv_obj_t *big_clock{nullptr};             // large clock on Home (big screens) or in a clock tile
+  lv_obj_t *clock_date{nullptr};            // the date in a clock tile
+  std::string date;                         // "woensdag 2 december"
   std::function<JsonArrayConst()> items;    // tegels van NOIR Thuis (configurator), voor het herbouwen
 };
 inline UiState &st() { static UiState s; return s; }
@@ -215,6 +218,10 @@ inline const char *tr(const char *nl) {
     {"Bronnen", "Sources"}, {"Aan/uit", "On/off"},
     {"Pijltjes en OK gaan naar de TV \xC2\xB7 lang Terug = bronnen", "Arrows and OK go to the TV \xC2\xB7 hold Back = sources"},
     {"geen wifi", "no Wi-Fi"},
+    {"zondag", "Sunday"}, {"maandag", "Monday"}, {"dinsdag", "Tuesday"}, {"woensdag", "Wednesday"}, {"donderdag", "Thursday"},
+    {"vrijdag", "Friday"}, {"zaterdag", "Saturday"}, {"januari", "January"}, {"februari", "February"}, {"maart", "March"},
+    {"april", "April"}, {"mei", "May"}, {"juni", "June"}, {"juli", "July"}, {"augustus", "August"}, {"september", "September"},
+    {"oktober", "October"}, {"november", "November"}, {"december", "December"}, {"Nu speelt", "Now playing"},
     {"Toetsenbord", "Keyboard"}, {"Wis", "Delete"}, {"Spatie", "Space"}, {"Typ", "Type"},
     {"Op/neer = letter \xC2\xB7 OK = typen", "Up/down = letter \xC2\xB7 OK = type"},
     {"Weer", "Weather"}, {"Agenda", "Calendar"}, {"Vandaag", "Today"}, {"Morgen", "Tomorrow"}, {"Geen afspraken", "No events"},
@@ -509,6 +516,8 @@ struct Value { std::string name, text, change; int trend{0}; std::vector<float> 
 inline std::map<std::string, Weather> &weather() { static std::map<std::string, Weather> m; return m; }
 inline std::map<std::string, std::vector<Event>> &calendar() { static std::map<std::string, std::vector<Event>> m; return m; }
 inline std::map<std::string, Value> &values() { static std::map<std::string, Value> m; return m; }
+struct Media { std::string state, title, artist; bool known{false}; };   // a media player (Now playing tile)
+inline std::map<std::string, Media> &media() { static std::map<std::string, Media> m; return m; }
 static const uint32_t UP = 0x8FD3A8, DOWN = 0xE59A9A;
 // HA weather condition -> mdi glyph + Dutch text (tr() gives the other languages)
 inline const char *cond_icon(const std::string &c) {
@@ -667,6 +676,86 @@ inline void value_tile(lv_obj_t *b, const std::string &e, const char *name, int 
 #endif
 }
 
+// Tiles that show information instead of doing something (module Info fills them)
+inline bool info_tile(const std::string &t) {
+  return t == "weather" || t == "calendar" || t == "value" || t == "clock" || t == "ticker" || t == "media";
+}
+// The date for clock tiles, from the firmware every minute: weekday 1 = Sunday (ESPHome), month 1-12
+inline void date_set(int wday, int mday, int month) {
+  static const char *const D[] = {"zondag", "maandag", "dinsdag", "woensdag", "donderdag", "vrijdag", "zaterdag"};
+  static const char *const M[] = {"januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober",
+                                  "november", "december"};
+  if (wday < 1 || wday > 7 || month < 1 || month > 12) return;
+  const std::string t = std::string(tr(D[wday - 1])) + " " + std::to_string(mday) + " " + tr(M[month - 1]);
+  UiState &s = st();
+  s.date = t;
+  if (s.clock_date != nullptr && t != lv_label_get_text(s.clock_date)) lv_label_set_text(s.clock_date, t.c_str());
+}
+// Clock: the time big, the date, and the weather of a weather entity (optional) - the wall panel's centre piece
+inline void clock_tile(lv_obj_t *b, const std::string &e, int w, int h, const Fonts &f) {
+  UiState &s = st();
+  const lv_font_t *big = f.large != nullptr ? f.large : f.f20;
+  const int lh = dp(lv_font_get_line_height(big));
+  const int y0 = std::max(6, (h - lh - 56) / 2);
+  s.big_clock = label(b, "--:--", 0, y0, w, big, TEXT);
+  lv_obj_set_style_text_align(s.big_clock, LV_TEXT_ALIGN_CENTER, 0);
+  s.clock_date = label(b, s.date.c_str(), 0, y0 + lh + 4, w, f.f16, TEXT);
+  lv_obj_set_style_text_align(s.clock_date, LV_TEXT_ALIGN_CENTER, 0);
+  if (e.empty()) return;
+  auto it = info::weather().find(e);
+  if (it == info::weather().end() || !it->second.known) return;
+  const info::Weather &x = it->second;
+  const std::string t = deg_(x.temp) + "  \xC2\xB7  " + tr(info::cond_text(x.cond)) + "  \xC2\xB7  " + deg_(x.lo) + " / " + deg_(x.hi);
+  lv_obj_t *wl = label(b, t.c_str(), 0, y0 + lh + 28, w, f.f14 != nullptr ? f.f14 : f.f12, MUTED);
+  lv_obj_set_style_text_align(wl, LV_TEXT_ALIGN_CENTER, 0);
+}
+// Prices / values: up to 6 sensors in one tile, each "name   value  change"
+inline void ticker_tile(lv_obj_t *b, JsonObjectConst it, const char *title, int w, int h, const Fonts &f) {
+  int y = 10;
+  if (*title) { label(b, title, 12, y, w - 24, f.f12, MUTED); y += 22; }
+  const int rh = std::max(22, std::min(36, (h - y - 8) / std::max<int>(1, it["ents"].size())));
+  for (JsonVariantConst ev : it["ents"].as<JsonArrayConst>()) {
+    if (y + rh > h - 4) break;
+    const std::string e = ev | "";
+    auto vi = info::values().find(e);
+    const info::Value *x = vi == info::values().end() ? nullptr : &vi->second;
+    const bool ok = x != nullptr && x->known;
+    const uint32_t c = !ok || x->trend == 0 ? MUTED : x->trend > 0 ? info::UP : info::DOWN;
+    const int ty = y + (rh - 18) / 2;
+    label(b, ok ? x->name.c_str() : e.c_str(), 12, ty, w / 2 - 12, f.f14 != nullptr ? f.f14 : f.f12, TEXT);
+    const std::string v = ok ? x->text + (x->change.empty() ? "" : "  " + x->change) : "\xE2\x80\x94";
+    lv_obj_t *vl = label(b, v.c_str(), w / 2, ty, w / 2 - 12, f.f14 != nullptr ? f.f14 : f.f12, ok ? TEXT : MUTED);
+    lv_obj_set_style_text_align(vl, LV_TEXT_ALIGN_RIGHT, 0);
+    if (ok && x->trend != 0 && !x->change.empty()) lv_obj_set_style_text_color(vl, k(c), 0);
+    y += rh;
+  }
+}
+// Now playing: title and artist of a media player, previous / play-pause / next
+inline void media_tile(lv_obj_t *b, const std::string &e, const char *title, int index, int w, int h, const Fonts &f) {
+  auto mi = info::media().find(e);
+  const info::Media *x = mi == info::media().end() ? nullptr : &mi->second;
+  const bool ok = x != nullptr && x->known;
+  const bool playing = ok && x->state == "playing";
+  label(b, *title ? title : "Nu speelt", 12, 10, w - 24, f.f12, MUTED);
+  lv_obj_t *t = label(b, ok && !x->title.empty() ? x->title.c_str() : (ok && x->state == "off" ? "Uit" : "Niets aan het afspelen"), 12, 32, w - 24, f.f16, TEXT);
+  if (f.f16 != nullptr) lv_obj_set_height(t, lv_font_get_line_height(f.f16));
+  if (ok && !x->artist.empty()) label(b, x->artist.c_str(), 12, 54, w - 24, f.f12, MUTED);
+  if (h < 100) return;
+  const char *glyphs[] = {"\U000F04AE", playing ? "\U000F03E4" : "\U000F040A", "\U000F04AD"};   // mdi skip-previous, pause / play, skip-next
+  const int bw = 44, gap = 8, x0 = 12, by = h - bw - 10;
+  for (int i = 0; i < 3; i++) {
+    lv_obj_t *bt = btn(b, x0 + i * (bw + gap), by, bw, bw, MEDIA_BTN + index * 3 + i);
+    if (i == 1) lv_obj_set_style_bg_color(bt, k(0xBFC2C9), 0);
+    if (f.ico != nullptr) {
+      lv_obj_t *g = lv_label_create(bt);
+      lv_label_set_text(g, glyphs[i]);
+      lv_obj_set_style_text_font(g, f.ico, 0);
+      lv_obj_set_style_text_color(g, i == 1 ? k(BG) : k(TEXT2), 0);
+      lv_obj_center(g);
+    }
+  }
+}
+
 // One tile from an item (JSON from NOIR Builder) at its place in the grid (dp)
 inline void item_tile(lv_obj_t *body, JsonObjectConst it, int index, const Fonts &f, const ImageSet &bl, int px, int py, int pw, int ph) {
   const char *label_t = it["label"] | "";
@@ -677,9 +766,12 @@ inline void item_tile(lv_obj_t *body, JsonObjectConst it, int index, const Fonts
     lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
     return;
   }
-  if (t == "weather" || t == "calendar" || t == "value") {
+  if (info_tile(t)) {
     lv_obj_t *b = btn(body, px, py, pw, ph, ITEM + index);
     const std::string e = it["entity"] | "";
+    if (t == "clock") { clock_tile(b, e, pw, ph, f); return; }
+    if (t == "ticker") { ticker_tile(b, it, label_t, pw, ph, f); return; }
+    if (t == "media") { media_tile(b, e, label_t, index, pw, ph, f); return; }
     if (t == "weather") weather_tile(b, e, pw, ph, f);
     else if (t == "calendar") calendar_tile(b, e, pw, ph, f);
     else value_tile(b, e, label_t, pw, ph, f);
@@ -770,7 +862,15 @@ inline void home_build(lv_obj_t *layer_obj, const Fonts &f, const ImageSet &bl, 
   lv_obj_t *body = s.home_body = body_make(layer_obj, true, true);
   lv_obj_set_height(body, sc(L.hd - 84));
   int top = TILES_Y;
-  if (L.big) {   // big screen: a large clock, the title on the right
+  bool clock_tile_on = false;   // a clock tile takes over the big clock of the header
+  for (JsonObjectConst it : items) if (std::string(it["t"] | "") == "clock") clock_tile_on = true;
+  s.clock_date = nullptr;
+  if (L.big && clock_tile_on) {   // big screen with a clock tile: only the title, top right
+    s.big_clock = nullptr;
+    lv_obj_t *t1 = label(body, "NOIR / SIGNATURE", L.full - 260, 4, 220, f.f16, TEXT);
+    lv_obj_set_style_text_align(t1, LV_TEXT_ALIGN_RIGHT, 0);
+    top = 34;
+  } else if (L.big) {   // big screen: a large clock, the title on the right
     const lv_font_t *big = f.large != nullptr ? f.large : f.f20;
     s.big_clock = label(body, "--:--", 0, 0, 200, big, TEXT);
     lv_obj_t *t1 = label(body, "NOIR / SIGNATURE", L.full - 260, 8, 220, f.f16, TEXT);
@@ -2389,6 +2489,7 @@ inline void rebuild_all() {
     keytest::st_().info = nullptr;
     airco::ui() = airco::Ui();
     s.big_clock = nullptr;
+    s.clock_date = nullptr;
     s.ip_lbl = nullptr;
     s.topbar = s.clock = s.batt_txt = s.batt_fill = s.ha_dot = s.tv_status = s.home_body = s.lights_body = nullptr;
     for (Lamp &l : lamps()) l.lbl = nullptr;

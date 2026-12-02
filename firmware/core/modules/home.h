@@ -23,7 +23,7 @@ struct Home : Module {
     const std::string fn = it["fn"] | "";
     const std::string e = it["entity"] | "";
     const std::string t = it["t"] | "";
-    if (t == "weather" || t == "calendar" || t == "value") return;   // info tiles only show (module Info)
+    if (noir::info_tile(t)) return;   // info tiles only show (module Info)
     if (!fn.empty()) {
       const int a = fn_action(fn);
       if (a >= 0) noirapp::action(a); else noir::toast("Coming in a later version");
@@ -39,7 +39,7 @@ struct Home : Module {
     if (app().built) { noir::home_rebuild(list_of("home")); noir::airco::show(); }   // airco tile: fill it right away
   }
   bool action(int a) override {
-    if (a >= noir::ITEM) {
+    if (a >= noir::ITEM && a < noir::ITEM + 100) {   // home tiles only (other modules use codes above 1000 too)
       JsonArrayConst h = list_of("home");
       const int i = a - noir::ITEM;
       if (i < (int) h.size()) run_item(h[i]);
