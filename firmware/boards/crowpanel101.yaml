@@ -50,6 +50,11 @@ esp_ldo:
   - channel: 4
     voltage: 2.5V
 
+# Stay with the access point it connected to: no scans for a "better" one (with several access points / mesh it hopped
+# between them, the signal bars jumping). Only when that one is gone it looks for another.
+wifi:
+  post_connect_roaming: false
+
 # Wi-Fi: the ESP32-C6 next to the P4, over SDIO
 esp32_hosted:
   variant: esp32c6

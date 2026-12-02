@@ -3,7 +3,9 @@
 // One layer per screen over page_home; the status bar moves to the visible one. The firmware modules (modules/*.h)
 // fill the data and handle the actions; this file only builds and shows.
 #include <functional>
+#include <algorithm>
 #include <map>
+#include <memory>
 #include <set>
 #include <string>
 #include <vector>
@@ -18,20 +20,20 @@
 
 namespace noir {
 
-// Kleuren van de simulator (skin NOIR / Obsidian)
+// Colours of the simulator (skin NOIR / Obsidian)
 static const uint32_t BG = 0x07080A, SURF = 0x1A1C20, SURF2 = 0x101114, SURF_DIM = 0x101216, TEXT = 0xF2F3F5,
                       TEXT2 = 0xE4E7EC, MUTED = 0x969AA3, STAT = 0xB6BAC3, BORDER = 0x383C43, BORDER_P = 0xAEB4BF,
                       PRESSED_BG = 0x363A43, PRESSED_BG2 = 0x252931, LINE = 0xC9D0DC, BATT = 0xA4AAB5, BATT_F = 0xD3D8E0,
                       DOT = 0xD7DCE5;
 
-// Acties van de tegels (zelfde betekenis als action() in de simulator: 101-104 tegels, 113 instellingen, 1 Terug,
+// Tile actions (same meaning as action() in the simulator: 101-104 tiles, 113 settings, 1 Back,
 // 100 Thuis)
 // ---- NOIR-instellingen (2026-11-22, simulator build(13) "UI-instellingen") --------------------------------------
-// Skin = vier grondkleuren + afronding; alle vaste kleuren hierboven worden bij het tekenen omgezet zoals c() in de
-// simulator (k()). Skin 0 Obsidian geeft precies de kleuren van de simulator.
+// Skin = four base colours + corner radius; every fixed colour above is converted when drawing, like c() in the
+// simulator (k()). Skin 0 Obsidian gives exactly the simulator's colours.
 struct Theme {
   int skin{0};        // 0 Obsidian, 1 Graphite, 2 Pure Black, 3 Nautisch
-  int radius{16};     // afronding van knoppen en tegels (8-20 px)
+  int radius{16};     // corner radius of buttons and tiles (8-20 px)
   uint32_t bg{BG}, surf{SURF}, text{TEXT}, accent{0xBFC2C9};
 };
 inline Theme &theme() { static Theme t; return t; }
@@ -48,7 +50,7 @@ inline uint32_t mix(uint32_t a, uint32_t b, int pct) {
   for (int s = 0; s < 24; s += 8) v |= ((((a >> s) & 255) * (100 - pct) + ((b >> s) & 255) * pct) / 100) << s;
   return v;
 }
-// Vaste simulatorkleur -> kleur van de skin (simulator: c())
+// Fixed simulator colour -> the skin's colour (simulator: c())
 inline uint32_t tint(uint32_t x) {
   const Theme &t = theme();
   switch (x) {
@@ -108,7 +110,7 @@ inline void img_scale(lv_obj_t *im) { if (lay().u != 1.0f && img_transform_ok())
 // cell of a tile grid: column width for n columns over width w (dp)
 inline int cell_w(int w, int n) { return (w - (n - 1) * COL_GAP) / n; }
 
-// simulator box(): afrondingen vanaf 10 px volgen de skin
+// simulator box(): radii from 10 px follow the skin
 inline int rnd(int r) { return r >= LV_RADIUS_CIRCLE ? r : sc(r >= 10 ? theme().radius : r); }
 
 enum Action : int { BACK = 1, HOME = 100, TV = 101, AUDIO = 102, LIGHTS = 103, SCENES = 104, AIRCO = 105, MOUSE = 106, SETTINGS = 113,
@@ -145,22 +147,22 @@ enum Screen : int { S_HOME = 0, S_TV = 1, S_LIGHTS = 2, S_SETTINGS = 3, S_AIRCO 
 struct UiState {
   lv_obj_t *layer_obj{nullptr};                  // NOIR Thuis
   lv_obj_t *tv{nullptr};                    // NOIR TV (2026-11-21)
-  lv_obj_t *topbar{nullptr};                   // statusbalk, hangt aan de zichtbare laag
+  lv_obj_t *topbar{nullptr};                   // status bar, hangs on the visible layer
   lv_obj_t *clock{nullptr}, *batt_txt{nullptr}, *batt_fill{nullptr}, *ha_dot{nullptr};
-  lv_obj_t *wifi[4]{};                      // wifi-streepjes in de statusbalk (2026-11-22)
+  lv_obj_t *wifi[4]{};                      // Wi-Fi bars in the status bar
   lv_obj_t *tv_status{nullptr};
-  lv_obj_t *home_body{nullptr};            // tegels van NOIR Thuis (opnieuw opgebouwd bij nieuwe configuratie)
-  Fonts fonts;                              // voor het herbouwen
+  lv_obj_t *home_body{nullptr};            // the Home tiles (rebuilt on a new configuration)
+  Fonts fonts;                              // for rebuilding
   ImageSet images;
-  int cur_screen{S_HOME};                       // laatst getoonde NOIR-pagina
-  std::string tv_state;                     // "on", "off", "unavailable" ... (uit HA)
+  int cur_screen{S_HOME};                       // last shown screen
+  std::string tv_state;                     // "on", "off", "unavailable" ... (from HA)
   std::string tv_src;                       // the source the TV reports
   std::string ip;                           // the device's IP address (Settings)
   lv_obj_t *ip_lbl{nullptr};
   bool visible{false};
   std::function<void(int)> actie;   // filled in by the firmware (noirapp::action)
   const lv_font_t *toast_font{nullptr};
-  // 2026-11-22: Verlichting en UI-instellingen, herbouwen na skinwissel
+  // Lights, settings and the other screens - rebuilt after a skin change
   lv_obj_t *light{nullptr}, *settings{nullptr}, *lights_body{nullptr}, *airco{nullptr}, *test{nullptr}, *scenes{nullptr}, *scenes_body{nullptr};
   std::function<JsonArrayConst()> scenes_items;   // configuratorpagina "noir_scenes"
   lv_obj_t *audio{nullptr}, *audio_body{nullptr};
@@ -172,7 +174,8 @@ struct UiState {
   lv_obj_t *big_clock{nullptr};             // large clock on Home (big screens) or in a clock tile
   lv_obj_t *clock_date{nullptr};            // the date in a clock tile
   std::string date;                         // "woensdag 2 december"
-  std::function<JsonArrayConst()> items;    // tegels van NOIR Thuis (configurator), voor het herbouwen
+  char time_txt[16]{"--:--"};                // the time as the status bar shows it: a new clock starts with it, not "--:--"
+  std::function<JsonArrayConst()> items;    // the Home tiles (NOIR Builder), for rebuilding
 };
 inline UiState &st() { static UiState s; return s; }
 
@@ -260,7 +263,7 @@ inline void click_(lv_event_t *e) {
   if (st().actie) st().actie(a);
 }
 
-// Knop zoals button() in de simulator (grafietvlak, verloop, fijne bovenrand, aparte ingedrukte toestand)
+// Button like button() in the simulator (graphite face, gradient, fine top edge, its own pressed state)
 inline lv_obj_t *btn(lv_obj_t *p, int x, int y, int w, int h, int actie, lv_event_code_t code = LV_EVENT_CLICKED) {
   lv_obj_t *b = lv_button_create(p);
   lv_obj_set_pos(b, sc(x), sc(y));
@@ -280,7 +283,7 @@ inline lv_obj_t *btn(lv_obj_t *p, int x, int y, int w, int h, int actie, lv_even
   lv_obj_set_style_bg_grad_color(b, k(PRESSED_BG2), LV_STATE_PRESSED);
   lv_obj_set_style_border_color(b, k(BORDER_P), LV_STATE_PRESSED);
   lv_obj_set_style_border_opa(b, 210, LV_STATE_PRESSED);
-  lv_obj_set_style_border_color(b, k(BORDER), LV_STATE_FOCUSED);   // theme-focusrand niet blauw
+  lv_obj_set_style_border_color(b, k(BORDER), LV_STATE_FOCUSED);   // no blue theme focus border
   lv_obj_add_event_cb(b, click_, code, (void *) (intptr_t) actie);
   if (h >= 40) detail(b, 13, 0, w - 26, 1, LINE, 42, 0);
   return b;
@@ -312,7 +315,7 @@ inline lv_obj_t *tile(lv_obj_t *body, const char *t, int x, int y, int actie, co
 }
 static const char *ICO_SNOW = "\U000F0717";   // mdi:snowflake (airco)
 
-// Terug / Thuis onderaan: donkerder vlak zonder verloop (simulator: p == scr && a == 1 || a == 100)
+// Back / Home at the bottom: a darker face without gradient (simulator: p == scr && a == 1 || a == 100)
 inline void bottom_button(lv_obj_t *p, const char *ico, const char *t, int x, int actie, const Fonts &f) {
   lv_obj_t *b = btn(p, panel_x() + x, lay().hd - 50, 104, 42, actie);
   lv_obj_set_style_bg_opa(b, 180, 0);
@@ -345,7 +348,7 @@ static const char *ICO_COG = "\U000F0493";
 static const char *ICO_BACK = "\U000F004D";
 static const char *ICO_HOME = "\U000F02DC";
 
-// Lege NOIR-laag over page_home (volle 240 x 320, achtergrond + Obsidian-wallpaper)
+// Empty NOIR layer over page_home (the whole screen, background + wallpaper)
 // ---- Your own look (NOIR Builder > Look): pictures for tiles and the background, an accent colour -----------------
 // Pictures come from Home Assistant at exactly the size they are drawn (module Pictures, modules/pictures.h, fetches
 // what get() asked for and rebuilds the screens when it arrived). Until a picture is there, the tile shows its icon.
@@ -379,9 +382,9 @@ inline const void *get(const std::string &id, int w, int h) {
 inline lv_obj_t *layer_make(lv_obj_t *home, const ImageSet &bl) {
   lv_obj_t *layer_obj = lv_obj_create(home);
   lv_obj_remove_style_all(layer_obj);
-  lv_obj_add_flag(layer_obj, LV_OBJ_FLAG_IGNORE_LAYOUT);   // page_home heeft padding (st_screen): de laag dekt alles
+  lv_obj_add_flag(layer_obj, LV_OBJ_FLAG_IGNORE_LAYOUT);   // page_home has padding (st_screen): the layer covers everything
   lv_obj_add_flag(layer_obj, LV_OBJ_FLAG_FLOATING);
-  // Posities van kinderen tellen vanaf de binnenrand (padding) van page_home: terugschuiven naar de schermhoek
+  // Child positions count from page_home's inner edge (padding): move back to the screen corner
   lv_obj_set_pos(layer_obj, -lv_obj_get_style_pad_left(home, LV_PART_MAIN), -lv_obj_get_style_pad_top(home, LV_PART_MAIN));
   lv_obj_set_size(layer_obj, lay().w, lay().h);
   lv_obj_set_style_bg_color(layer_obj, k(BG), 0);
@@ -410,7 +413,7 @@ inline lv_obj_t *layer_make(lv_obj_t *home, const ImageSet &bl) {
   return layer_obj;
 }
 
-// Statusbalk (klok links, HA-punt, accu-% en accusymbool rechts) - een keer, hangt aan de zichtbare laag
+// Status bar (clock left, HA dot, battery % and symbol right) - made once, hangs on the visible layer
 inline bool &has_battery() { static bool b = true; return b; }   // from the device file (noirapp::device): no battery = no icon
 inline void topbar_make(lv_obj_t *parent_obj, const Fonts &f) {
   UiState &s = st();
@@ -464,7 +467,7 @@ inline std::string utf8_(uint32_t cp) {
   else { o += (char) (0xF0 | (cp >> 18)); o += (char) (0x80 | ((cp >> 12) & 0x3F)); o += (char) (0x80 | ((cp >> 6) & 0x3F)); o += (char) (0x80 | (cp & 0x3F)); }
   return o;
 }
-// "mdi:air-conditioner" -> UTF-8 van het teken in mdi_menu, "" = onbekend
+// "mdi:air-conditioner" -> UTF-8 of the glyph in mdi_menu, "" = unknown
 inline std::string mdi_teken(const char *icon) {
   if (icon == nullptr || strncmp(icon, "mdi:", 4) != 0) return "";
   for (const auto &e : MDI_ICONS)
@@ -643,7 +646,7 @@ inline void calendar_tile(lv_obj_t *b, const std::string &e, int w, int h, const
     int y = 34;
     if (ev.empty()) label(b, tr("Geen afspraken"), 16, y + 4, w - 32, f.f14, MUTED);
     const lv_font_t *rf = f.f14 != nullptr ? f.f14 : f.f12;
-    const int rh = std::max(21, std::min(34, (h - y - 6) / std::max<int>(1, (int) ev.size())));
+    const int rh = std::max(18, std::min(34, (h - y - 4) / std::max<int>(1, std::min<int>(7, (int) ev.size()))));   // room for 7: a week ahead
     const int dw = 76, tw = 48, lw = dw + tw;   // day | time | what
     int row = 0;
     for (const info::Event &x : ev) {
@@ -731,7 +734,7 @@ inline void clock_tile(lv_obj_t *b, const std::string &e, int w, int h, const Fo
   const lv_font_t *big = f.huge != nullptr && sc(h) >= 150 ? f.huge : f.large != nullptr ? f.large : f.f20;
   const int lh = dp(lv_font_get_line_height(big));
   const int y0 = std::max(0, (h - lh - 56) / 2);
-  s.big_clock = label(b, "--:--", 0, y0, w, big, TEXT);
+  s.big_clock = label(b, s.time_txt, 0, y0, w, big, TEXT);
   lv_obj_set_style_text_align(s.big_clock, LV_TEXT_ALIGN_CENTER, 0);
   s.clock_date = label(b, s.date.c_str(), 0, y0 + lh + 4, w, f.f16, TEXT);
   lv_obj_set_style_text_align(s.clock_date, LV_TEXT_ALIGN_CENTER, 0);
@@ -830,30 +833,56 @@ inline void media_tile(lv_obj_t *b, const std::string &e, const char *title, int
 inline void lamps_tile(lv_obj_t *body, const char *title, int px, int py, int pw, int ph, const Fonts &f);   // below (needs Lamp)
 inline void lamps_home_forget();
 
+// Information tiles redraw only their own contents when their data changes (module Info): no rebuild of the whole
+// Home screen - nothing disappears for a moment, the focus stays, less work. Filled by item_tile, emptied by home_build.
+struct InfoSlot { lv_obj_t *box; std::string entity; std::function<void(lv_obj_t *)> draw; };
+inline std::vector<InfoSlot> &info_slots() { static std::vector<InfoSlot> v; return v; }
+inline void info_slot(lv_obj_t *box, const std::string &entity, std::function<void(lv_obj_t *)> draw) {
+  draw(box);
+  info_slots().push_back({box, entity, std::move(draw)});
+}
+// Redraw the tiles that show one of these entities (empty = all). false: a tile is gone - rebuild Home instead.
+inline bool info_refresh(const std::vector<std::string> &changed = {}) {
+  for (InfoSlot &x : info_slots()) {
+    if (!lv_obj_is_valid(x.box)) return false;
+    if (!changed.empty() && std::find(changed.begin(), changed.end(), x.entity) == changed.end()) continue;
+    lv_obj_clean(x.box);
+    x.draw(x.box);
+  }
+  return true;
+}
+
 // One tile from an item (JSON from NOIR Builder) at its place in the grid (dp)
 inline void item_tile(lv_obj_t *body, JsonObjectConst it, int index, const Fonts &f, const ImageSet &bl, int px, int py, int pw, int ph) {
   const char *label_t = it["label"] | "";
   const char *icon = it["icon"] | "";
   const std::string t = it["t"] | "";
-  if (t == "text") {   // alleen tekst (kop/uitleg)
+  if (t == "text") {   // text only (heading / explanation)
     lv_obj_t *l = label(body, label_t, px, py + 4, pw, ph >= 46 ? f.f16 : f.f12, ph >= 46 ? TEXT : MUTED);
     lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
     return;
   }
   if (t == "lamps") { lamps_tile(body, label_t, px, py, pw, ph, f); return; }
+  const std::string e = it["entity"] | "", title = label_t;
   if (t == "clock") {   // stands free: no button, no frame
     lv_obj_t *b = detail(body, px, py, pw, ph, BG, 0, 0);
-    clock_tile(b, it["entity"] | "", pw, ph, f);
+    info_slot(b, e, [e, pw, ph, f](lv_obj_t *o) { clock_tile(o, e, pw, ph, f); });
     return;
   }
   if (info_tile(t)) {
     lv_obj_t *b = btn(body, px, py, pw, ph, ITEM + index);
-    const std::string e = it["entity"] | "";
-    if (t == "ticker") { ticker_tile(b, it, label_t, pw, ph, f); return; }
-    if (t == "media") { media_tile(b, e, label_t, index, pw, ph, f); return; }
-    if (t == "weather") weather_tile(b, e, pw, ph, f);
-    else if (t == "calendar") calendar_tile(b, e, pw, ph, f);
-    else value_tile(b, e, label_t, pw, ph, f);
+    if (t == "ticker") {   // several entities: one slot per entity, each redraws the whole tile
+      auto copy = std::make_shared<JsonDocument>();
+      copy->set(it);
+      std::function<void(lv_obj_t *)> draw = [copy, title, pw, ph, f](lv_obj_t *o) { ticker_tile(o, copy->as<JsonObjectConst>(), title.c_str(), pw, ph, f); };
+      draw(b);
+      for (JsonVariantConst x : it["ents"].as<JsonArrayConst>()) info_slots().push_back({b, x | "", draw});
+      return;
+    }
+    if (t == "media") info_slot(b, e, [e, title, index, pw, ph, f](lv_obj_t *o) { media_tile(o, e, title.c_str(), index, pw, ph, f); });
+    else if (t == "weather") info_slot(b, e, [e, pw, ph, f](lv_obj_t *o) { weather_tile(o, e, pw, ph, f); });
+    else if (t == "calendar") info_slot(b, e, [e, pw, ph, f](lv_obj_t *o) { calendar_tile(o, e, pw, ph, f); });
+    else info_slot(b, e, [e, title, pw, ph, f](lv_obj_t *o) { value_tile(o, e, title.c_str(), pw, ph, f); });
     return;
   }
   const void *art = pics::on() ? pics::get(it["img"] | "", sc(pw), sc(ph)) : nullptr;   // skin Custom: your tile picture
@@ -874,7 +903,7 @@ inline void item_tile(lv_obj_t *body, JsonObjectConst it, int index, const Fonts
   }
   const void *img_src = noir_beeld(icon, bl);
   const std::string glyph = img_src == nullptr ? mdi_teken(icon) : std::string();
-  if (ph >= 46) {   // groot: icoon linksboven, naam linksonder (zoals de simulator)
+  if (ph >= 46) {   // large: icon top left, name bottom left (like the simulator)
     lv_obj_t *b = tile(body, label_t, px, py, ITEM + index, img_src, f, pw, ph, glyph.empty() ? nullptr : glyph.c_str());
     if (std::string(it["fn"] | "") == "airco") airco_tile_make(b, pw, ph, f);
     return;
@@ -933,12 +962,13 @@ inline void item_span(JsonObjectConst it, int cols, int &sc_, int &sr) {
 }
 
 // NOIR Thuis (simulator build(0))
-// items = tegels van de configuratorpagina "noir" (leeg = de ingebouwde tegels)
+// items = the tiles from NOIR Builder (empty = the built-in tiles)
 inline void home_build(lv_obj_t *layer_obj, const Fonts &f, const ImageSet &bl, JsonArrayConst items = JsonArrayConst()) {
   UiState &s = st();
   const Layout &L = lay();
   airco_tile() = AircoTile();   // the home tiles are rebuilt: the old airco tile is gone
   lamps_home_forget();   // ... and so are the rows of a lamps tile
+  info_slots().clear();  // ... and the information tiles
   lv_obj_t *body = s.home_body = body_make(layer_obj, true, true);
   const int foot = L.big ? 36 : 84;   // 30 dp status bar + the Back / Home bar (big screens: none on Home)
   lv_obj_set_height(body, sc(L.hd - foot));
@@ -951,7 +981,7 @@ inline void home_build(lv_obj_t *layer_obj, const Fonts &f, const ImageSet &bl, 
     top = 0;
   } else if (L.big) {   // big screen without a clock tile: a large clock, no title (it takes room on a wall panel)
     const lv_font_t *big = f.large != nullptr ? f.large : f.f20;
-    s.big_clock = label(body, "--:--", 0, 0, 200, big, TEXT);
+    s.big_clock = label(body, s.time_txt, 0, 0, 200, big, TEXT);
     top = std::max(TILES_Y, dp(lv_font_get_line_height(big)) + 10);
   } else {
     s.big_clock = nullptr;
@@ -960,7 +990,11 @@ inline void home_build(lv_obj_t *layer_obj, const Fonts &f, const ImageSet &bl, 
     else top = 40;   // low screen (e.g. 320 x 240): title only, the tiles move up
   }
   // the settings button: on a big screen up in the (empty) status bar, else top right above the tiles
-  lv_obj_t *tw = L.big ? btn(layer_obj, L.wd - 44, 0, 32, 28, SETTINGS) : btn(body, L.full - 32, 0, 32, 32, SETTINGS);
+  // (on the layer it outlives the body: the one of the previous build goes first, else every rebuild adds one)
+  static lv_obj_t *gear = nullptr;
+  if (gear != nullptr && lv_obj_is_valid(gear)) lv_obj_delete(gear);
+  gear = nullptr;
+  lv_obj_t *tw = L.big ? (gear = btn(layer_obj, L.wd - 44, 0, 32, 28, SETTINGS)) : btn(body, L.full - 32, 0, 32, 32, SETTINGS);
   if (f.ico != nullptr) {
     lv_obj_t *i = lv_label_create(tw);
     lv_label_set_text(i, ICO_COG);
@@ -1341,7 +1375,7 @@ inline void tvnow_build(lv_obj_t *layer_obj, const Fonts &f) {
   tvnow_fill();
 }
 
-// NOIR TV (simulator build(1)): titel, status uit HA, aan/uit, 6 app-tegels (scrollt), Terug/Thuis
+// NOIR TV (simulator build(1)): title, status from HA, on/off, the source tiles (scrolls), Back / Home
 inline void tv_build(lv_obj_t *layer_obj, const Fonts &f, const ImageSet &bl) {
   UiState &s = st();
   const int W = lay().full, n = lay().cols, cw = cell_w(W, n);
@@ -1397,7 +1431,7 @@ inline void tv_build(lv_obj_t *layer_obj, const Fonts &f, const ImageSet &bl) {
 
 // ---- NOIR Verlichting (2026-11-22, simulator build(3)) ---------------------------------------------------------
 // Per lamp een brede knop "Naam  ·  Aan/Uit" of (dimbaar) "Naam  ·  65%". Tikken = aan/uit, lang drukken (dimbaar)
-// = dimvenster met schuifregler (light.turn_on brightness_pct bij loslaten). De echte stand komt elke 3 s uit HA
+// = dim window with a slider (light.turn_on brightness_pct on release). The real state comes from HA every 3 s
 // (/api/noir_remote/states), only while the screen is open.
 using Data = std::map<std::string, std::string>;
 inline std::function<void(const std::string &, Data)> &ha();
@@ -1405,8 +1439,8 @@ inline void tv_status(const std::string &state, const std::string &src);
 struct Lamp {
   std::string name_s, entity_ref;
   bool dim{false};
-  std::string state;   // "" = nog onbekend
-  int bri{-1};         // 0-255, -1 = onbekend/uit
+  std::string state;   // "" = not known yet
+  int bri{-1};         // 0-255, -1 = unknown / off
   lv_obj_t *lbl{nullptr};
   lv_obj_t *home_state{nullptr}, *home_dot{nullptr};   // its row in a lamps tile on Home
 };
@@ -1480,7 +1514,7 @@ inline void lamps_from_text(const char *list_obj) {
     l = l.substr(p + 1);
   }
 }
-// Items van de configuratorpagina "noir_licht" (label + entity; dim: false = niet dimbaar) -> lampen()
+// Lamps from NOIR Builder (label + entity; dim: false = not dimmable) -> lamps()
 inline bool lamps_from_items(JsonArrayConst items) {
   if (items.isNull() || items.size() == 0) return false;
   std::vector<Lamp> is_new;
@@ -1506,7 +1540,7 @@ inline std::function<std::string()> &url_basis() { static std::function<std::str
 struct Request { volatile bool running{false}, finished{false}; std::string url; char *buf{nullptr}; size_t len{0}; int status{0};
                  void *worker{nullptr}; uint32_t next_at{0}; };
 inline Request &a() { static Request x; return x; }
-// NOIR Audio (2026-11-22) haakt hier in: extra entiteiten in dezelfde vraag, eigen uitlezing, eigen "open"
+// Other modules hook in here: extra entities in the same request, their own reading, their own "open"
 inline std::function<bool()> &extra_open() { static std::function<bool()> f; return f; }
 inline std::function<std::string()> &extra_e() { static std::function<std::string()> f; return f; }
 inline std::function<void(JsonDocument &)> &extra_read() { static std::function<void(JsonDocument &)> f; return f; }
@@ -1552,7 +1586,7 @@ inline void start_() {
   Request &q = a();
   if (q.worker == nullptr) {
     static StaticTask_t tcb;
-    const size_t size_px = 8192;   // 2026-11-25: 4096 was te krap voor esp_http_client (DNS/lwIP) - overloop gaf panics
+    const size_t size_px = 8192;   // 4096 was too small for esp_http_client (DNS / lwIP) - the overflow caused panics
     auto *pile = (StackType_t *) heap_caps_malloc(size_px, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
     if (pile != nullptr) q.worker = xTaskCreateStaticPinnedToCore(worker_, "noir_licht", size_px, nullptr, 1, pile, &tcb, tskNO_AFFINITY);
   }
@@ -1601,7 +1635,7 @@ inline void poll_tick(uint32_t now_ms, bool open) {
   q.url = base + "&e=" + list_obj;
   start_();
 }
-inline void soon(uint32_t now_ms, uint32_t ms) { a().next_at = now_ms + ms; }   // na een tik: stand kort daarna opnieuw
+inline void soon(uint32_t now_ms, uint32_t ms) { a().next_at = now_ms + ms; }   // after a tap: fetch the state again soon
 }  // namespace licht_http
 
 inline void lamp_toggle(int i, uint32_t now_ms) {
@@ -1610,7 +1644,7 @@ inline void lamp_toggle(int i, uint32_t now_ms) {
   const std::string &e = l.entity_ref;
   const char *svc = e.rfind("light.", 0) == 0 ? "light.toggle" : e.rfind("switch.", 0) == 0 ? "switch.toggle" : "homeassistant.toggle";
   ha()(svc, {{"entity_id", e}});
-  if (!l.state.empty()) { l.state = lamp_aan(l) ? "off" : "on"; lamp_text(i); }   // meteen tonen, HA bevestigt
+  if (!l.state.empty()) { l.state = lamp_aan(l) ? "off" : "on"; lamp_text(i); }   // show at once, HA confirms
   lights_http::soon(now_ms, 900);
 }
 
@@ -1637,7 +1671,7 @@ inline void dimmer_value_(lv_event_t *e) {
 inline void dimmer_open(int i) {
   UiState &s = st();
   if (i < 0 || i >= (int) lamps().size() || !lamps()[i].dim || dimmer().over != nullptr) return;
-  if (lv_indev_active() != nullptr) lv_indev_wait_release(lv_indev_active());   // loslaten = geen tik op de knop
+  if (lv_indev_active() != nullptr) lv_indev_wait_release(lv_indev_active());   // the release is no tap on the button
   Lamp &l = lamps()[i];
   Dimmer &d = dimmer();
   d.lamp = i;
@@ -1715,11 +1749,11 @@ inline void lights_build(lv_obj_t *layer_obj, const Fonts &f) {
 }
 
 // ---- NOIR Airco (2026-11-22): Mitsubishi Heavy Industries via infrarood ----------------------------------------
-// Afstandsbediening RLA502A704A (SRK..ZS). De airco krijgt bij elke wijziging de HELE stand in een frame (152 bits):
-// kop (5 bytes) | modus+aan | temperatuur | fan | 3D-auto | lamellen | staart, elke databyte als (omgekeerd, echt).
-// Bits staan hieronder in zendvolgorde (zoals de decodering van deze afstandsbediening door de community:
+// Remote control RLA502A704A (SRK..ZS). Every change sends the airco its WHOLE state in one frame (152 bits):
+// header (5 bytes) | mode+on | temperature | fan | 3D auto | louvres | tail, each data byte as (inverted, real).
+// The bits below are in sending order (as in the community's decoding of this remote control:
 // github.com/peterhinch/micropython_ir issue 46). Timing: kop 3200/1600 us, bit = 400 us aan + 1200 (1) of 430 (0) uit.
-// De remote kan de stand van de airco niet uitlezen - hij onthoudt zelf wat hij het laatst stuurde (global).
+// The remote cannot read the airco's state - it remembers what it sent last (global).
 namespace airco {
 // NOIR Airco - brand-free. Up to 4 units (rooms). Each unit is driven by its module (modules/airco.h):
 //   a climate entity in Home Assistant (any brand: ESPHome module, Daikin, SmartIR, ...) - the screen shows the modes,
@@ -1825,7 +1859,6 @@ inline void uit() { u().is_on = false; show(); schedule_send(150); }   // always
 inline void mode(int m) { if (m < 0 || m >= MODES || !u().mode_list[m]) return; u().mode = m; u().is_on = true; show(); schedule_send(150); }
 inline void fan_next() { Unit &n = u(); if (n.fans.size() < 2) return; n.fan = (n.fan + 1) % n.fans.size(); show(); schedule_send(); }
 inline void swing_next() { Unit &n = u(); if (n.swings.size() < 2) return; n.swing = (n.swing + 1) % n.swings.size(); show(); schedule_send(); }
-inline void fan_special(int) {}   // before 0.4 (HI/ECO buttons); now part of the fan list of the profile
 inline void unit_next() { Data &x = d(); if (x.units.size() < 2) return; x.cur = (x.cur + 1) % x.units.size(); show(); }
 
 // ---- Mitsubishi Heavy (SRK..ZS, remote RLA502A704A) - infrared profile "mhi" -----------------------------------
@@ -1953,9 +1986,9 @@ inline void airco_build(lv_obj_t *layer_obj, const Fonts &f) {
   airco::show();
 }
 
-// ---- NOIR Knoppentest (2026-11-22): D-pad en OK testen zonder tv/HA ---------------------------------------------
-// Zelfde weg als bij normaal gebruik (on_key -> driver met entprellen -> hier), maar er gaat niets naar buiten.
-// Raster 3 x 3: pijlen verplaatsen de cursor, OK telt op de tegel. "Verdacht" = dezelfde knop opnieuw ingedrukt
+// ---- NOIR key test: try the D-pad and OK without TV / HA ------------------------------------------------------
+// The same path as normal use (on_key -> driver with debounce -> here), but nothing goes out.
+// Grid 3 x 3: the arrows move the cursor, OK counts on the tile. "Suspect" = the same key pressed again
 // binnen 120 ms na loslaten (zo snel drukt niemand - dat is dender of een dubbel gelezen druk).
 namespace keytest {
 struct UiState {
@@ -2008,13 +2041,13 @@ inline void show() {
   lv_label_set_text_fmt(s.susp_lbl, "Verdacht (dubbel < 120 ms): %d", s.suspect);
   lv_obj_set_style_text_color(s.susp_lbl, k(s.suspect ? 0xF2F3F5 : 0x969AA3), 0);
 }
-// OK: tegel licht 180 ms op
+// OK: the tile lights up for 180 ms
 inline void flash_obj(int i) {
   UiState &s = st_();
   if (i < 0 || i > 8 || s.tile[i] == nullptr) return;
   if (s.flash_obj != nullptr) { lv_timer_delete(s.flash_obj); s.flash_obj = nullptr; if (s.flash_tile >= 0 && s.tile[s.flash_tile]) lv_obj_remove_state(s.tile[s.flash_tile], LV_STATE_PRESSED); }
   s.flash_tile = i;
-  lv_obj_add_state(s.tile[i], LV_STATE_PRESSED);   // zelfde look als aantikken
+  lv_obj_add_state(s.tile[i], LV_STATE_PRESSED);   // the same look as a tap
   s.flash_obj = lv_timer_create([](lv_timer_t *) {
     UiState &z = st_();
     if (z.flash_tile >= 0 && z.tile[z.flash_tile] != nullptr) lv_obj_remove_state(z.tile[z.flash_tile], LV_STATE_PRESSED);
@@ -2033,7 +2066,7 @@ inline void reset() {
   s.latest = "Teller op nul";
   show();
 }
-// Uit on_key (via tv::taste). true = afgehandeld; de menutoets (31) blijft vrij om eruit te komen.
+// From on_key. true = handled; the menu key (31) stays free to leave.
 inline bool key_in(int t, bool is_down) {
   if (t < 1 || t > 127) return false;
   UiState &s = st_();
@@ -2065,7 +2098,7 @@ inline bool key_in(int t, bool is_down) {
   if (n) snprintf(b, sizeof(b), "%s (%d) ingedrukt%s", n, t, double_hit ? "  \xE2\x80\x94 VERDACHT" : "");
   else snprintf(b, sizeof(b), "Toets %d ingedrukt%s", t, double_hit ? "  \xE2\x80\x94 VERDACHT" : "");
   s.latest = b;
-  if (s.large != nullptr) {   // laatste knop groot in beeld (rood-wit bij verdacht)
+  if (s.large != nullptr) {   // the last key large on screen (red-white when suspect)
     lv_label_set_text(s.large, n ? n : std::to_string(t).c_str());
     lv_obj_set_style_text_opa(s.large, 255, 0);
   }
@@ -2079,10 +2112,10 @@ inline void test_build(lv_obj_t *layer_obj, const Fonts &f) {
   lv_obj_t *body = body_make(layer_obj, false);
   label(body, "Knoppentest", 0, 0, 150, f.f20 != nullptr ? f.f20 : f.f16, TEXT);
   text_button_(body, 150, 0, 66, 30, TEST_RESET, "Reset", f);
-  // raster links (3 x 3, 44 px), laatste knop groot rechts
+  // grid left (3 x 3, 44 px), the last key large on the right
   for (int i = 0; i < 9; i++) {
     lv_obj_t *b = btn(body, (i % 3) * 46, 36 + (i / 3) * 40, 42, 34, -1);
-    lv_obj_remove_flag(b, LV_OBJ_FLAG_CLICKABLE);   // alleen met de knoppen
+    lv_obj_remove_flag(b, LV_OBJ_FLAG_CLICKABLE);   // keys only
     lv_obj_t *l = label(b, "0", 0, 0, 38, f.f14, 0xE4E7EC);
     lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_center(l);
@@ -2100,8 +2133,8 @@ inline void test_build(lv_obj_t *layer_obj, const Fonts &f) {
 }
 
 // ---- NOIR Scènes (2026-11-22) ---------------------------------------------------------------------------------
-// Tegels = items van de configuratorpagina "noir_scenes" (naam, icoon, stappen: HA, IR, wachten ...) - zonder
-// compileren aan te passen. Vooraan altijd de ingebouwde scène "Alles uit" (lampen, tv, KEF en airco uit).
+// Tiles = the scenes from NOIR Builder (name, icon, steps: HA, IR, wait ...) - changed without
+// compiling. Always first: the built-in scene "All off" (lamps, TV, speaker and airco off).
 static const char *ICO_OFF = "\U000F0425";   // mdi:power
 inline void scenes_build(lv_obj_t *layer_obj, const Fonts &f, const ImageSet &bl, JsonArrayConst items) {
   UiState &s = st();
@@ -2245,7 +2278,7 @@ inline void toggle_power() {
 }
 }  // namespace audio
 
-// Schuifregelaar (volume 0-100, subwoofer -10..+10 dB): waarde live in het label, naar HA bij loslaten
+// Slider (volume 0-100, subwoofer -10..+10 dB): the value live in the label, to HA on release
 inline lv_obj_t *slider_(lv_obj_t *body, int y, const char *name_s, int min, int max, lv_obj_t *&value_lbl, bool sub, const Fonts &f) {
   label(body, name_s, 0, y, 120, f.f12, TEXT2);
   value_lbl = label(body, "\xE2\x80\x94", 136, y, 80, f.f12, MUTED);
@@ -2283,7 +2316,7 @@ inline lv_obj_t *slider_(lv_obj_t *body, int y, const char *name_s, int min, int
       if (!x.speaker_e.empty() && ha()) ha()("media_player.volume_set", {{"entity_id", x.speaker_e}, {"volume_level", lv}});
     }
   };
-  // alleen deze twee: bij LV_EVENT_ALL zou het label zetten bij elk teken-event opnieuw tekenen (eindeloze lus)
+  // only these two: with LV_EVENT_ALL setting the label would redraw on every draw event (endless loop)
   lv_obj_add_event_cb(s, cb, LV_EVENT_VALUE_CHANGED, sub ? (void *) 1 : nullptr);
   lv_obj_add_event_cb(s, cb, LV_EVENT_RELEASED, sub ? (void *) 1 : nullptr);
   return s;
@@ -2509,13 +2542,13 @@ inline void build_all(lv_obj_t *home, const Fonts &f, const ImageSet &bl, JsonAr
   topbar_make(s.layer_obj, f);
 }
 
-// Nieuwe configuratie: tegels van NOIR Thuis opnieuw opbouwen (statusbalk en Terug/Thuis blijven)
+// New configuration: rebuild the Home tiles (status bar and Back / Home stay)
 inline void body_replace_(lv_obj_t *layer_obj, lv_obj_t *&body, const std::function<void()> &make) {
   if (layer_obj == nullptr) return;
   if (body != nullptr) { lv_obj_delete(body); body = nullptr; }
   make();
   lv_obj_move_background(body);
-  // wallpaper blijft onderop
+  // the wallpaper stays at the bottom
   for (uint32_t c = 0; c < lv_obj_get_child_count(layer_obj); c++)
     if (lv_obj_check_type(lv_obj_get_child(layer_obj, c), &lv_image_class)) { lv_obj_move_background(lv_obj_get_child(layer_obj, c)); break; }
 }
@@ -2542,7 +2575,7 @@ inline lv_obj_t *layer_of(int cur_screen) {
   return cur_screen == S_TV ? s.tv : cur_screen == S_LIGHTS ? s.light : cur_screen == S_SETTINGS ? s.settings : cur_screen == S_AIRCO ? s.airco : cur_screen == S_TEST ? s.test : cur_screen == S_SCENES ? s.scenes : cur_screen == S_AUDIO ? s.audio : cur_screen == S_MOUSE ? s.mouse : cur_screen == S_KEYS ? s.keys : cur_screen == S_VACUUM ? s.vacuum : cur_screen == S_TVNOW ? s.tvnow : s.layer_obj;
 }
 
-// Een NOIR-pagina tonen (de andere verbergen); de statusbalk verhuist mee
+// Show one screen (hide the others); the status bar moves along
 inline void show_screen(int cur_screen) {
   UiState &s = st();
   if (s.layer_obj == nullptr) return;
@@ -2556,13 +2589,9 @@ inline void show_screen(int cur_screen) {
     else lv_obj_add_flag(l, LV_OBJ_FLAG_HIDDEN);
   }
   if (s.topbar != nullptr) { lv_obj_set_parent(s.topbar, layer_of(cur_screen)); lv_obj_move_foreground(s.topbar); }
-  if (cur_screen == S_LIGHTS) lights_http::soon(lv_tick_get(), 0);   // meteen de echte stand ophalen
+  if (cur_screen == S_LIGHTS) lights_http::soon(lv_tick_get(), 0);   // fetch the real state at once
 }
-inline bool at_tv() { return st().visible && st().cur_screen == S_TV; }
 inline bool at_lights() { return st().visible && st().cur_screen == S_LIGHTS; }
-inline bool at_airco() { return st().visible && st().cur_screen == S_AIRCO; }
-inline bool at_test() { return st().visible && st().cur_screen == S_TEST; }
-inline bool at_audio() { return st().visible && st().cur_screen == S_AUDIO; }
 
 // NOIR on (last shown screen) or hidden (display off)
 inline void show_page(bool an) {
@@ -2590,7 +2619,7 @@ inline void rebuild_all() {
     const bool vis = s.visible;
     const int cur_screen = s.cur_screen;
     lv_obj_t *gone[] = {s.layer_obj, s.tv, s.light, s.settings, s.airco, s.test, s.scenes, s.audio, s.mouse, s.keys, s.vacuum, s.tvnow};
-    for (lv_obj_t *o : gone) if (o != nullptr) lv_obj_delete(o);   // kop hangt aan een ervan
+    for (lv_obj_t *o : gone) if (o != nullptr) lv_obj_delete(o);   // the status bar hangs on one of them
     s.layer_obj = s.tv = s.light = s.settings = s.airco = s.test = s.scenes = s.scenes_body = s.audio = s.audio_body = s.mouse = s.keys = s.vacuum = s.tvnow = s.tvnow_body = s.tvnow_status = nullptr;
     vac::ui() = vac::Ui();
     keys::kb().wheel = keys::kb().typed = nullptr;
@@ -2610,7 +2639,7 @@ inline void rebuild_all() {
   }, nullptr);
 }
 
-// TV-status uit HA (state van de media_player, attribuut source) op het TV-scherm
+// TV status from HA (the media_player's state, attribute source) on the TV screen
 inline void tv_status(const std::string &state, const std::string &src) {
   UiState &s = st();
   s.tv_state = state;
@@ -2624,13 +2653,14 @@ inline void tv_status(const std::string &state, const std::string &src) {
 }
 inline bool tv_aan() { return st().tv_state == "on" || st().tv_state == "playing" || st().tv_state == "paused" || st().tv_state == "idle"; }
 
-// Statusbalk bijwerken (elke seconde vanuit de firmware). pct < 0 = onbekend.
-// rssi: wifi-signaal in dBm, 0 = geen wifi-verbinding (streepjes dof, eerste rood)
+// Update the status bar (every second from the firmware). pct < 0 = unknown.
+// rssi: Wi-Fi signal in dBm, 0 = no Wi-Fi (bars dim, the first red)
 inline void status(int uu, int mm, int pct, bool charging, bool ha, int rssi = -50) {
   UiState &s = st();
   if (s.topbar == nullptr || !s.visible) return;
   char t[16];
   if (uu >= 0) snprintf(t, sizeof(t), "%02d:%02d", uu, mm); else snprintf(t, sizeof(t), "--:--");
+  snprintf(s.time_txt, sizeof(s.time_txt), "%s", t);
   if (strcmp(lv_label_get_text(s.clock), t) != 0) lv_label_set_text(s.clock, t);
   if (s.big_clock != nullptr && strcmp(lv_label_get_text(s.big_clock), t) != 0) lv_label_set_text(s.big_clock, t);
   if (pct >= 0) snprintf(t, sizeof(t), "%d%%", pct); else t[0] = 0;
@@ -2639,7 +2669,13 @@ inline void status(int uu, int mm, int pct, bool charging, bool ha, int rssi = -
   lv_obj_set_width(s.batt_fill, sc(w));
   lv_obj_set_style_bg_color(s.batt_fill, k(charging ? 0xF2F3F5 : BATT_F), 0);
   lv_obj_set_style_bg_opa(s.ha_dot, ha ? 220 : 45, 0);
-  const int n = rssi >= 0 ? 0 : rssi >= -55 ? 4 : rssi >= -65 ? 3 : rssi >= -75 ? 2 : 1;
+  // calm bars: a running average of the signal (once a second); odd readings (below -100 dBm - the Wi-Fi chip of
+  // the wall panel sometimes reports one) are left out. No Wi-Fi (0) shows at once.
+  static float avg = 0;
+  if (rssi >= 0) avg = 0;
+  else if (rssi > -100) avg = avg == 0 ? rssi : avg * 0.85f + rssi * 0.15f;
+  const int r = (int) lroundf(avg);
+  const int n = rssi >= 0 || avg == 0 ? 0 : r >= -55 ? 4 : r >= -65 ? 3 : r >= -75 ? 2 : 1;
   for (int i = 0; i < 4; i++) {
     if (s.wifi[i] == nullptr) continue;
     lv_obj_set_style_bg_color(s.wifi[i], k(n == 0 && i == 0 ? 0xE5484D : STAT), 0);
@@ -2647,8 +2683,8 @@ inline void status(int uu, int mm, int pct, bool charging, bool ha, int rssi = -
   }
 }
 
-// Korte melding bovenaan (verdwijnt vanzelf na ms). Eigen label op lv_layer_top - de pil van de firmware
-// (tasten::modus_anzeige) hoort bij de volgmodus en verdwijnt niet vanzelf (2026-11-21: bleef staan na Stumm).
+// Short message at the top (goes by itself after ms). Its own label on lv_layer_top - the firmware's pill
+// belongs to the follow mode and does not go by itself.
 // ---- Charging screen: shown when the charger goes in (module Power). A calm overlay: the clock, an arc that fills
 // with the battery %, "Opladen · 34%" (or "Vol"). A tap or a key closes it; it also goes when the charger comes out.
 struct Charge { lv_obj_t *over{nullptr}, *clock{nullptr}, *arc{nullptr}, *pct{nullptr}, *text{nullptr}; };
@@ -2722,7 +2758,7 @@ inline void toast(const char *text_s, uint32_t ms = 1500) {
     lv_obj_align(t, LV_ALIGN_TOP_MID, 0, sc(6));
     lv_obj_remove_flag(t, LV_OBJ_FLAG_CLICKABLE);
   }
-  lv_obj_set_style_bg_color(t, k(SURF), 0);   // skin kan intussen gewisseld zijn
+  lv_obj_set_style_bg_color(t, k(SURF), 0);   // the skin may have changed meanwhile
   lv_obj_set_style_text_color(t, k(TEXT), 0);
   lv_obj_set_style_border_color(t, k(BORDER_P), 0);
   lv_label_set_text(t, tr(text_s));
@@ -2745,18 +2781,18 @@ static const uint32_t REPEAT_MS = 300;
 static const int REPEAT_MAX = 30;
 inline void hold_start(int key_in, std::function<void()> f) { Hold &h = hold(); h.key_in = key_in; h.n = 0; h.since = 0; h.f = std::move(f); }
 inline void hold_release(int key_in) { if (hold().key_in == key_in) hold().key_in = 0; }
-// Elke ~100 ms vanuit de firmware (interval): ingedrukt houden herhaalt
+// Every ~100 ms from the firmware (interval): holding a key repeats
 inline void repeat_tick(uint32_t now_ms) {
   Hold &h = hold();
   if (h.key_in == 0) { h.since = 0; return; }
   if (h.since == 0) { h.since = now_ms; return; }
   if (now_ms - h.since < REPEAT_MS) return;
   h.since = now_ms;
-  if (++h.n > REPEAT_MAX) { h.key_in = 0; return; }   // loslaten kwam nooit aan
+  if (++h.n > REPEAT_MAX) { h.key_in = 0; return; }   // the release never arrived
   if (h.f) h.f();
 }
 
-// ---- KEF LSX II: hardwarevolume op elk scherm ------------------------------------------------------------------
+// ---- Speaker: hardware volume keys on every screen -------------------------------------------------------------
 namespace speaker_e {
 
 static const int T_LOUDER = 33, T_QUIETER = 43, T_MUTE = 44;
@@ -2774,13 +2810,13 @@ inline void send_(int key_in) {
   if (svc != nullptr) sender()(svc, {{"entity_id", entity_ref()}});
 }
 
-// Uit on_key, vóór alles: true = afgehandeld (niets anders krijgt de toets)
+// From on_key, before everything: true = handled (nothing else gets the key)
 inline bool key_in(int t, bool is_down) {
   if (!actief() || !is_volume(t)) return false;
   if (!is_down) { hold_release(t); return true; }
   if (t == T_MUTE) {
-    // Dempen omschakelen. De remote kent de werkelijke mute-stand van de KEF niet: hij wisselt zelf tussen
-    // is_volume_muted true/false (HA zet de tekst "true"/"false" zelf om).
+    // Toggle mute. The remote does not know the speaker's real mute state: it switches between
+    // is_volume_muted true/false itself (HA converts the text "true"/"false").
     static bool muted = false;
     muted = !muted;
     sender()("media_player.volume_mute", {{"entity_id", entity_ref()}, {"is_volume_muted", muted ? "true" : "false"}});
@@ -2791,7 +2827,7 @@ inline bool key_in(int t, bool is_down) {
   hold_start(t, [t]() { send_(t); });
   return true;
 }
-// oude naam (interval in de YAML)
+// old name (interval in the YAML)
 inline void repeat_tick(uint32_t now_ms) { noir::repeat_tick(now_ms); }
 
 }  // namespace kef

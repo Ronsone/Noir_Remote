@@ -6,8 +6,8 @@
 //   ticker                       several values in one tile ("ents": [...], up to 6) - prices, crypto, sensors
 //   media                        Now playing of a media player, with previous / play-pause / next
 // While Home is on screen the entities ride along in the states poll: "i:<entity>" for the ready-made info objects
-// (NOIR Remote, info.py; at most once a minute fresh), a media player as a plain entity (its state row). Home is only
-// rebuilt when something changed.
+// (NOIR Remote, info.py), a media player as a plain entity (its state row). Only the tiles whose data changed are
+// redrawn (noir::info_refresh) - Home itself is not rebuilt.
 namespace noirapp {
 
 struct Info : Module {
@@ -39,6 +39,7 @@ struct Info : Module {
 
   void read(JsonDocument &doc) {
     bool changed = false;
+    std::vector<std::string> which;   // the entities with a new answer: only their tiles are redrawn
     for (const std::string &e : ents) {
       JsonObjectConst o = doc["i:" + e];
       if (o.isNull()) continue;
@@ -47,6 +48,7 @@ struct Info : Module {
       if (seen[e] == raw) continue;
       seen[e] = raw;
       changed = true;
+      which.push_back(e);
       const std::string d = e.substr(0, e.find('.'));
       if (d == "weather") weather(e, o);
       else if (d == "calendar") calendar(e, o);
@@ -65,8 +67,11 @@ struct Info : Module {
       seen[e] = raw;
       noir::info::media()[e] = m;
       changed = true;
+      which.push_back(e);
     }
-    if (changed && app().built) { noir::home_rebuild(list_of("home")); noir::airco::show(); }
+    if (!changed || !app().built) return;
+    if (!noir::info_refresh(which)) noir::home_rebuild(list_of("home"));   // a tile was gone: build Home again
+    noir::airco::show();
   }
 
   bool action(int a) override {   // the buttons of a Now playing tile

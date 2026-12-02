@@ -35,7 +35,12 @@ struct Home : Module {
     else if (e.rfind("light.", 0) == 0) ha("light.toggle", {{"entity_id", e}});
     else ha("homeassistant.toggle", {{"entity_id", e}});
   }
+  std::string sig;   // the tiles of the last build: the configuration comes again every 15 minutes - unchanged, no rebuild
   void configure(JsonObjectConst) override {
+    std::string now;
+    serializeJson(list_of("home"), now);
+    if (now == sig) return;
+    sig = now;
     if (app().built) { noir::home_rebuild(list_of("home")); noir::airco::show(); }   // airco tile: fill it right away
   }
   bool action(int a) override {
