@@ -18,14 +18,14 @@ struct Tv : Module {
   int held{0};
   uint32_t held_next{0};
   uint32_t home_at{0};   // Home key once on the TV screen: send the TV's Home at this time (unless pressed again)
-  bool picking{false};   // TV screen just opened: arrows + OK choose a source first, after that they go to the TV
 
   const char *name() const override { return "tv"; }
 
   static bool arrow(int k) { return k == 14 || k == 35 || k == 15 || k == 32; }
   static bool repeats(int k) { return arrow(k) || k == 33 || k == 43; }   // hold = repeat (arrows, volume)
   static bool nav(int k) { return arrow(k) || k == 34 || k == 31 || k == 13 || k == 3; }   // remote navigation elsewhere
-  static bool on_screen() { return noir::st().cur_screen == noir::S_TV; }
+  static bool on_screen() { return noir::st().cur_screen == noir::S_TVNOW; }   // driving a source: the D-pad goes to the TV
+  static bool on_list() { return noir::st().cur_screen == noir::S_TV; }        // the sources: the D-pad picks one (module Nav)
   static const std::string &entity() { return noir::tv::entity_ref(); }
   int code(int k) const { auto it = keys.find(k); return it == keys.end() ? -1 : it->second; }
 
@@ -75,8 +75,14 @@ struct Tv : Module {
     std::string sig;
     for (JsonObjectConst a : tv["apps"].as<JsonArrayConst>()) {
       if (apps.size() >= 8) break;
-      apps.push_back({a["name"] | "", a["source"] | "", a["logo"] | "", a["img"] | ""});
-      sig += apps.back().name + "|" + apps.back().source + "|" + apps.back().logo + "|" + apps.back().img + ";";
+      apps.push_back({a["name"] | "", a["source"] | "", a["logo"] | "", a["img"] | "", {}});
+      sig += apps.back().name + "|" + apps.back().source + "|" + apps.back().logo + "|" + apps.back().img;
+      for (JsonObjectConst x : a["extra"].as<JsonArrayConst>()) {   // the source's own buttons (e.g. PS5 on/off)
+        if (apps.back().extra.size() >= 4) break;
+        apps.back().extra.push_back({x["label"] | "", x["entity"] | ""});
+        sig += "|" + apps.back().extra.back().label + "=" + apps.back().extra.back().entity;
+      }
+      sig += ";";
     }
     if (sig != apps_sig) {
       apps_sig = sig;
@@ -91,14 +97,39 @@ struct Tv : Module {
                       if (!v.isNull()) noir::tv_status(v[0] | "", v[10] | "");
                     }});
   }
+  // go one level deeper: the TV driving source i
+  static void drive(int i) {
+    noir::tv_now() = i;
+    noir::tvnow_fill();
+    noir::show_screen(noir::S_TVNOW);
+  }
+  static int playing() {   // the configured source the TV is on now, or -1
+    const auto &apps = noir::tv_apps();
+    for (size_t i = 0; i < apps.size(); i++) if (!noir::st().tv_src.empty() && apps[i].source == noir::st().tv_src) return (int) i;
+    return -1;
+  }
+  static void extra(int j) {   // one of the source's own buttons: press / toggle / run its entity
+    const int i = noir::tv_now();
+    const auto &apps = noir::tv_apps();
+    if (i < 0 || i >= (int) apps.size() || j < 0 || j >= (int) apps[i].extra.size()) return;
+    const std::string &e = apps[i].extra[j].entity;
+    const std::string dom = e.substr(0, e.find('.'));
+    const char *svc = dom == "button" ? "button.press" : dom == "input_button" ? "input_button.press" : dom == "scene" ? "scene.turn_on"
+                    : dom == "script" ? "script.turn_on" : dom == "automation" ? "automation.trigger" : "homeassistant.toggle";
+    ha(svc, {{"entity_id", e}});
+    noir::toast(apps[i].extra[j].label.c_str());
+  }
   bool action(int a) override {
-    if (a >= noir::TV_APP && a < noir::TV_APP + 8) { picking = false; app_tile(a - noir::TV_APP); return true; }
-    if (a == noir::TV) {
-      noir::show_screen(noir::S_TV);
-      picking = !noir::tv_apps().empty();   // the D-pad first goes over the sources (module Nav), OK picks one
+    if (a >= noir::TV_APP && a < noir::TV_APP + 8) { app_tile(a - noir::TV_APP); drive(a - noir::TV_APP); return true; }
+    if (a >= noir::TV_EXTRA && a < noir::TV_EXTRA + 4) { extra(a - noir::TV_EXTRA); return true; }
+    if (a == noir::TV) {   // TV on a known source: straight to driving it; otherwise the sources
+      const int p = noir::tv_aan() ? playing() : -1;
+      if (p >= 0) drive(p);
+      else noir::show_screen(noir::S_TV);
       if (!noir::tv_aan()) power_on();
       return true;
     }
+    if (a == noir::BACK && on_screen()) { noir::show_screen(noir::S_TV); return true; }   // "Bronnen": back to the sources
     if (a == noir::TV_POWER) {
       if (noir::tv_aan()) { power_off(); noir::toast("TV uit"); } else { power_on(); noir::toast("TV aan"); }
       return true;
@@ -107,7 +138,8 @@ struct Tv : Module {
   }
   bool key(int k, bool pressed) override {
     if (noir::speaker_e::key_in(k, pressed)) return true;   // volume / mute -> speaker (with repeat)
-    if (picking && on_screen() && (arrow(k) || k == 34)) return false;   // choosing a source: module Nav moves the ring
+    if (k == 213) { if (!on_screen()) return false; noir::show_screen(noir::S_TV); return true; }   // hold Back: the sources
+    if (on_list() && (arrow(k) || k == 34)) return false;   // the sources: module Nav moves the ring, OK picks one
     if (!pressed) { held = 0; return false; }
     if (k == 102) { action(noir::TV_POWER); return true; }   // power key
     if (k == 41) {   // Home key on the TV screen: once = the TV's Home, twice quickly = NOIR Home (elsewhere: module Home)

@@ -27,7 +27,7 @@
 | | |
 |---|---|
 | **Home** | Big tiles. You choose what each one opens. |
-| **TV** | Any TV in Home Assistant. Your inputs and apps as tiles with their logo – or your own picture. Keys by infrared. **Mouse** (LG webOS): a touchpad screen moves the TV's cursor – drag, tap to click, a strip to scroll (like a phone); open it with the mouse button on the TV screen, a *TV mouse* tile or key 45. **Keyboard** (LG webOS): type in the TV's search boxes with a letter wheel – swipe it or use up/down (hold = faster), OK types, left deletes, right is a space. |
+| **TV** | Any TV in Home Assistant. Your inputs and apps as tiles with their logo – or your own picture. Pick one and the TV screen goes one level deeper: big logo, the TV's status, on/off, mouse and up to 4 buttons of that source (e.g. *PS5 on/off*); the D-pad then drives the TV, hold Back for the sources again. Opened while the TV plays a known source, it goes straight there. Keys by infrared. **Mouse** (LG webOS): a touchpad screen moves the TV's cursor – drag, tap to click, a strip to scroll (like a phone); open it with the mouse button on the TV screen, a *TV mouse* tile or key 45. **Keyboard** (LG webOS): type in the TV's search boxes with a letter wheel – swipe it or use up/down (hold = faster), OK types, left deletes, right is a space. |
 | **Lights** | Tap = on/off, hold = dim. |
 | **Scenes** | Your scenes and scripts, plus *All off*. |
 | **Audio** | Your speaker: on/off, its sources, volume, subwoofer and what is playing. Play/pause and next with the remote's keys. |

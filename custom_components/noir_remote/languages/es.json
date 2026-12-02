@@ -178,7 +178,10 @@
   "Describe a style, copy the prompt and paste it in any chatbot that makes pictures (ChatGPT, Gemini, Copilot, …). It lists every tile with the shape it has on this device. Then upload the pictures below.": "Describe un estilo, copia el prompt y pégalo en cualquier chatbot que cree imágenes (ChatGPT, Gemini, Copilot, …). Incluye cada mosaico con la forma que tiene en este dispositivo. Después sube las imágenes abajo.",
   "Copy prompt": "Copiar prompt",
   "Per tile on Home: upload your own picture. The name stays on it. TV sources: on the TV tab.": "Por mosaico en Home: sube tu propia imagen. El nombre se mantiene. Fuentes de TV: en la pestaña TV.",
-  "Own picture: instead of the logo – upload one (the prompt on the Look tab includes your sources).": "Imagen propia: en lugar del logo – sube una (el prompt de la pestaña Aspecto incluye tus fuentes)."
+  "Own picture: instead of the logo – upload one (the prompt on the Look tab includes your sources).": "Imagen propia: en lugar del logo – sube una (el prompt de la pestaña Aspecto incluye tus fuentes).",
+  "Button name, e.g. PS5 on/off": "Nombre del botón, p. ej. PS5 encender/apagar",
+  "Button for this source": "Botón para esta fuente",
+  "Pick a source on the remote: the TV screen goes one level deeper – big logo, the TV's status, on/off, mouse and these buttons. Hold Back for the sources again.": "Elige una fuente en el mando: la pantalla de TV baja un nivel – logo grande, estado de la TV, encender/apagar, ratón y estos botones. Mantén Atrás = de nuevo las fuentes."
  },
  "remote": {
   "Terug": "Atrás",
@@ -282,6 +285,9 @@
   "Hoog": "Alto",
   "Licht vochtig": "Poco húmedo",
   "Vochtig": "Húmedo",
-  "Nat": "Mojado"
+  "Nat": "Mojado",
+  "Bronnen": "Fuentes",
+  "Aan/uit": "Encender/apagar",
+  "Pijltjes en OK gaan naar de TV · lang Terug = bronnen": "Flechas y OK van a la TV · mantén Atrás = fuentes"
  }
 }

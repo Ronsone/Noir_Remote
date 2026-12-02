@@ -105,6 +105,7 @@ inline int rnd(int r) { return r >= LV_RADIUS_CIRCLE ? r : sc(r >= 10 ? theme().
 
 enum Action : int { BACK = 1, HOME = 100, TV = 101, AUDIO = 102, LIGHTS = 103, SCENES = 104, AIRCO = 105, MOUSE = 106, SETTINGS = 113,
                    KEYS = 109, KEY_TYPE = 110, KEY_DEL = 111, KEY_SPACE = 112, KEY_ENTER = 114,
+                   TV_EXTRA = 5000 /* 5000-5003: extra buttons of the source on screen */,
                    VACUUM = 115, VAC_START = 116, VAC_DOCK = 117, VAC_LOCATE = 118, VAC_SET = 4720 /* 4720-4722: mode, suction, mop */,
                    VAC_ROOM = 4700 /* 4700+i: room i of the vacuum */,
                    SET_WIFI = 131, SET_FULL = 132, SET_ECO = 133, DIM_DONE = 128,
@@ -120,7 +121,9 @@ enum Action : int { BACK = 1, HOME = 100, TV = 101, AUDIO = 102, LIGHTS = 103, S
 struct Fonts { const lv_font_t *f12{nullptr}, *f14{nullptr}, *f16{nullptr}, *ico{nullptr}, *f20{nullptr}, *large{nullptr}; };
 
 // TV sources (NOIR Builder): name on the tile, source for HA, logo key (logos.yaml). Up to 8.
-struct TvApp { std::string name, source, logo, img; };   // img: your own picture (NOIR Builder), else the logo
+struct TvExtra { std::string label, entity; };   // a button of its own for this source (e.g. PS5 on/off)
+struct TvApp { std::string name, source, logo, img; std::vector<TvExtra> extra; };   // img: your own picture (NOIR Builder), else the logo
+inline int &tv_now() { static int i = -1; return i; }   // the source the TV screen drives (-1 = none)
 inline std::vector<TvApp> &tv_apps() { static std::vector<TvApp> a; return a; }
 inline std::map<std::string, const void *> &logos() { static std::map<std::string, const void *> m; return m; }
 inline const void *logo_src(const std::string &k) { auto it = logos().find(k); return it == logos().end() ? nullptr : it->second; }
@@ -128,7 +131,7 @@ struct ImageSet {
   const void *wall{nullptr}, *tv{nullptr}, *audio{nullptr}, *light{nullptr}, *scenes{nullptr};
 };
 
-enum Screen : int { S_HOME = 0, S_TV = 1, S_LIGHTS = 2, S_SETTINGS = 3, S_AIRCO = 4, S_TEST = 5, S_SCENES = 6, S_AUDIO = 7, S_MOUSE = 8, S_KEYS = 9, S_VACUUM = 10, S_COUNT = 11 };
+enum Screen : int { S_HOME = 0, S_TV = 1, S_LIGHTS = 2, S_SETTINGS = 3, S_AIRCO = 4, S_TEST = 5, S_SCENES = 6, S_AUDIO = 7, S_MOUSE = 8, S_KEYS = 9, S_VACUUM = 10, S_TVNOW = 11, S_COUNT = 12 };
 
 struct UiState {
   lv_obj_t *layer_obj{nullptr};                  // NOIR Thuis
@@ -142,6 +145,7 @@ struct UiState {
   ImageSet images;
   int cur_screen{S_HOME};                       // laatst getoonde NOIR-pagina
   std::string tv_state;                     // "on", "off", "unavailable" ... (uit HA)
+  std::string tv_src;                       // the source the TV reports
   bool visible{false};
   std::function<void(int)> actie;   // filled in by the firmware (noirapp::action)
   const lv_font_t *toast_font{nullptr};
@@ -151,6 +155,7 @@ struct UiState {
   lv_obj_t *audio{nullptr}, *audio_body{nullptr};
   lv_obj_t *mouse{nullptr};                 // touchpad for the TV's cursor
   lv_obj_t *keys{nullptr};                  // keyboard for the TV (letter wheel)
+  lv_obj_t *tvnow{nullptr}, *tvnow_body{nullptr}, *tvnow_status{nullptr};   // the TV, driving one source
   lv_obj_t *vacuum{nullptr};                // robot vacuum
   lv_obj_t *home{nullptr};
   lv_obj_t *big_clock{nullptr};             // large clock on Home (big screens)
@@ -197,6 +202,8 @@ inline const char *tr(const char *nl) {
     {"Zuigen", "Vacuum"}, {"Zuigen + dweilen", "Vacuum + mop"}, {"Eerst zuigen", "Vacuum, then mop"}, {"Stil", "Quiet"},
     {"Standaard", "Standard"}, {"Sterk", "Strong"}, {"Zacht", "Gentle"}, {"Laag", "Low"}, {"Middel", "Medium"},
     {"Hoog", "High"}, {"Licht vochtig", "Slightly damp"}, {"Vochtig", "Damp"}, {"Nat", "Wet"},
+    {"Bronnen", "Sources"}, {"Aan/uit", "On/off"},
+    {"Pijltjes en OK gaan naar de TV \xC2\xB7 lang Terug = bronnen", "Arrows and OK go to the TV \xC2\xB7 hold Back = sources"},
     {"Toetsenbord", "Keyboard"}, {"Wis", "Delete"}, {"Spatie", "Space"}, {"Typ", "Type"},
     {"Op/neer = letter \xC2\xB7 OK = typen", "Up/down = letter \xC2\xB7 OK = type"},
     {"Weer", "Weather"}, {"Agenda", "Calendar"}, {"Vandaag", "Today"}, {"Morgen", "Tomorrow"}, {"Geen afspraken", "No events"},
@@ -1080,6 +1087,70 @@ inline void vacuum_build(lv_obj_t *layer_obj, const Fonts &f) {
   }
   if (!rooms.empty()) detail(body, 0, y + 20 + ((int) rooms.size() + cols - 1) / cols * 52, 1, 60, BG, 0, 0);   // room to scroll past the bottom buttons
   vac::show();
+}
+
+// ---- The TV, driving one source: after you pick a source (PS5, Netflix) the TV screen goes one level deeper - big
+// logo (or your own picture), the TV's status, on/off, mouse and the source's own buttons. Arrows, OK, Back and Home now
+// go to the TV (module Tv); hold Back (or "Bronnen") = back to the sources.
+inline void tv_status(const std::string &state, const std::string &src);
+inline void tvnow_fill() {
+  UiState &s = st();
+  if (s.tvnow_body == nullptr) return;
+  lv_obj_clean(s.tvnow_body);
+  const Fonts &f = s.fonts;
+  lv_obj_t *body = s.tvnow_body;
+  const int W = lay().full;
+  const auto &apps = tv_apps();
+  const int i = tv_now();
+  const TvApp *a = i >= 0 && i < (int) apps.size() ? &apps[i] : nullptr;
+  s.tvnow_status = label(body, "", 0, 0, W, f.f12, MUTED);
+  const int vh = lay().hd >= 400 ? 140 : 92;   // the picture: big, but leave room for the buttons
+  const void *art = a != nullptr && pics::on() ? pics::get(a->img, sc(W), sc(vh)) : nullptr;
+  if (art != nullptr) {
+    lv_obj_t *box = detail(body, 0, 22, W, vh, SURF2, 255, 16);
+    lv_obj_set_style_clip_corner(box, true, 0);
+    lv_obj_t *im = lv_image_create(box);
+    lv_image_set_src(im, art);
+  } else if (a != nullptr && logo_src(a->logo) != nullptr) {
+    lv_obj_t *im = lv_image_create(body);
+    lv_image_set_src(im, logo_src(a->logo));
+    lv_image_set_scale(im, (uint32_t) lroundf(256 * 2.0f * lay().u));   // the logo twice as big
+    lv_obj_set_pos(im, sc(W / 2) - sc(24), sc(22 + vh / 2) - sc(24));
+    lv_obj_remove_flag(im, LV_OBJ_FLAG_CLICKABLE);
+  }
+  lv_obj_t *nm = label(body, a != nullptr ? a->name.c_str() : "TV", 0, 28 + vh, W, f.f20 != nullptr ? f.f20 : f.f16, TEXT);
+  lv_obj_set_style_text_align(nm, LV_TEXT_ALIGN_CENTER, 0);
+  // on/off | mouse
+  int y = 60 + vh;
+  const int bw = tv_mouse() ? (W - COL_GAP) / 2 : W;
+  lv_obj_t *pw = btn(body, 0, y, bw, 38, TV_POWER);
+  lv_obj_t *pl = label(pw, "Aan/uit", 0, 10, bw, f.f14 != nullptr ? f.f14 : f.f12, TEXT2);
+  lv_obj_set_style_text_align(pl, LV_TEXT_ALIGN_CENTER, 0);
+  if (tv_mouse()) {
+    lv_obj_t *m = btn(body, bw + COL_GAP, y, bw, 38, MOUSE);
+    lv_obj_t *ml = label(m, "Muis", 0, 10, bw, f.f14 != nullptr ? f.f14 : f.f12, TEXT2);
+    lv_obj_set_style_text_align(ml, LV_TEXT_ALIGN_CENTER, 0);
+  }
+  y += 46;
+  // the source's own buttons (NOIR Builder > TV), two per row
+  if (a != nullptr) {
+    const int ew = (W - COL_GAP) / 2;
+    for (size_t j = 0; j < a->extra.size() && j < 4; j++) {
+      lv_obj_t *e = btn(body, (j % 2) * (ew + COL_GAP), y + (int) (j / 2) * 46, ew, 38, TV_EXTRA + (int) j);
+      lv_obj_t *el = label(e, a->extra[j].label.c_str(), 4, 10, ew - 8, f.f14 != nullptr ? f.f14 : f.f12, TEXT);
+      lv_obj_set_style_text_align(el, LV_TEXT_ALIGN_CENTER, 0);
+    }
+    y += (int) ((std::min<size_t>(a->extra.size(), 4) + 1) / 2) * 46;
+  }
+  lv_obj_t *hint = label(body, "Pijltjes en OK gaan naar de TV \xC2\xB7 lang Terug = bronnen", 0, y + 2, W, f.f12, MUTED);
+  lv_label_set_long_mode(hint, LV_LABEL_LONG_MODE_WRAP);
+  detail(body, 0, y + 40, 1, 50, BG, 0, 0);   // room to scroll past the bottom buttons
+  tv_status(s.tv_state, s.tv_src);
+}
+inline void tvnow_build(lv_obj_t *layer_obj, const Fonts &f) {
+  (void) f;
+  st().tvnow_body = body_make(layer_obj, true, true);
+  tvnow_fill();
 }
 
 // NOIR TV (simulator build(1)): titel, status uit HA, aan/uit, 6 app-tegels (scrollt), Terug/Thuis
@@ -2187,6 +2258,10 @@ inline void build_all(lv_obj_t *home, const Fonts &f, const ImageSet &bl, JsonAr
   mouse_build(s.mouse, f);
   bottom_button(s.mouse, ICO_BACK, "Terug", 12, BACK, f);
   bottom_button(s.mouse, ICO_HOME, "Thuis", 124, HOME, f);
+  s.tvnow = layer_make(home, bl);
+  tvnow_build(s.tvnow, f);
+  bottom_button(s.tvnow, ICO_BACK, "Bronnen", 12, BACK, f);
+  bottom_button(s.tvnow, ICO_HOME, "Thuis", 124, HOME, f);
   s.vacuum = layer_make(home, bl);
   vacuum_build(s.vacuum, f);
   bottom_button(s.vacuum, ICO_BACK, "Terug", 12, BACK, f);
@@ -2232,7 +2307,7 @@ inline void lights_rebuild() {
 
 inline lv_obj_t *layer_of(int cur_screen) {
   UiState &s = st();
-  return cur_screen == S_TV ? s.tv : cur_screen == S_LIGHTS ? s.light : cur_screen == S_SETTINGS ? s.settings : cur_screen == S_AIRCO ? s.airco : cur_screen == S_TEST ? s.test : cur_screen == S_SCENES ? s.scenes : cur_screen == S_AUDIO ? s.audio : cur_screen == S_MOUSE ? s.mouse : cur_screen == S_KEYS ? s.keys : cur_screen == S_VACUUM ? s.vacuum : s.layer_obj;
+  return cur_screen == S_TV ? s.tv : cur_screen == S_LIGHTS ? s.light : cur_screen == S_SETTINGS ? s.settings : cur_screen == S_AIRCO ? s.airco : cur_screen == S_TEST ? s.test : cur_screen == S_SCENES ? s.scenes : cur_screen == S_AUDIO ? s.audio : cur_screen == S_MOUSE ? s.mouse : cur_screen == S_KEYS ? s.keys : cur_screen == S_VACUUM ? s.vacuum : cur_screen == S_TVNOW ? s.tvnow : s.layer_obj;
 }
 
 // Een NOIR-pagina tonen (de andere verbergen); de statusbalk verhuist mee
@@ -2282,9 +2357,9 @@ inline void rebuild_all() {
     choice_close();
     const bool vis = s.visible;
     const int cur_screen = s.cur_screen;
-    lv_obj_t *gone[] = {s.layer_obj, s.tv, s.light, s.settings, s.airco, s.test, s.scenes, s.audio, s.mouse, s.keys, s.vacuum};
+    lv_obj_t *gone[] = {s.layer_obj, s.tv, s.light, s.settings, s.airco, s.test, s.scenes, s.audio, s.mouse, s.keys, s.vacuum, s.tvnow};
     for (lv_obj_t *o : gone) if (o != nullptr) lv_obj_delete(o);   // kop hangt aan een ervan
-    s.layer_obj = s.tv = s.light = s.settings = s.airco = s.test = s.scenes = s.scenes_body = s.audio = s.audio_body = s.mouse = s.keys = s.vacuum = nullptr;
+    s.layer_obj = s.tv = s.light = s.settings = s.airco = s.test = s.scenes = s.scenes_body = s.audio = s.audio_body = s.mouse = s.keys = s.vacuum = s.tvnow = s.tvnow_body = s.tvnow_status = nullptr;
     vac::ui() = vac::Ui();
     keys::kb().wheel = keys::kb().typed = nullptr;
     audio::ui() = audio::Ui();
@@ -2295,7 +2370,7 @@ inline void rebuild_all() {
     s.topbar = s.clock = s.batt_txt = s.batt_fill = s.ha_dot = s.tv_status = s.home_body = s.lights_body = nullptr;
     for (Lamp &l : lamps()) l.lbl = nullptr;
     build_all(s.home, s.fonts, s.images, s.items ? s.items() : JsonArrayConst());
-    tv_status(s.tv_state, "");
+    tv_status(s.tv_state, s.tv_src);
     s.cur_screen = cur_screen;
     if (vis) show_screen(cur_screen);
   }, nullptr);
@@ -2305,12 +2380,13 @@ inline void rebuild_all() {
 inline void tv_status(const std::string &state, const std::string &src) {
   UiState &s = st();
   s.tv_state = state;
-  if (s.tv_status == nullptr) return;
+  if (!src.empty() || state == "off") s.tv_src = src;
   std::string t;
   if (state == "off") t = std::string("\xE2\x97\x8F ") + tr("Uit");
   else if (state.empty() || state == "unknown" || state == "unavailable") t = std::string("\xE2\x97\x8F ") + tr("Niet bereikbaar");
   else { t = std::string("\xE2\x97\x8F ") + tr("Aan"); if (!src.empty()) t += " \xC2\xB7 " + src; }
-  if (t != lv_label_get_text(s.tv_status)) lv_label_set_text(s.tv_status, t.c_str());
+  for (lv_obj_t *l : {s.tv_status, s.tvnow_status})
+    if (l != nullptr && t != lv_label_get_text(l)) lv_label_set_text(l, t.c_str());
 }
 inline bool tv_aan() { return st().tv_state == "on" || st().tv_state == "playing" || st().tv_state == "paused" || st().tv_state == "idle"; }
 

@@ -178,7 +178,10 @@
   "Describe a style, copy the prompt and paste it in any chatbot that makes pictures (ChatGPT, Gemini, Copilot, …). It lists every tile with the shape it has on this device. Then upload the pictures below.": "Beschreibe einen Stil, kopiere den Prompt und füge ihn in einen beliebigen Chatbot ein, der Bilder erstellt (ChatGPT, Gemini, Copilot, …). Er nennt jede Kachel mit ihrer Form auf diesem Gerät. Lade die Bilder danach unten hoch.",
   "Copy prompt": "Prompt kopieren",
   "Per tile on Home: upload your own picture. The name stays on it. TV sources: on the TV tab.": "Pro Kachel auf Home: lade dein eigenes Bild hoch. Der Name bleibt darauf. TV-Quellen: im Reiter TV.",
-  "Own picture: instead of the logo – upload one (the prompt on the Look tab includes your sources).": "Eigenes Bild: statt des Logos – lade eines hoch (der Prompt im Reiter Aussehen enthält deine Quellen)."
+  "Own picture: instead of the logo – upload one (the prompt on the Look tab includes your sources).": "Eigenes Bild: statt des Logos – lade eines hoch (der Prompt im Reiter Aussehen enthält deine Quellen).",
+  "Button name, e.g. PS5 on/off": "Name der Taste, z. B. PS5 an/aus",
+  "Button for this source": "Taste für diese Quelle",
+  "Pick a source on the remote: the TV screen goes one level deeper – big logo, the TV's status, on/off, mouse and these buttons. Hold Back for the sources again.": "Wählst du auf der Fernbedienung eine Quelle, geht der TV-Bildschirm eine Ebene tiefer – großes Logo, Status des Fernsehers, an/aus, Maus und diese Tasten. Lange Zurück = wieder die Quellen."
  },
  "remote": {
   "Terug": "Zurück",
@@ -282,6 +285,9 @@
   "Hoog": "Hoch",
   "Licht vochtig": "Leicht feucht",
   "Vochtig": "Feucht",
-  "Nat": "Nass"
+  "Nat": "Nass",
+  "Bronnen": "Quellen",
+  "Aan/uit": "An/aus",
+  "Pijltjes en OK gaan naar de TV · lang Terug = bronnen": "Pfeile und OK gehen an den TV · lange Zurück = Quellen"
  }
 }

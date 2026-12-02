@@ -282,8 +282,12 @@ void action(int a) {
     ha_print("media_player.select_source", {{"entity_id", tv::entity_ref()}, {"source", app.source}});
     tv_status("on", app.source);
     toast(app.name.c_str());
+    tv_now() = a - TV_APP;   // one level deeper: the TV driving this source
+    tvnow_fill();
+    show_screen(S_TVNOW);
     return;
   }
+  if (a >= TV_EXTRA && a < TV_EXTRA + 4) { toast("Extra"); return; }
   switch (a) {
     case TV: show_screen(S_TV); break;
     case TV_POWER:
@@ -326,6 +330,7 @@ void action(int a) {
     case DIM_DONE: dimmer_close(); break;
     case BACK:
       if (choice().over != nullptr) choice_close();
+      else if (st().cur_screen == S_TVNOW) show_screen(S_TV);   // "Bronnen": back to the sources
       else if (st().cur_screen != S_HOME) show_screen(S_HOME);
       break;
     case HOME: show_screen(S_HOME); break;
@@ -416,7 +421,7 @@ static void demo_cb(lv_timer_t *tm) {
   static const S steps[] = {{HOME, "demo-01-home.bmp"}, {TV, "demo-02-tv.bmp"}, {LIGHTS, "demo-03-lights.bmp"},
                             {SCENES, "demo-04-scenes.bmp"}, {AUDIO, "demo-05-audio.bmp"}, {-1, "demo-05b-audio-bottom.bmp"},
                             {AIRCO, "demo-06-airco.bmp"}, {SETTINGS, "demo-07-settings.bmp"}, {KEYTEST, "demo-08-buttontest.bmp"},
-                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}, {-3, "demo-11-keyboard.bmp"}, {-4, "demo-12-vacuum.bmp"}, {-5, "demo-13-own-look.bmp"}, {-6, "demo-14-skin-obsidian.bmp"}, {-7, "demo-15-skin-custom-again.bmp"}};
+                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}, {-3, "demo-11-keyboard.bmp"}, {-4, "demo-12-vacuum.bmp"}, {-5, "demo-13-own-look.bmp"}, {-6, "demo-14-skin-obsidian.bmp"}, {-7, "demo-15-skin-custom-again.bmp"}, {-8, "demo-16-tv-driving.bmp"}};
   const int n = sizeof(steps) / sizeof(steps[0]);
   if (step > 0) screenshot(steps[step - 1].file);
   if (step >= n) { lv_timer_delete(tm); std::exit(0); }
@@ -429,6 +434,11 @@ static void demo_cb(lv_timer_t *tm) {
       theme_load(CUSTOM);
       show_screen(S_HOME);
       rebuild_all();
+    }
+    else if (steps[step].action == -8) {   // pick PS5 on the TV screen: the TV, driving it (with two buttons of its own)
+      skin_choose(0);
+      if (!tv_apps().empty()) tv_apps()[0].extra = {{"PS5 aan/uit", "switch.ps5"}, {"Rust", "script.ps5_rest"}};
+      action(TV_APP + 0);
     }
     else if (steps[step].action == -6) skin_choose(0);        // another skin: NOIR's icons again
     else if (steps[step].action == -7) skin_choose(CUSTOM);   // back to Custom: your pictures again

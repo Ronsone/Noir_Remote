@@ -111,6 +111,7 @@ inline void touched() { app().last_input = millis(); app().wake = true; }
 
 // ---- key filter: the Rev6 matrix sometimes reports a key you did not press ----------------------------------
 // Seen in the logs: Home (41) "pressed" for seconds on its own, and a neighbour key coming along with a real press.
+//  - Back held 0.5 s or longer is "hold Back" (key 213: on the TV screen back to the sources; elsewhere plain Back).
 //  - Home, Back, Menu change the screen: they act on release, only after a normal short press (80-800 ms; a real press takes about 200 ms) during
 //    which no other key went down. A key that hangs or flickers does nothing.
 //  - Other keys act right away (arrows and volume repeat while held), but a second key that goes down within 80 ms of
@@ -127,8 +128,9 @@ struct KeyFilter {
 inline KeyFilter &kf() { static KeyFilter f; return f; }
 inline bool slow_key(int k) { return k == 41 || k == 13 || k == 3; }
 
-inline void key_to_modules_(int k, bool pressed) {
-  for (Module *m : modules()) if (m->key(k, pressed)) return;
+inline bool key_to_modules_(int k, bool pressed) {
+  for (Module *m : modules()) if (m->key(k, pressed)) return true;
+  return false;
 }
 
 inline void key(int k, bool pressed, bool held_long) {
@@ -171,6 +173,10 @@ inline void key(int k, bool pressed, bool held_long) {
   f.up_ms[k] = now;
   const uint32_t held = f.down_ms[k] != 0 ? now - f.down_ms[k] : 0;
   f.down_ms[k] = 0;
+  if (k == 13 && f.last_key == k && held >= 500 && !f.spoiled[k] && !was_dark) {   // hold Back: key 213 (TV: the sources)
+    if (!key_to_modules_(213, true)) { key_to_modules_(13, true); key_to_modules_(13, false); }   // nobody wants it: Back
+    return;
+  }
   if (slow_key(k) && f.last_key == k) {
     if (held >= (k == 41 ? 30u : 80u) && held <= 800 && !f.spoiled[k] && !was_dark) { key_to_modules_(k, true); key_to_modules_(k, false); }
     else ESP_LOGD("noir", "Key %d ignored: held %u ms%s", k, (unsigned) held, f.spoiled[k] ? ", other key during it" : "");
