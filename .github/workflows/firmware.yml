@@ -120,6 +120,7 @@ jobs:
           cat out/firmware/manifest.json; echo; cat out/firmware/beta/manifest.json; echo; cat out/firmware/wall/manifest.json
       - name: Pre-release for testers   # the app (NOIR Builder) for HACS with "show beta versions"; never the stable
         if: inputs.prerelease && env.NOIR_STABLE != 'true'
+        continue-on-error: true   # a refused release must not stop the test channel from going online
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
