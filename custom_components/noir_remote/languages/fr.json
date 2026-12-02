@@ -193,7 +193,8 @@
   "(optional)": "(facultatif)",
   "Lamps on Home (tap = on/off)": "Lampes sur Home (appui = marche/arrêt)",
   "Add lamps on the Lights tab": "Ajoute des lampes dans l'onglet Éclairage",
-  "Extra large": "Très grand"
+  "Extra large": "Très grand",
+  "No events": "Aucun événement"
  },
  "remote": {
   "Terug": "Retour",
