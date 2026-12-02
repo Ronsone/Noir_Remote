@@ -492,6 +492,7 @@ int main(int argc, char **argv) {
     if (!strcmp(argv[i], "--clock") && i + 1 < argc) std::sscanf(argv[++i], "%d:%d", &g_hh, &g_mm);
   }
   layout_init(g_w, g_h);
+  has_battery() = g_w == 240 && g_h == 320;   // the remote has a battery; a bigger screen here plays a wall panel
   lv_init();
   lv_display_t *disp = lv_sdl_window_create(g_w, g_h);
   lv_sdl_window_set_zoom(disp, g_w <= 320 ? 2 : 1);

@@ -237,7 +237,7 @@ class NoirBuilder extends HTMLElement {
     const box = g ? `width:${g.wd}px;height:${g.hd}px` : "", body = g ? `width:${g.full}px;height:${g.hd - (bare ? 36 : 84)}px` : "";
     const foot = g ? `top:${g.hd - 50}px;left:${(g.wd - 216) / 2}px;right:auto;width:216px` : "";
     const bgp = this._thumb(this.s.model.look?.bg);
-    const v = `<div class="noirv" style="${box}${bgp ? `;background:linear-gradient(rgba(0,0,0,.25),rgba(0,0,0,.25)),url(${bgp}) center/cover` : ""}"><div class="nvbar"><span>${clock}</span>82%</div>
+    const v = `<div class="noirv" style="${box}${bgp ? `;background:linear-gradient(rgba(0,0,0,.25),rgba(0,0,0,.25)),url(${bgp}) center/cover` : ""}"><div class="nvbar">${bare ? `<span></span><ha-icon icon="mdi:cog" style="--mdc-icon-size:16px"></ha-icon>` : `<span>${clock}</span>82%`}</div>
       <div class="nvbody" style="${body}">${title}${inner}</div>
       ${bare ? "" : `<div class="nvfoot" style="${foot}"><span class="nvk"><ha-icon icon="mdi:arrow-left"></ha-icon>${P("Terug", "Back")}</span><span class="nvk"><ha-icon icon="mdi:home"></ha-icon>${P("Thuis", "Home")}</span></div>`}</div>`;
     if (!g || g.wd <= 260) return v;
@@ -494,7 +494,7 @@ class NoirBuilder extends HTMLElement {
       if (art) return `<span class="nvk big ${sel === i ? "sel" : ""}" data-a="pick" data-i="${i}" style="left:${p.x}px;top:${top + p.y}px;width:${p.w}px;height:${p.h}px;background:url(${art}) center/cover;justify-content:flex-end;padding:0;overflow:hidden"><b style="background:rgba(0,0,0,.55);width:100%;padding:3px 8px;box-sizing:border-box">${esc(t.label)}</b></span>`;
       return `<span class="nvk big ${sel === i ? "sel" : ""}" data-a="pick" data-i="${i}" style="left:${p.x}px;top:${top + p.y}px;width:${p.w}px;height:${p.h}px"><ha-icon icon="${esc(haIcon(t.icon))}"></ha-icon>${live ? `<b style="font-size:18px">${esc(live)}</b>` : ""}<b>${esc(t.label)}</b></span>`;
     }).join("");
-    const head = g.big && list.some((t) => t.opens === "clock") ? `<b class="nvt" style="font-size:14px;text-align:right;width:100%">NOIR / SIGNATURE</b>`   // a clock tile: no clock in the header
+    const head = g.big && list.some((t) => t.opens === "clock") ? ""   // a clock tile: no header at all (like the wall panel)
       : g.big ? `<b class="nvt" style="font-size:44px;font-weight:300">${String(new Date().getHours()).padStart(2, "0")}:${String(new Date().getMinutes()).padStart(2, "0")}</b>`
       : `<b class="nvt">NOIR / SIGNATURE</b><small class="nvs">Home Control</small>`;
     const preview = this._phone(head, tiles, d.primary && d.w === 240 && d.h === 320 ? null : g, g.big);
