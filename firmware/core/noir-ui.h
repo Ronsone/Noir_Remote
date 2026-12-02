@@ -411,6 +411,7 @@ inline lv_obj_t *layer_make(lv_obj_t *home, const ImageSet &bl) {
 }
 
 // Statusbalk (klok links, HA-punt, accu-% en accusymbool rechts) - een keer, hangt aan de zichtbare laag
+inline bool &has_battery() { static bool b = true; return b; }   // from the device file (noirapp::device): no battery = no icon
 inline void topbar_make(lv_obj_t *parent_obj, const Fonts &f) {
   UiState &s = st();
   lv_obj_t *topbar = s.topbar = lv_obj_create(parent_obj);
@@ -428,7 +429,9 @@ inline void topbar_make(lv_obj_t *parent_obj, const Fonts &f) {
   lv_obj_set_style_border_width(bat, 1, 0);
   lv_obj_set_style_border_color(bat, k(BATT), 0);
   s.batt_fill = detail(bat, 3, 3, 15, 5, BATT_F, 220, 1);
-  detail(topbar, r + 218, 12, 2, 5, BATT, 180, 1);
+  lv_obj_t *tip = detail(topbar, r + 218, 12, 2, 5, BATT, 180, 1);
+  if (!has_battery()) for (lv_obj_t *o : {s.batt_txt, bat, tip}) lv_obj_add_flag(o, LV_OBJ_FLAG_HIDDEN);   // a wall panel: no battery
+  if (lay().big) lv_obj_add_flag(s.clock, LV_OBJ_FLAG_HIDDEN);   // big screens have the clock (tile / header) on Home
 }
 
 // wide = a grid screen over the whole width (lay().full dp); otherwise the 216 dp column in the middle
@@ -929,18 +932,12 @@ inline void home_build(lv_obj_t *layer_obj, const Fonts &f, const ImageSet &bl, 
   bool clock_tile_on = false;   // a clock tile takes over the big clock of the header
   for (JsonObjectConst it : items) if (std::string(it["t"] | "") == "clock") clock_tile_on = true;
   s.clock_date = nullptr;
-  if (L.big && clock_tile_on) {   // big screen with a clock tile: only the title, top right
+  if (L.big && clock_tile_on) {   // big screen with a clock tile: no header at all - the tiles start at the top
     s.big_clock = nullptr;
-    lv_obj_t *t1 = label(body, "NOIR / SIGNATURE", L.full - 260, 4, 220, f.f16, TEXT);
-    lv_obj_set_style_text_align(t1, LV_TEXT_ALIGN_RIGHT, 0);
-    top = 34;
-  } else if (L.big) {   // big screen: a large clock, the title on the right
+    top = 0;
+  } else if (L.big) {   // big screen without a clock tile: a large clock, no title (it takes room on a wall panel)
     const lv_font_t *big = f.large != nullptr ? f.large : f.f20;
     s.big_clock = label(body, "--:--", 0, 0, 200, big, TEXT);
-    lv_obj_t *t1 = label(body, "NOIR / SIGNATURE", L.full - 260, 8, 220, f.f16, TEXT);
-    lv_obj_t *t2 = label(body, "Home Control", L.full - 260, 30, 220, f.f12, MUTED);
-    lv_obj_set_style_text_align(t1, LV_TEXT_ALIGN_RIGHT, 0);
-    lv_obj_set_style_text_align(t2, LV_TEXT_ALIGN_RIGHT, 0);
     top = std::max(TILES_Y, dp(lv_font_get_line_height(big)) + 10);
   } else {
     s.big_clock = nullptr;
@@ -948,7 +945,8 @@ inline void home_build(lv_obj_t *layer_obj, const Fonts &f, const ImageSet &bl, 
     if (L.hd >= 300) label(body, "Home Control", 0, 30, L.full, f.f12, MUTED);
     else top = 40;   // low screen (e.g. 320 x 240): title only, the tiles move up
   }
-  lv_obj_t *tw = btn(body, L.full - 32, 0, 32, 32, SETTINGS);
+  // the settings button: on a big screen up in the (empty) status bar, else top right above the tiles
+  lv_obj_t *tw = L.big ? btn(layer_obj, L.wd - 44, 0, 32, 28, SETTINGS) : btn(body, L.full - 32, 0, 32, 32, SETTINGS);
   if (f.ico != nullptr) {
     lv_obj_t *i = lv_label_create(tw);
     lv_label_set_text(i, ICO_COG);
