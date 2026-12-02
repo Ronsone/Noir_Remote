@@ -15,6 +15,7 @@ struct Pictures : Module {
   noir::pics::Want cur;
   std::set<std::string> failed;
   bool arrived{false};
+  uint32_t wait_until{0};   // no connection: try again from this time
   std::string sig;
   const char *name() const override { return "images"; }
 
@@ -104,6 +105,11 @@ struct Pictures : Module {
         job.buf = nullptr;
         arrived = true;
       }
+    } else if (job.status < 0) {   // no connection (Wi-Fi not up yet at start): keep it, try again in 10 s
+      ESP_LOGD("noir", "Picture %s: no connection, trying again", key.c_str());
+      wait_until = millis() + 10000;
+      if (job.buf != nullptr) { heap_caps_free(job.buf); job.buf = nullptr; }
+      return;
     } else {
       ESP_LOGW("noir", "Picture %s not loaded (HTTP %d, %u of %u bytes)", key.c_str(), job.status, (unsigned) job.len, (unsigned) job.want);
       failed.insert(key);
@@ -113,9 +119,11 @@ struct Pictures : Module {
     for (size_t i = 0; i < wants.size(); i++)
       if (wants[i].id == cur.id && wants[i].w == cur.w && wants[i].h == cur.h) { wants.erase(wants.begin() + i); break; }
   }
-  void tick(uint32_t) override {
+  void tick(uint32_t now) override {
     if (job.done) finish();
-    if (job.busy) return;
+    if (job.busy || (int32_t) (now - wait_until) < 0) return;
+    // only once Home Assistant is connected: at start the saved configuration asks for pictures before Wi-Fi is up
+    if (esphome::api::global_api_server == nullptr || !esphome::api::global_api_server->is_connected()) return;
     auto &wants = noir::pics::wants();
     while (!wants.empty() && failed.count(noir::pics::key(wants[0].id, wants[0].w, wants[0].h))) wants.erase(wants.begin());
     if (!wants.empty()) {
