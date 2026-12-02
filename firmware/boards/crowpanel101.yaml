@@ -117,3 +117,17 @@ logger:
   hardware_uart: UART0
 
 improv_serial:
+
+# Diagnostics (black screen after about a minute): every 10 s a line in the log with the memory, so the last line
+# before a freeze shows whether memory ran out. Temporary - remove once the freeze is found.
+interval:
+  - interval: 10s
+    then:
+      - lambda: |-
+          ESP_LOGI("noir.heartbeat", "up %us, internal free %u (min %u, largest %u), psram free %u (largest %u)",
+                   (unsigned) (millis() / 1000),
+                   (unsigned) heap_caps_get_free_size(MALLOC_CAP_INTERNAL),
+                   (unsigned) heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL),
+                   (unsigned) heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+                   (unsigned) heap_caps_get_free_size(MALLOC_CAP_SPIRAM),
+                   (unsigned) heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM));
