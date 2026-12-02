@@ -47,6 +47,9 @@ What comes next – updating locally through Home Assistant, more remotes, Itali
 
 **You need:** an OpenRemote Rev6 with a USB-C cable that carries data (not a charge-only cable) · Home Assistant with [HACS](https://hacs.xyz) · a PC or Mac with Chrome or Edge.
 No programming, no files, no keys to copy.
+NOIR runs on the **OpenRemote Rev6** (ESP32-S3). Older OMOTE / OpenRemote boards (Rev4 and earlier, the original ESP32 without PSRAM) are not supported.
+
+**Wall panel (new, test):** the same NOIR on an **Elecrow CrowPanel Advanced 10.1"** (ESP32-P4, 1024 × 600 touch) – install it with the second button of the [installer](https://ronsone.github.io/Noir_Remote/); it is set up via `noir-wall setup` and gets its own home screen in the NOIR Builder. Board file: `firmware/boards/crowpanel101.yaml` (V1.1 and newer).
 
 ### 1 · Home Assistant
 1. Click this button – it opens HACS in your own Home Assistant with NOIR Remote filled in:
@@ -155,6 +158,7 @@ firmware/
     noir-app.h        starts the modules
     modules/          one file per feature: core, home, lights, scenes, tv, audio, airco, mouse (+ keyboard), vacuum, pictures, info, power, nav
   boards/rev6.yaml    OpenRemote Rev6 hardware: display, touch, keys, infrared, battery + its capabilities
+  boards/crowpanel101.yaml  Elecrow CrowPanel Advanced 10.1" (ESP32-P4): the wall panel (noir-wall.yaml)
   components/         Rev6 drivers (from ESPHomeRemote by Aggro600)
   logos/              logos for TV sources (made by tools/make_logos.py)
 custom_components/noir_remote/

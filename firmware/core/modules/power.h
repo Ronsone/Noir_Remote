@@ -15,6 +15,14 @@
 #include "esp_rom_sys.h"
 #include "driver/rtc_io.h"
 #include "esp_rtc_time.h"
+#include "soc/soc_caps.h"
+// The deep-sleep pin hold and the key wake below are ESP32-S3 (Rev6) things; a board without a battery (wall panel,
+// ESP32-P4) never sleeps, so on chips without them they are left out.
+#if SOC_PM_SUPPORT_EXT0_WAKEUP
+#define NOIR_SLEEP_PINS 1
+#else
+#define NOIR_SLEEP_PINS 0
+#endif
 namespace noirapp {
 namespace power {
 
@@ -39,6 +47,7 @@ inline void sleep_now() {
     gpio_set_level(g, pin_off.second);
     gpio_hold_en(g);
   }
+#if NOIR_SLEEP_PINS
   gpio_deep_sleep_hold_en();
   if (p.wake >= 0 && !key_wake_off && rtc_gpio_is_valid_gpio((gpio_num_t) p.wake)) {
     const gpio_num_t w = (gpio_num_t) p.wake;
@@ -49,6 +58,7 @@ inline void sleep_now() {
     esp_rom_delay_us(2000);
     if (rtc_gpio_get_level(w) == 1) esp_sleep_enable_ext0_wakeup(w, 0);   // already low: no key wake (would wake at once)
   }
+#endif
   slept_at_us = esp_rtc_get_time_us();
   esp_sleep_enable_timer_wakeup((uint64_t) CHECK_MIN * 60ULL * 1000000ULL);
   ESP_LOGW("noir", "Battery almost empty: deep sleep, looking again in %u min", (unsigned) CHECK_MIN);
@@ -61,9 +71,11 @@ inline void sleep_now() {
 template <typename Bus>
 inline void early(Bus *bus, uint8_t addr, int vsw, int vsw_off, int backlight, int backlight_off, int wake = -1) {
   pins() = Pins{vsw, vsw_off, backlight, backlight_off, wake};
+#if NOIR_SLEEP_PINS
   gpio_deep_sleep_hold_dis();
   for (int pin : {vsw, backlight}) if (pin >= 0) gpio_hold_dis((gpio_num_t) pin);
   if (wake >= 0 && rtc_gpio_is_valid_gpio((gpio_num_t) wake)) rtc_gpio_deinit((gpio_num_t) wake);   // back to the keypad
+#endif
   const esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
   if (cause == ESP_SLEEP_WAKEUP_EXT0) {
     if (esp_rtc_get_time_us() - slept_at_us < 2000000ULL) {   // not a hand: the line pulls low on its own

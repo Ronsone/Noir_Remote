@@ -48,8 +48,19 @@
     </ol>
   </div>
 
+  <div class="card">
+    <p><b>Wandpaneel</b> · Elecrow CrowPanel Advanced 10.1" (ESP32-P4). Dezelfde NOIR, groot aan de muur: sluit hem aan via USB-C en druk op Installeren. Daarna wifi via <code>noir-wall setup</code>; in de NOIR Builder krijgt hij zijn eigen startscherm.</p>
+    <p style="margin-top:12px">
+      <esp-web-install-button manifest="firmware/wall/manifest.json">
+        <button slot="activate">Installeren op het wandpaneel</button>
+        <span slot="unsupported">Je browser kan dit niet. Gebruik Chrome of Edge op een pc of Mac.</span>
+        <span slot="not-allowed">Open deze pagina via https.</span>
+      </esp-web-install-button>
+    </p>
+  </div>
+
   <div class="en">
-    <p><b>English</b> · Connect the remote by USB (Chrome or Edge), press <b>Installeren</b>, then connect your phone to <code>noir-remote setup</code> and choose your Wi-Fi. Home Assistant with the NOIR Remote integration adds the remote by itself. <a href="demo.html" style="color:var(--accent)">Try the demo first.</a></p>
+    <p><b>English</b> · Connect the remote by USB (Chrome or Edge), press <b>Installeren</b>, then connect your phone to <code>noir-remote setup</code> and choose your Wi-Fi. Home Assistant with the NOIR Remote integration adds the remote by itself. Wall panel (Elecrow CrowPanel Advanced 10.1"): the second button, then <code>noir-wall setup</code>. <a href="demo.html" style="color:var(--accent)">Try the demo first.</a></p>
     <p><a href="https://github.com/ronsone/Noir_Remote" style="color:var(--accent)">github.com/ronsone/Noir_Remote</a></p>
   </div>
 </main>
