@@ -127,7 +127,7 @@ enum Action : int { BACK = 1, HOME = 100, TV = 101, AUDIO = 102, LIGHTS = 103, S
                    TV_POWER = 120, TV_APP = 200 /* 200-207: source tiles */,
                    ITEM = 1000 /* 1000+i: tegel i van de configuratorpagina "noir" */ };
 
-struct Fonts { const lv_font_t *f12{nullptr}, *f14{nullptr}, *f16{nullptr}, *ico{nullptr}, *f20{nullptr}, *large{nullptr}, *huge{nullptr}; };   // huge: 96 px digits (clock tile)
+struct Fonts { const lv_font_t *f12{nullptr}, *f14{nullptr}, *f16{nullptr}, *ico{nullptr}, *f20{nullptr}, *large{nullptr}, *huge{nullptr}, *wx{nullptr}; };   // huge: 96 px digits (clock tile), wx: 40 px weather icons
 
 // TV sources (NOIR Builder): name on the tile, source for HA, logo key (logos.yaml). Up to 8.
 struct TvExtra { std::string label, entity; };   // a button of its own for this source (e.g. PS5 on/off)
@@ -534,6 +534,14 @@ inline const char *cond_icon(const std::string &c) {
   if (c == "windy" || c == "windy-variant") return "\U000F059D";
   return "\U000F0590";
 }
+// A colour per condition, like a weather app: sun amber, rain blue, clouds and night light grey
+inline uint32_t cond_color(const std::string &c) {
+  if (c == "sunny" || c == "lightning" || c == "lightning-rainy") return 0xF2C14E;
+  if (c == "partlycloudy") return 0xE8D9A8;
+  if (c == "rainy" || c == "pouring") return 0x8DB8E8;
+  if (c == "snowy" || c == "snowy-rainy") return 0xF2F3F5;
+  return 0xBFC2C9;
+}
 inline const char *cond_text(const std::string &c) {
   if (c == "sunny") return "Zonnig";
   if (c == "clear-night") return "Helder";
@@ -558,6 +566,16 @@ inline lv_obj_t *glyph_label(lv_obj_t *p, const char *g, int x, int y, const Fon
   lv_obj_remove_flag(i, LV_OBJ_FLAG_CLICKABLE);
   return i;
 }
+// A small heading in a tile: "KOERSEN" - capitals, a little letter spacing, muted
+inline lv_obj_t *caption(lv_obj_t *p, const char *t, int x, int y, int w, const Fonts &f) {
+  std::string u = tr(t);
+  for (char &c : u) if (c >= 'a' && c <= 'z') c = (char) (c - 32);
+  lv_obj_t *l = label(p, "", x, y, w, f.f12, MUTED);
+  lv_label_set_text(l, u.c_str());
+  lv_obj_set_style_text_letter_space(l, sc(1), 0);
+  return l;
+}
+inline lv_obj_t *glyph_label_c(lv_obj_t *p, const char *g, uint32_t c, int x, int y, const Fonts &f, uint32_t = 0) { return glyph_label(p, g, x, y, f, c); }
 inline std::string deg_(int t) { return std::to_string(t) + "\xC2\xB0"; }
 
 // Weather: S = icon + temperature, W = + condition and the next hours, L = + the next days
@@ -571,7 +589,7 @@ inline void weather_tile(lv_obj_t *b, const std::string &e, int w, int h, const 
     std::string head = std::string(tr("Weer"));
     if (ok && !x->place.empty()) head += " \xC2\xB7 " + x->place;
     label(b, head.c_str(), 14, 12, w - 28, f.f12, MUTED);
-    glyph_label(b, ico, 14, 44, f, TEXT);
+    glyph_label_c(b, ico, ok ? info::cond_color(x->cond) : TEXT2, 14, 44, f, TEXT);
     const lv_font_t *big = f.large != nullptr ? f.large : f.f20;
     label(b, temp.c_str(), 42, 30, w - 56, big, TEXT);
     std::string sub = ok ? std::string(tr(info::cond_text(x->cond))) + "  \xC2\xB7  " + deg_(x->lo) + " / " + deg_(x->hi) : "";
@@ -589,7 +607,7 @@ inline void weather_tile(lv_obj_t *b, const std::string &e, int w, int h, const 
     return;
   }
   if (w >= 150) {   // W
-    glyph_label(b, ico, 12, h / 2 - 11, f, TEXT);
+    glyph_label_c(b, ico, ok ? info::cond_color(x->cond) : TEXT2, 12, h / 2 - 11, f, TEXT);
     lv_obj_t *t = label(b, temp.c_str(), 40, 0, 60, f.f20, TEXT);
     lv_obj_align(t, LV_ALIGN_LEFT_MID, sc(40), 0);
     const int tx = 40 + std::max(36, dp(lv_obj_get_width(t) > 0 ? lv_obj_get_width(t) : 0)) + 8;
@@ -607,7 +625,7 @@ inline void weather_tile(lv_obj_t *b, const std::string &e, int w, int h, const 
     }
     return;
   }
-  glyph_label(b, ico, 12, 9, f, TEXT2);   // S
+  glyph_label_c(b, ico, ok ? info::cond_color(x->cond) : TEXT2, 12, 9, f, TEXT2);   // S
   std::string t = temp + (ok ? "  " + std::string(tr(info::cond_text(x->cond))) : "");
   label(b, t.c_str(), 12, h - 25, w - 24, f.f14, TEXT2);
 }
@@ -617,21 +635,23 @@ inline void calendar_tile(lv_obj_t *b, const std::string &e, int w, int h, const
   auto it = info::calendar().find(e);
   static const std::vector<info::Event> none;
   const std::vector<info::Event> &ev = it == info::calendar().end() ? none : it->second;
-  if (h >= 100) {   // L
-    glyph_label(b, "\U000F00ED", 12, 9, f, TEXT2);   // mdi:calendar
-    label(b, tr("Agenda"), 40, 12, w - 52, f.f12, MUTED);
-    int y = 38;
-    std::string day;
-    if (ev.empty()) label(b, tr("Geen afspraken"), 14, y + 4, w - 28, f.f14, MUTED);
+  if (h >= 100) {   // L: the coming week as a list - "Vandaag 22:00   Voetbal kijken", a thin line between the rows
+    caption(b, "Agenda", 16, 12, w - 32, f);
+    int y = 34;
+    if (ev.empty()) label(b, tr("Geen afspraken"), 16, y + 4, w - 32, f.f14, MUTED);
+    const lv_font_t *rf = f.f14 != nullptr ? f.f14 : f.f12;
+    const int rh = std::max(21, std::min(34, (h - y - 6) / std::max<int>(1, (int) ev.size())));
+    const int dw = 76, tw = 48, lw = dw + tw;   // day | time | what
+    int row = 0;
     for (const info::Event &x : ev) {
-      const bool head = x.day != day;
-      if (y + (head ? 18 : 0) + 34 > h - 6) break;
-      if (head) { day = x.day; label(b, tr(day.c_str()), 14, y, w - 28, f.f12, MUTED); y += 18; }
-      detail(b, 14, y + 3, 2, 28, 0xBFC2C9, 200, 1);
-      label(b, x.time.c_str(), 24, y + 2, 50, f.f14, TEXT);
-      label(b, x.title.c_str(), 76, y + 2, w - 90, f.f14, TEXT);
-      if (!x.where.empty()) label(b, x.where.c_str(), 76, y + 19, w - 90, f.f12, MUTED);
-      y += 38;
+      if (y + rh > h - 4) break;
+      if (row++ > 0) detail(b, 16, y, w - 32, 1, 0xFFFFFF, 18, 0);
+      const int ty = y + (rh - 18) / 2;
+      lv_obj_t *d = label(b, tr(x.day.c_str()), 16, ty, dw - 4, rf, TEXT);
+      lv_obj_t *tm = label(b, x.time.c_str(), 16 + dw, ty, tw, rf, TEXT);
+      lv_obj_t *tl = label(b, x.title.c_str(), 16 + lw + 6, ty, w - 38 - lw, rf, MUTED);
+      if (rf != nullptr) for (lv_obj_t *o : {d, tm, tl}) lv_obj_set_height(o, lv_font_get_line_height(rf));
+      y += rh;
     }
     return;
   }
@@ -677,15 +697,6 @@ inline void value_tile(lv_obj_t *b, const std::string &e, const char *name, int 
 #endif
 }
 
-// A small heading in a tile: "KOERSEN" - capitals, a little letter spacing, muted
-inline lv_obj_t *caption(lv_obj_t *p, const char *t, int x, int y, int w, const Fonts &f) {
-  std::string u = tr(t);
-  for (char &c : u) if (c >= 'a' && c <= 'z') c = (char) (c - 32);
-  lv_obj_t *l = label(p, "", x, y, w, f.f12, MUTED);
-  lv_label_set_text(l, u.c_str());
-  lv_obj_set_style_text_letter_space(l, sc(1), 0);
-  return l;
-}
 // Tiles that show information instead of doing something (module Info fills them)
 inline bool info_tile(const std::string &t) {
   return t == "weather" || t == "calendar" || t == "value" || t == "clock" || t == "ticker" || t == "media" || t == "lamps";
@@ -715,9 +726,27 @@ inline void clock_tile(lv_obj_t *b, const std::string &e, int w, int h, const Fo
   auto it = info::weather().find(e);
   if (it == info::weather().end() || !it->second.known) return;
   const info::Weather &x = it->second;
+  // a coloured weather icon (sun, cloud, rain - like a weather app) next to "6° · Bewolkt · 3° / 8°"
+  const lv_font_t *wf = f.wx != nullptr ? f.wx : f.ico;
   const std::string t = deg_(x.temp) + "  \xC2\xB7  " + tr(info::cond_text(x.cond)) + "  \xC2\xB7  " + deg_(x.lo) + " / " + deg_(x.hi);
-  lv_obj_t *wl = label(b, t.c_str(), 0, y0 + lh + 28, w, f.f14 != nullptr ? f.f14 : f.f12, MUTED);
-  lv_obj_set_style_text_align(wl, LV_TEXT_ALIGN_CENTER, 0);
+  lv_obj_t *row = lv_obj_create(b);
+  lv_obj_remove_style_all(row);
+  lv_obj_set_size(row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(row, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_column(row, sc(10), 0);
+  lv_obj_remove_flag(row, (lv_obj_flag_t) (LV_OBJ_FLAG_CLICKABLE | LV_OBJ_FLAG_SCROLLABLE));
+  if (wf != nullptr) {
+    lv_obj_t *ic = lv_label_create(row);
+    lv_label_set_text(ic, info::cond_icon(x.cond));
+    lv_obj_set_style_text_font(ic, wf, 0);
+    lv_obj_set_style_text_color(ic, k(info::cond_color(x.cond)), 0);
+  }
+  lv_obj_t *wl = lv_label_create(row);
+  lv_label_set_text(wl, t.c_str());
+  lv_obj_set_style_text_font(wl, f.f14 != nullptr ? f.f14 : f.f12, 0);
+  lv_obj_set_style_text_color(wl, k(MUTED), 0);
+  lv_obj_align(row, LV_ALIGN_TOP_MID, 0, sc(y0 + lh + 24));
 }
 // Prices / values: up to 6 sensors in one tile, each "name   value  change"
 inline void ticker_tile(lv_obj_t *b, JsonObjectConst it, const char *title, int w, int h, const Fonts &f) {
@@ -880,10 +909,10 @@ struct Grid {
 inline void item_span(JsonObjectConst it, int cols, int &sc_, int &sr) {
   const std::string z = it["size"] | "";
   const std::string t = it["t"] | "";
-  char s = z == "S" || z == "W" || z == "L" ? z[0] : (it["w"] | 6) >= 6 ? ((it["h"] | 2) >= 4 ? 'L' : 'W') : 'S';
+  char s = z == "S" || z == "W" || z == "L" || z == "X" ? z[0] : (it["w"] | 6) >= 6 ? ((it["h"] | 2) >= 4 ? 'L' : 'W') : 'S';
   if (t == "text") { sc_ = cols; sr = 1; return; }
-  sc_ = s == 'S' ? 1 : 2;
-  sr = s == 'L' ? 2 : 1;
+  sc_ = s == 'S' ? 1 : s == 'X' ? std::min(3, cols) : 2;   // X = extra large: 3 columns (a wall panel's calendar)
+  sr = s == 'L' || s == 'X' ? 2 : 1;
 }
 
 // NOIR Thuis (simulator build(0))
@@ -894,7 +923,8 @@ inline void home_build(lv_obj_t *layer_obj, const Fonts &f, const ImageSet &bl, 
   airco_tile() = AircoTile();   // the home tiles are rebuilt: the old airco tile is gone
   lamps_home_forget();   // ... and so are the rows of a lamps tile
   lv_obj_t *body = s.home_body = body_make(layer_obj, true, true);
-  lv_obj_set_height(body, sc(L.hd - 84));
+  const int foot = L.big ? 36 : 84;   // 30 dp status bar + the Back / Home bar (big screens: none on Home)
+  lv_obj_set_height(body, sc(L.hd - foot));
   int top = TILES_Y;
   bool clock_tile_on = false;   // a clock tile takes over the big clock of the header
   for (JsonObjectConst it : items) if (std::string(it["t"] | "") == "clock") clock_tile_on = true;
@@ -944,7 +974,7 @@ inline void home_build(lv_obj_t *layer_obj, const Fonts &f, const ImageSet &bl, 
         dry.place(cs, rs, x, y, w, h);
         rows = std::max(rows, (y + h + ROW_GAP) / (dry.rh + ROW_GAP));
       }
-      const int room = L.hd - 84 - top - 6;
+      const int room = L.hd - foot - top - 6;
       // the rows fit the screen: taller when there is room, shorter (down to 56 dp) when there are many
       if (rows > 0) g.rh = std::max(56, std::min((int) (g.cw * 1.1f), (room - (rows - 1) * ROW_GAP) / rows));
     }
@@ -1401,13 +1431,14 @@ inline void lamps_tile(lv_obj_t *body, const char *title, int px, int py, int pw
   lv_obj_set_style_border_color(b, k(BORDER), 0);
   lv_obj_set_style_border_opa(b, 115, 0);
   caption(b, *title ? title : "Verlichting", 16, 12, pw - 32, f);
-  const int rh = 40;
+  const int rh = std::max(24, std::min(40, (ph - 34 - 6) / std::max<int>(1, (int) lamps().size())));   // all lamps in view
   int y = 34;
   for (size_t i = 0; i < lamps().size() && y + rh <= ph - 4; i++, y += rh) {
     Lamp &l = lamps()[i];
     lv_obj_t *r = btn(b, 8, y, pw - 16, rh - 4, LAMP + (int) i);
     lv_obj_set_style_bg_opa(r, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(r, 0, 0);
+    if (i > 0) detail(b, 16, y - 2, pw - 32, 1, 0xFFFFFF, 18, 0);
     l.home_dot = detail(r, 8, (rh - 4) / 2 - 5, 10, 10, 0x383C43, 255, 5);
     label(r, l.name_s.c_str(), 26, (rh - 4) / 2 - 9, pw - 110, f.f14 != nullptr ? f.f14 : f.f12, TEXT);
     l.home_state = label(r, "", pw - 16 - 76, (rh - 4) / 2 - 8, 64, f.f12, MUTED);
@@ -2417,8 +2448,10 @@ inline void build_all(lv_obj_t *home, const Fonts &f, const ImageSet &bl, JsonAr
   s.images = bl;
   s.layer_obj = layer_make(home, bl);
   home_build(s.layer_obj, f, bl, home_items);
-  bottom_button(s.layer_obj, ICO_BACK, "Terug", 12, BACK, f);
-  bottom_button(s.layer_obj, ICO_HOME, "Thuis", 124, HOME, f);
+  if (!lay().big) {   // big screens: Home needs no Back / Home - the tiles get the room
+    bottom_button(s.layer_obj, ICO_BACK, "Terug", 12, BACK, f);
+    bottom_button(s.layer_obj, ICO_HOME, "Thuis", 124, HOME, f);
+  }
   s.tv = layer_make(home, bl);
   tv_build(s.tv, f, bl);
   s.light = layer_make(home, bl);

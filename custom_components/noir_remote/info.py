@@ -18,7 +18,7 @@ from homeassistant.util import dt as dt_util
 
 _LOGGER = logging.getLogger(__name__)
 TTL = 60          # seconds an answer is reused
-HOURS, DAYS, EVENTS, POINTS = 4, 5, 6, 24
+HOURS, DAYS, EVENTS, POINTS = 4, 5, 8, 24
 
 _cache: dict[str, tuple[float, dict]] = {}
 

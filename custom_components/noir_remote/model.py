@@ -107,7 +107,7 @@ def tiles_of(m: dict, device: str, primary: str) -> list:
     return own["tiles"] if device != primary and own else m["tiles"]
 
 
-SIZES = {"half": "S", "full": "W", "large": "L"}
+SIZES = {"half": "S", "full": "W", "large": "L", "xlarge": "X"}   # X: 3 columns x 2 rows (wall panel)
 
 
 def payload(model: dict, version: str, device: str = "", primary: str = "", info: dict | None = None) -> dict:
@@ -124,7 +124,7 @@ def payload(model: dict, version: str, device: str = "", primary: str = "", info
             x, y = 0, y + 2
         # size for the grid (0.7.4+); x/y/w/h for older firmware
         it = {"t": "action", "label": str(t.get("label", ""))[:24], "icon": t.get("icon", ""), "size": size,
-              "x": 0 if full else x, "y": y, "w": 6 if full else 3, "h": 4 if size == "L" else 2}
+              "x": 0 if full else x, "y": y, "w": 6 if full else 3, "h": 4 if size in ("L", "X") else 2}
         if re.fullmatch(r"[0-9a-f]{12}", str(t.get("img", ""))):   # your own tile art (images.py)
             it["img"] = t["img"]
         opens = t.get("opens", "")
