@@ -1,30 +1,36 @@
-# Builds the NOIR firmware. Two channels on GitHub Pages:
-#   stable  firmware/manifest.json       = the latest GitHub release (everyone)
-#   test    firmware/beta/manifest.json  = the newest build, published by "Run workflow" (testers, NOIR Builder > Test)
-# Stable only changes when you release - either way:
-#   GitHub > Actions > Firmware > Run workflow > tick "Make it stable" > Run   (makes the release v<version> itself)
-#   ... or tick "pre-release" for a test release of the app (HACS beta) next to the test channel
-#   GitHub > Releases > Draft a new release > tag v<version> (same as substitutions: version in firmware/noir-remote.yaml) > Publish
-# Then it is published on GitHub Pages:
-#   https://ronsone.github.io/Noir_Remote/                         installer (USB, from the browser)
-#   https://ronsone.github.io/Noir_Remote/firmware/manifest.json   updates (NOIR Builder > Update firmware)
-# A push to main that changes the firmware only checks that it still builds - nothing reaches the remotes.
+# Builds the NOIR firmwares - one per device, each with its own version (substitutions: version in its device file):
+#   noir-remote  OpenRemote Rev6 (ESP32-S3)         firmware/noir-remote.yaml   Pages: firmware/       (+ beta/)
+#   noir-wall    CrowPanel 10.1" wall panel (P4)    firmware/noir-wall.yaml     Pages: firmware/wall/  (+ wall/beta/)
+# A device is only built when its own files changed (its device file, its board, its drivers) or the shared core
+# (firmware/core, fonts, images, logos). An unchanged device keeps its published firmware - and gets no update.
+#
+# Channels on GitHub Pages:
+#   stable  manifest.json       = the release (everyone)
+#   test    beta/manifest.json  = the newest build, published by "Run workflow" (testers, NOIR Builder > Test)
+# Make it stable: GitHub > Actions > Firmware > Run workflow > tick "Make it stable". The release (and the app in HACS)
+# is v<version of noir-remote.yaml>; a device whose version did not change keeps its firmware in it.
+# "pre-release" also makes a test release of the app (HACS: show beta versions).
+# A push to main only checks that the changed devices still build - nothing reaches the devices.
 name: Firmware
 
 on:
   push:
     branches: [main]
-    paths: ["firmware/**", "site/**", ".github/workflows/firmware.yml"]   # (both devices: noir-remote, noir-wall)
+    paths: ["firmware/**", "site/**", ".github/workflows/firmware.yml"]
   release:
     types: [published]
-  workflow_dispatch:   # publish the newest build to the test channel (stable stays the latest release)
+  workflow_dispatch:
     inputs:
       stable:
         description: "Make it stable: release v<version> from firmware/noir-remote.yaml for everyone"
         type: boolean
         default: false
       prerelease:
-        description: "Also a pre-release v<version>-beta.<run> (HACS: show beta versions) - for testing the Builder; stable stays"
+        description: "Also a pre-release (HACS: show beta versions) - for testing the Builder; stable stays"
+        type: boolean
+        default: false
+      rebuild:
+        description: "Build every device, also the unchanged ones"
         type: boolean
         default: false
 
@@ -39,11 +45,17 @@ concurrency:
   group: ${{ github.event_name == 'push' && 'check' || 'pages' }}
   cancel-in-progress: ${{ github.event_name == 'push' }}
 
+env:
+  SITE: https://ronsone.github.io/Noir_Remote/firmware
+  CORE: firmware/core firmware/fonts firmware/images firmware/logos firmware/logos.yaml
+
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # to see which files changed since the published build
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
@@ -53,87 +65,114 @@ jobs:
         with:
           path: ~/.cache/esphome
           key: esphome-2026.11.1
+      - uses: actions/cache@v4   # the compiled code of each device: unchanged parts are not compiled again
+        with:
+          path: firmware/.esphome/build
+          key: esphome-build-${{ github.sha }}
+          restore-keys: esphome-build-
       - name: Power rules test   # the flat-battery guard's decisions (firmware/tests)
         run: g++ -std=c++17 -I firmware/core/modules firmware/tests/power_rules_test.cpp -o power_test && ./power_test
-      - name: Build
-        # a release is the version in noir-remote.yaml; every other build is a beta with its own number (0.7.4-beta.31),
-        # so the remote shows it is on a test build and sees each new test build as an update
+      - name: Plan - which devices to build
+        # per device: its version, and whether to build it. Stable: when its version differs from the published
+        # stable one. Test: when its files changed since the published test build (its manifest says which commit).
+        # Push: when its files changed in the push.
         run: |
-          version=$(sed -n 's/^  version: "\(.*\)"/\1/p' firmware/noir-remote.yaml)
           stable=false
           if [ "${{ github.event_name }}" = "release" ] || [ "${{ inputs.stable }}" = "true" ]; then stable=true; fi
-          [ "$stable" = "true" ] || version="$version-beta.${{ github.run_number }}"
-          echo "NOIR_VERSION=$version" >> "$GITHUB_ENV"
           echo "NOIR_STABLE=$stable" >> "$GITHUB_ENV"
-          esphome -s version "$version" compile firmware/noir-remote.yaml
-          esphome -s version "$version" compile firmware/noir-wall.yaml   # the wall panel (CrowPanel 10.1", ESP32-P4)
-      - name: Site and manifests (stable + test)
+          plan() {   # NAME yaml pages-dir paths...
+            local name=$1 yaml=$2 dir=$3; shift 3
+            local ver build=true prev
+            ver=$(sed -n 's/^  version: "\(.*\)"/\1/p' "firmware/$yaml")
+            if [ "${{ inputs.rebuild }}" = "true" ]; then build=true
+            elif [ "${{ github.event_name }}" = "push" ]; then
+              git diff --quiet "${{ github.event.before }}" HEAD -- "$@" 2>/dev/null && build=false
+            elif [ "$stable" = "true" ]; then
+              prev=$(curl -fsSL "$SITE/$dir/manifest.json" 2>/dev/null | jq -r '.version // empty')
+              [ "$prev" = "$ver" ] && build=false
+            else
+              prev=$(curl -fsSL "$SITE/$dir/beta/manifest.json" 2>/dev/null | jq -r '.commit // empty')
+              [ -n "$prev" ] && git cat-file -e "$prev^{commit}" 2>/dev/null && git diff --quiet "$prev" HEAD -- "$@" && build=false
+            fi
+            # a test build has its own number (0.7.4-beta.31): the device shows it is on a test build and sees each one as an update
+            [ "$stable" = "true" ] || ver="$ver-beta.${{ github.run_number }}"
+            echo "${name}_VERSION=$ver" >> "$GITHUB_ENV"
+            echo "${name}_BUILD=$build" >> "$GITHUB_ENV"
+            echo "$name: version $ver, build $build"
+          }
+          plan REMOTE noir-remote.yaml . firmware/noir-remote.yaml firmware/boards/rev6.yaml firmware/components $CORE
+          plan WALL noir-wall.yaml wall firmware/noir-wall.yaml firmware/boards/crowpanel101.yaml $CORE
+          if [ "${{ github.event_name }}" = "release" ] && [ "${{ github.event.release.tag_name }}" != "v$(sed -n 's/^  version: "\(.*\)"/\1/p' firmware/noir-remote.yaml)" ]; then
+            echo "::error::Release tag ${{ github.event.release.tag_name }} does not match the version in firmware/noir-remote.yaml"; exit 1
+          fi
+      - name: Build noir-remote
+        if: env.REMOTE_BUILD == 'true'
+        run: esphome -s version "$REMOTE_VERSION" compile firmware/noir-remote.yaml
+      - name: Build noir-wall
+        if: env.WALL_BUILD == 'true'
+        run: esphome -s version "$WALL_VERSION" compile firmware/noir-wall.yaml
+      - name: Site and manifests
+        if: github.event_name != 'push'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          version="$NOIR_VERSION"
-          if [ "${{ github.event_name }}" = "release" ] && [ "${{ github.event.release.tag_name }}" != "v$version" ]; then
-            echo "::error::Release tag ${{ github.event.release.tag_name }} does not match firmware version v$version"; exit 1
-          fi
-          build=firmware/.esphome/build/noir-remote/build
-          manifest() {   # dir version [chip family]
-            md5=$(md5sum "$1/firmware.ota.bin" | cut -d' ' -f1)
-            printf '{"name":"NOIR Remote","version":"%s","home_assistant_domain":"esphome","new_install_prompt_erase":true,"builds":[{"chipFamily":"%s","ota":{"path":"firmware.ota.bin","md5":"%s","summary":"NOIR Remote %s","release_url":"https://github.com/${{ github.repository }}/releases"},"parts":[{"path":"firmware.factory.bin","offset":0}]}]}' "$2" "${3:-ESP32-S3}" "$md5" "$2" > "$1/manifest.json"
+          manifest() {   # dir version chip name
+            local md5; md5=$(md5sum "$1/firmware.ota.bin" | cut -d' ' -f1)
+            printf '{"name":"%s","version":"%s","commit":"%s","home_assistant_domain":"esphome","new_install_prompt_erase":true,"builds":[{"chipFamily":"%s","ota":{"path":"firmware.ota.bin","md5":"%s","summary":"%s %s","release_url":"https://github.com/${{ github.repository }}/releases"},"parts":[{"path":"firmware.factory.bin","offset":0}]}]}' \
+              "$4" "$2" "$GITHUB_SHA" "$3" "$md5" "$4" "$2" > "$1/manifest.json"
           }
-          mkdir -p out/firmware/beta
+          keep() {   # dir: what is published there now (an unchanged device keeps it)
+            mkdir -p "out/firmware/$1"
+            for f in manifest.json firmware.ota.bin firmware.factory.bin; do
+              curl -fsSL "$SITE/$1/$f" -o "out/firmware/$1/$f" || { echo "::warning::nothing published at $1 yet"; return 1; }
+            done
+          }
+          tag="v$(sed -n 's/^  version: "\(.*\)"/\1/p' firmware/noir-remote.yaml)"
+          if [ "$NOIR_STABLE" = "true" ] && ! gh release view "$tag" >/dev/null 2>&1; then
+            gh release create "$tag" --target "$GITHUB_SHA" --title "NOIR Remote ${tag#v}" \
+              --notes "NOIR ${tag#v}: the app (NOIR Builder) and the firmware of every NOIR device. Update from NOIR Builder > Remote > Update, or install with the installer: https://ronsone.github.io/Noir_Remote/"
+          fi
+          mkdir -p out rel
           cp -r site/. out/
-          # test channel: always this build
-          cp $build/firmware.ota.bin $build/firmware.factory.bin out/firmware/beta/
-          manifest out/firmware/beta "$version"
-          if [ "$NOIR_STABLE" = "true" ]; then
-            # a release: this build is stable too, and is kept with the release for later deploys
-            tag="v$version"
-            if [ "${{ github.event_name }}" != "release" ]; then   # "Make it stable": create the release here
-              gh release create "$tag" --target "$GITHUB_SHA" --title "NOIR Remote $version" \
-                --notes "Firmware $version for the OpenRemote Rev6. Update from NOIR Builder > Remote > Update, or install with the installer: https://ronsone.github.io/Noir_Remote/"
+          publish() {   # NAME dir chip label build-dir asset-prefix
+            local name=$1 dir=$2 chip=$3 label=$4 b=$5 pre=$6
+            local build_var="${name}_BUILD" ver_var="${name}_VERSION"
+            local d="out/firmware/$dir"; [ "$dir" = "." ] && d="out/firmware"
+            mkdir -p "$d/beta"
+            if [ "${!build_var}" = "true" ]; then
+              cp "$b/firmware.ota.bin" "$b/firmware.factory.bin" "$d/beta/"
+              manifest "$d/beta" "${!ver_var}" "$chip" "$label"
+              cp "$b/firmware.ota.bin" "rel/${pre}firmware.ota.bin"; cp "$b/firmware.factory.bin" "rel/${pre}firmware.factory.bin"
+            else
+              keep "$( [ "$dir" = "." ] && echo beta || echo "$dir/beta" )" || true
             fi
-            cp $build/firmware.ota.bin $build/firmware.factory.bin out/firmware/
-            manifest out/firmware "$version"
-            gh release upload "$tag" out/firmware/firmware.ota.bin out/firmware/firmware.factory.bin --clobber
-          elif tag=$(gh release view --json tagName -q .tagName 2>/dev/null) && gh release download "$tag" -p 'firmware.*.bin' -D out/firmware; then
-            manifest out/firmware "${tag#v}"   # stable = the latest release
-          else
-            echo "No release yet: stable = this build"
-            cp out/firmware/beta/firmware.* out/firmware/ && manifest out/firmware "$version"
-          fi
-          # the wall panel (firmware/wall/ and firmware/wall/beta/; release assets wall-firmware.*.bin)
-          wbuild=firmware/.esphome/build/noir-wall/build
-          mkdir -p out/firmware/wall/beta wall
-          cp $wbuild/firmware.ota.bin $wbuild/firmware.factory.bin out/firmware/wall/beta/
-          manifest out/firmware/wall/beta "$version" ESP32-P4
-          cp $wbuild/firmware.ota.bin wall/wall-firmware.ota.bin && cp $wbuild/firmware.factory.bin wall/wall-firmware.factory.bin
-          if [ "$NOIR_STABLE" = "true" ]; then
-            cp out/firmware/wall/beta/firmware.* out/firmware/wall/ && manifest out/firmware/wall "$version" ESP32-P4
-            gh release upload "v$version" wall/wall-firmware.ota.bin wall/wall-firmware.factory.bin --clobber
-          elif tag=$(gh release view --json tagName -q .tagName 2>/dev/null) && gh release download "$tag" -p 'wall-firmware.*.bin' -D wall/rel 2>/dev/null; then
-            cp wall/rel/wall-firmware.ota.bin out/firmware/wall/firmware.ota.bin && cp wall/rel/wall-firmware.factory.bin out/firmware/wall/firmware.factory.bin
-            manifest out/firmware/wall "${tag#v}" ESP32-P4
-          else
-            echo "No wall release yet: its stable = this build"
-            cp out/firmware/wall/beta/firmware.* out/firmware/wall/ && manifest out/firmware/wall "$version" ESP32-P4
-          fi
-          cat out/firmware/manifest.json; echo; cat out/firmware/beta/manifest.json; echo; cat out/firmware/wall/manifest.json
+            if [ "$NOIR_STABLE" = "true" ] && [ "${!build_var}" = "true" ]; then   # a new stable firmware for this device
+              cp "$d/beta/firmware."* "$d/"; manifest "$d" "${!ver_var}" "$chip" "$label"
+              gh release upload "$tag" "rel/${pre}firmware.ota.bin" "rel/${pre}firmware.factory.bin" --clobber
+            elif ! keep "$( [ "$dir" = "." ] && echo . || echo "$dir" )"; then   # the stable one stays (none yet: this build)
+              cp "$d/beta/firmware."* "$d/" && cp "$d/beta/manifest.json" "$d/"
+            fi
+          }
+          publish REMOTE . ESP32-S3 "NOIR Remote" firmware/.esphome/build/noir-remote/build ""
+          publish WALL wall ESP32-P4 "NOIR Wall" firmware/.esphome/build/noir-wall/build "wall-"
+          for f in out/firmware/manifest.json out/firmware/beta/manifest.json out/firmware/wall/manifest.json out/firmware/wall/beta/manifest.json; do echo "$f"; cat "$f"; echo; done
       - name: Pre-release for testers   # the app (NOIR Builder) for HACS with "show beta versions"; never the stable
         if: inputs.prerelease && env.NOIR_STABLE != 'true'
         continue-on-error: true   # a refused release must not stop the test channel from going online
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "v$NOIR_VERSION" --target "$GITHUB_SHA" --prerelease --title "NOIR Remote $NOIR_VERSION (test)" \
+          gh release create "v$REMOTE_VERSION" --target "$GITHUB_SHA" --prerelease --title "NOIR $REMOTE_VERSION (test)" \
             --notes "Test version - stable stays the latest release. App: HACS > NOIR Remote > Redownload > show beta versions. Firmware: NOIR Builder > Remote > Test." \
-            out/firmware/beta/firmware.ota.bin out/firmware/beta/firmware.factory.bin wall/wall-firmware.ota.bin wall/wall-firmware.factory.bin
+            out/firmware/beta/firmware.ota.bin out/firmware/beta/firmware.factory.bin
       - uses: actions/upload-pages-artifact@v3
+        if: github.event_name != 'push'
         with:
           path: out
 
   deploy:
     needs: build
-    if: github.event_name != 'push'   # only a release (or a manual run) reaches the remotes
+    if: github.event_name != 'push'   # only a release (or a manual run) reaches the devices
     runs-on: ubuntu-latest
     environment:
       name: github-pages
