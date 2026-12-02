@@ -137,6 +137,8 @@ def payload(model: dict, version: str, device: str = "", primary: str = "", info
         elif opens == "ticker":
             it["t"] = "ticker"
             it["ents"] = [str(e) for e in (t.get("ents") or []) if isinstance(e, str) and "." in e][:6]
+        elif opens == "lamps":   # the lamps of the Lights tab, right on Home
+            it["t"] = "lamps"
         elif opens == "media" and str(t.get("entity", "")).startswith("media_player."):
             it["t"], it["entity"] = "media", t["entity"]
         elif opens in FN:

@@ -38,7 +38,7 @@ esphome:
             if (!id(noir_update_url).empty()) id(firmware_update)->set_source_url(id(noir_update_url));   // test channel / local
             noirapp::build(id(page_home)->obj,
                             {id(f12)->get_lv_font(), id(f14)->get_lv_font(), id(f16)->get_lv_font(),
-                             id(ico20)->get_lv_font(), id(f20)->get_lv_font(), id(f48)->get_lv_font()},
+                             id(ico20)->get_lv_font(), id(f20)->get_lv_font(), id(f48)->get_lv_font(), id(f96)->get_lv_font()},
                             {id(img_wall), id(img_tv), id(img_audio), id(img_licht), id(img_scenes)});
         - light.turn_on: {id: display_backlight, brightness: 100%}
 
@@ -134,6 +134,7 @@ font:
   - {file: fonts/Inter-Regular.ttf, id: f16, size: 16, bpp: 4, glyphs: *tekst}
   - {file: fonts/Inter-Regular.ttf, id: f20, size: 20, bpp: 4, glyphs: *tekst}
   - {file: fonts/Inter-Regular.ttf, id: f48, size: 48, bpp: 4, glyphs: "0123456789:-°"}
+  - {file: fonts/Inter-Regular.ttf, id: f96, size: 96, bpp: 4, glyphs: "0123456789:-"}   # the clock tile on big screens
   - file: fonts/mdi-subset.ttf
     id: ico20
     size: 20
@@ -195,6 +196,7 @@ lvgl:
         - label: {hidden: true, text: "", text_font: f16}
         - label: {hidden: true, text: "", text_font: f20}
         - label: {hidden: true, text: "", text_font: f48}
+        - label: {hidden: true, text: "", text_font: f96}
         - label: {hidden: true, text: "", text_font: ico20}
         - image: {hidden: true, src: img_wall}
         - button: {hidden: true}
