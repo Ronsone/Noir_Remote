@@ -722,10 +722,13 @@ inline void ticker_tile(lv_obj_t *b, JsonObjectConst it, const char *title, int 
     const bool ok = x != nullptr && x->known;
     const uint32_t c = !ok || x->trend == 0 ? MUTED : x->trend > 0 ? info::UP : info::DOWN;
     const int ty = y + (rh - 18) / 2;
-    label(b, ok ? x->name.c_str() : e.c_str(), 12, ty, w / 2 - 12, f.f14 != nullptr ? f.f14 : f.f12, TEXT);
+    const lv_font_t *rf = f.f14 != nullptr ? f.f14 : f.f12;
+    const int nw = w * 2 / 5 - 12;   // name 40 %, value + change 60 %, each on one line ("..." when too long)
+    lv_obj_t *nl = label(b, ok ? x->name.c_str() : e.c_str(), 12, ty, nw, rf, TEXT);
     const std::string v = ok ? x->text + (x->change.empty() ? "" : "  " + x->change) : "\xE2\x80\x94";
-    lv_obj_t *vl = label(b, v.c_str(), w / 2, ty, w / 2 - 12, f.f14 != nullptr ? f.f14 : f.f12, ok ? TEXT : MUTED);
+    lv_obj_t *vl = label(b, v.c_str(), 12 + nw, ty, w - 24 - nw, rf, ok ? TEXT : MUTED);
     lv_obj_set_style_text_align(vl, LV_TEXT_ALIGN_RIGHT, 0);
+    if (rf != nullptr) { lv_obj_set_height(nl, lv_font_get_line_height(rf)); lv_obj_set_height(vl, lv_font_get_line_height(rf)); }
     if (ok && x->trend != 0 && !x->change.empty()) lv_obj_set_style_text_color(vl, k(c), 0);
     y += rh;
   }

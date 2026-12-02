@@ -421,7 +421,7 @@ static void demo_cb(lv_timer_t *tm) {
   static const S steps[] = {{HOME, "demo-01-home.bmp"}, {TV, "demo-02-tv.bmp"}, {LIGHTS, "demo-03-lights.bmp"},
                             {SCENES, "demo-04-scenes.bmp"}, {AUDIO, "demo-05-audio.bmp"}, {-1, "demo-05b-audio-bottom.bmp"},
                             {AIRCO, "demo-06-airco.bmp"}, {SETTINGS, "demo-07-settings.bmp"}, {KEYTEST, "demo-08-buttontest.bmp"},
-                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}, {-3, "demo-11-keyboard.bmp"}, {-4, "demo-12-vacuum.bmp"}, {-5, "demo-13-own-look.bmp"}, {-6, "demo-14-skin-obsidian.bmp"}, {-7, "demo-15-skin-custom-again.bmp"}, {-8, "demo-16-tv-driving.bmp"}};
+                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}, {-3, "demo-11-keyboard.bmp"}, {-4, "demo-12-vacuum.bmp"}, {-5, "demo-13-own-look.bmp"}, {-6, "demo-14-skin-obsidian.bmp"}, {-7, "demo-15-skin-custom-again.bmp"}, {-8, "demo-16-tv-driving.bmp"}, {-9, "demo-17-wall-tiles.bmp"}};
   const int n = sizeof(steps) / sizeof(steps[0]);
   if (step > 0) screenshot(steps[step - 1].file);
   if (step >= n) { lv_timer_delete(tm); std::exit(0); }
@@ -434,6 +434,22 @@ static void demo_cb(lv_timer_t *tm) {
       theme_load(CUSTOM);
       show_screen(S_HOME);
       rebuild_all();
+    }
+    else if (steps[step].action == -9) {   // wall panel tiles: prices left, clock with weather in the middle, Now playing
+      static JsonDocument wall;
+      deserializeJson(wall, R"([{"t":"ticker","label":"Koersen","size":"L","ents":["sensor.btc","sensor.eth","sensor.aex","sensor.sp500"]},
+        {"t":"clock","size":"L","entity":"weather.home"},{"t":"media","label":"Spotify","size":"L","entity":"media_player.spotify"},
+        {"t":"action","label":"Verlichting","icon":"noir:licht","fn":"lights","size":"S"},{"t":"action","label":"TV","icon":"noir:tv","fn":"tv","size":"S"},
+        {"t":"action","label":"Alles uit","icon":"mdi:power","fn":"alloff","size":"S"}])");
+      const char *n[] = {"BTC", "ETH", "AEX", "S&P 500"}, *v[] = {"\xE2\x82\xAC 91.240", "\xE2\x82\xAC 3.312", "931,4", "6.402"}, *c[] = {"+2,1%", "+1,4%", "-0,3%", "+0,6%"};
+      const char *e[] = {"sensor.btc", "sensor.eth", "sensor.aex", "sensor.sp500"};
+      for (int i = 0; i < 4; i++) { info::Value x; x.known = true; x.name = n[i]; x.text = v[i]; x.change = c[i]; x.trend = c[i][0] == '-' ? -1 : 1; info::values()[e[i]] = x; }
+      info::Weather w; w.known = true; w.cond = "cloudy"; w.temp = 6; w.lo = 3; w.hi = 8; info::weather()["weather.home"] = w;
+      info::Media m; m.known = true; m.state = "playing"; m.title = "Midnight City"; m.artist = "M83"; info::media()["media_player.spotify"] = m;
+      date_set(4, 2, 12);
+      g_home.set(wall.as<JsonArrayConst>());
+      skin_choose(0);
+      show_screen(S_HOME);
     }
     else if (steps[step].action == -8) {   // pick PS5 on the TV screen: the TV, driving it (with two buttons of its own)
       skin_choose(0);

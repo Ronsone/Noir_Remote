@@ -181,7 +181,16 @@
   "Own picture: instead of the logo – upload one (the prompt on the Look tab includes your sources).": "Own picture: instead of the logo – upload one (the prompt on the Look tab includes your sources).",
   "Button name, e.g. PS5 on/off": "Button name, e.g. PS5 on/off",
   "Button for this source": "Button for this source",
-  "Pick a source on the remote: the TV screen goes one level deeper – big logo, the TV's status, on/off, mouse and these buttons. Hold Back for the sources again.": "Pick a source on the remote: the TV screen goes one level deeper – big logo, the TV's status, on/off, mouse and these buttons. Hold Back for the sources again."
+  "Pick a source on the remote: the TV screen goes one level deeper – big logo, the TV's status, on/off, mouse and these buttons. Hold Back for the sources again.": "Pick a source on the remote: the TV screen goes one level deeper – big logo, the TV's status, on/off, mouse and these buttons. Hold Back for the sources again.",
+  "Clock (time, date, weather)": "Clock (time, date, weather)",
+  "Values in one tile (prices)": "Values in one tile (prices)",
+  "Now playing (Spotify, …)": "Now playing (Spotify, …)",
+  "Clock": "Clock",
+  "Prices": "Prices",
+  "Now playing": "Now playing",
+  "Choose up to 6 values": "Choose up to 6 values",
+  "values": "values",
+  "(optional)": "(optional)"
  },
  "remote": {
   "Terug": "Back",
@@ -288,6 +297,27 @@
   "Nat": "Wet",
   "Bronnen": "Sources",
   "Aan/uit": "On/off",
-  "Pijltjes en OK gaan naar de TV · lang Terug = bronnen": "Arrows and OK go to the TV · hold Back = sources"
+  "Pijltjes en OK gaan naar de TV · lang Terug = bronnen": "Arrows and OK go to the TV · hold Back = sources",
+  "zondag": "Sunday",
+  "maandag": "Monday",
+  "dinsdag": "Tuesday",
+  "woensdag": "Wednesday",
+  "donderdag": "Thursday",
+  "vrijdag": "Friday",
+  "zaterdag": "Saturday",
+  "januari": "January",
+  "februari": "February",
+  "maart": "March",
+  "april": "April",
+  "mei": "May",
+  "juni": "June",
+  "juli": "July",
+  "augustus": "August",
+  "september": "September",
+  "oktober": "October",
+  "november": "November",
+  "december": "December",
+  "Nu speelt": "Now playing",
+  "geen wifi": "no Wi-Fi"
  }
 }

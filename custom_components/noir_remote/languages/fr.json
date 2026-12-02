@@ -181,7 +181,16 @@
   "Own picture: instead of the logo – upload one (the prompt on the Look tab includes your sources).": "Image personnelle : à la place du logo – importe-en une (le prompt de l'onglet Apparence inclut tes sources).",
   "Button name, e.g. PS5 on/off": "Nom du bouton, ex. PS5 marche/arrêt",
   "Button for this source": "Bouton pour cette source",
-  "Pick a source on the remote: the TV screen goes one level deeper – big logo, the TV's status, on/off, mouse and these buttons. Hold Back for the sources again.": "Choisis une source sur la télécommande : l'écran TV descend d'un niveau – grand logo, état de la TV, marche/arrêt, souris et ces boutons. Appui long sur Retour = de nouveau les sources."
+  "Pick a source on the remote: the TV screen goes one level deeper – big logo, the TV's status, on/off, mouse and these buttons. Hold Back for the sources again.": "Choisis une source sur la télécommande : l'écran TV descend d'un niveau – grand logo, état de la TV, marche/arrêt, souris et ces boutons. Appui long sur Retour = de nouveau les sources.",
+  "Clock (time, date, weather)": "Horloge (heure, date, météo)",
+  "Values in one tile (prices)": "Valeurs dans une tuile (cours)",
+  "Now playing (Spotify, …)": "En cours (Spotify, …)",
+  "Clock": "Horloge",
+  "Prices": "Cours",
+  "Now playing": "En cours",
+  "Choose up to 6 values": "Choisis jusqu'à 6 valeurs",
+  "values": "valeurs",
+  "(optional)": "(facultatif)"
  },
  "remote": {
   "Terug": "Retour",
@@ -288,6 +297,27 @@
   "Nat": "Mouillé",
   "Bronnen": "Sources",
   "Aan/uit": "Marche/arrêt",
-  "Pijltjes en OK gaan naar de TV · lang Terug = bronnen": "Flèches et OK vont à la TV · Retour long = sources"
+  "Pijltjes en OK gaan naar de TV · lang Terug = bronnen": "Flèches et OK vont à la TV · Retour long = sources",
+  "zondag": "dimanche",
+  "maandag": "lundi",
+  "dinsdag": "mardi",
+  "woensdag": "mercredi",
+  "donderdag": "jeudi",
+  "vrijdag": "vendredi",
+  "zaterdag": "samedi",
+  "januari": "janvier",
+  "februari": "février",
+  "maart": "mars",
+  "april": "avril",
+  "mei": "mai",
+  "juni": "juin",
+  "juli": "juillet",
+  "augustus": "août",
+  "september": "septembre",
+  "oktober": "octobre",
+  "november": "novembre",
+  "december": "décembre",
+  "Nu speelt": "En cours",
+  "geen wifi": "pas de Wi-Fi"
  }
 }
