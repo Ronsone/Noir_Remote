@@ -110,8 +110,6 @@ A screen only works once it has a tile on **Home** – e.g. add a tile *Audio sc
 
 **Info tiles and the internet.** The remote only talks to Home Assistant; the data comes from the integrations you already have there. *Weather* needs a weather integration (Met.no and most others fetch from the internet – a local weather station works without). *Calendar* works fully offline with Home Assistant's **Local Calendar**; Google or CalDAV calendars need the internet. *Value* shows any number sensor – crypto and stock prices come from online integrations, energy or temperature sensors are local. The 24-hour change and the line come from Home Assistant's history (recorder).
 
-**NOIR on your phone** (proof of concept): Home Assistant gets a sidebar item **NOIR** – the remote's own screens, running in your browser (the same screen code, built to WebAssembly). Your tiles, lights, scenes and TV sources work there with your own Home Assistant rights; the weather, calendar and value tiles too. Audio and Airco stay on the remote for now. In the Builder the phone shows up as the device *noir-phone*, so it can have its own home screen.
-
 **More NOIR devices** (e.g. a wall panel next to your remote): each one shows up at the top of the Builder by itself, with its board and screen size. Pick one and give it its own home screen – a device starts with the tiles of your first remote and gets its own list as soon as you change something. Tiles come in three sizes (**Half**, **Full**, **Large**); the preview shows the device's real grid. What a device can't do is hidden for it: infrared (TV keys, airco by IR), the battery modes. Lights, scenes, TV, audio and airco are shared by all devices. **Update** updates every NOIR device one after the other, then NOIR Remote itself. And when a remote gets a new release another way (Home Assistant's own update, for example), NOIR Remote downloads the same version of itself and asks for a restart.
 
 <details><summary><b>Screenshots of every tab</b></summary>
@@ -131,6 +129,8 @@ Your screens and settings stay.
 *NOIR Builder → Remote → Updates* → **Update**. One button for everything – it checks first and only does what is needed:
 - **the remote** downloads its new firmware itself and restarts;
 - **NOIR Remote in Home Assistant** (the Builder and the link to your remotes) is updated through HACS, then Home Assistant restarts and the Builder reloads by itself. No new version = no restart.
+
+Every NOIR device has its own firmware and version (the remote 0.7.x, the wall panel 0.1.x): a change for the remote does not touch the wall panel, and the other way round. The app (NOIR Builder) is one, for all devices.
 
 **Stable** (default) gets released versions only. **Test** gets the newest build first – for testers; its version ends in *beta* (e.g. `0.7.4-beta.31`), so you always see you are on a test build. Switch back to Stable any time. To test new Builder features too, a test build can come with a pre-release of the app: in HACS open NOIR Remote → ⋮ → *Redownload*, turn on *show beta versions* and pick it.
 (You can still update the usual way too: *Settings → Updates* in Home Assistant.)
