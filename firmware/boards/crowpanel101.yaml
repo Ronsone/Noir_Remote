@@ -88,6 +88,8 @@ output:
 light:
   - platform: monochromatic
     id: display_backlight
+    name: "Display backlight"   # in Home Assistant (diagnostics): is the backlight on when the screen is black?
+    entity_category: diagnostic
     output: backlight_pwm
     default_transition_length: 200ms
     restore_mode: ALWAYS_OFF
