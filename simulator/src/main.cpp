@@ -439,10 +439,16 @@ static void demo_cb(lv_timer_t *tm) {
       static JsonDocument wall;
       deserializeJson(wall, R"([{"t":"ticker","label":"Koersen","size":"L","ents":["sensor.btc","sensor.eth","sensor.aex","sensor.sp500"]},
         {"t":"clock","size":"L","entity":"weather.home"},{"t":"media","label":"Spotify","size":"L","entity":"media_player.spotify"},
-        {"t":"calendar","label":"Agenda","size":"L","entity":"calendar.home"},{"t":"lamps","label":"Verlichting","size":"L"},
+        {"t":"calendar","label":"Agenda","size":"X","entity":"calendar.home"},{"t":"lamps","label":"Verlichting","size":"L"},
         {"t":"action","label":"TV","icon":"noir:tv","fn":"tv","size":"S"},{"t":"action","label":"Alles uit","icon":"mdi:power","fn":"alloff","size":"S"}])");
       info::calendar()["calendar.home"] = {{"Vandaag", "22:00", "Voetbal kijken", ""}, {"Morgen", "08:30", "Tandarts", ""},
-                                           {"vr 4 dec", "18:00", "Etentje bij Sam", ""}, {"za 5 dec", "", "Sinterklaas", ""}};
+                                           {"vr 4 dec", "18:00", "Etentje bij Sam", ""}, {"za 5 dec", "", "Sinterklaas", ""},
+                                           {"ma 7 dec", "09:00", "Werk - kwartaaloverleg", ""}};
+      lamps().clear();
+      for (auto x : {std::make_pair("Woonkamer", 178), std::make_pair("Eettafel", 102), std::make_pair("Keuken", -2), std::make_pair("Hal", -2)}) {
+        Lamp l; l.name_s = x.first; l.entity_ref = std::string("light.") + x.first; l.dim = true;
+        l.state = x.second == -2 ? "off" : "on"; l.bri = x.second; lamps().push_back(l);
+      }
       const char *n[] = {"BTC", "ETH", "AEX", "S&P 500"}, *v[] = {"\xE2\x82\xAC 91.240", "\xE2\x82\xAC 3.312", "931,4", "6.402"}, *c[] = {"+2,1%", "+1,4%", "-0,3%", "+0,6%"};
       const char *e[] = {"sensor.btc", "sensor.eth", "sensor.aex", "sensor.sp500"};
       for (int i = 0; i < 4; i++) { info::Value x; x.known = true; x.name = n[i]; x.text = v[i]; x.change = c[i]; x.trend = c[i][0] == '-' ? -1 : 1; info::values()[e[i]] = x; }
