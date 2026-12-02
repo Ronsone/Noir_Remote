@@ -89,21 +89,31 @@ class NoirData:
     async def tell_all(self, action: str, data: dict) -> None:
         """ESPHome action noir_<action> on every NOIR device that has it."""
         for dev in self.names():
-            svc = f"{dev.replace('-', '_')}_noir_{action}"
-            if self.hass.services.has_service("esphome", svc):
-                try:
-                    await self.hass.services.async_call("esphome", svc, data, blocking=False)
-                except Exception as err:  # noqa: BLE001
-                    _LOGGER.warning("Could not reach NOIR device %s (%s): %s", dev, action, err)
+            await self.tell(dev, action, data)
 
-    def update_url(self) -> str:
-        return UPDATE_URLS.get(self.model.get("channel", "stable"), "")
+    async def tell(self, dev: str, action: str, data: dict) -> None:
+        svc = f"{dev.replace('-', '_')}_noir_{action}"
+        if self.hass.services.has_service("esphome", svc):
+            try:
+                await self.hass.services.async_call("esphome", svc, data, blocking=False)
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.warning("Could not reach NOIR device %s (%s): %s", dev, action, err)
+
+    def update_url(self, device: str = "") -> str:
+        """Where a device gets its updates: "" = the URL built into its firmware (stable). Each board has its own
+        firmware, so the test channel of a board other than the Rev6 lives in its own folder (firmware/<folder>/beta)."""
+        url = UPDATE_URLS.get(self.model.get("channel", "stable"), "")
+        if device and device != self.device and device not in self.devices:
+            return ""   # board not known yet (it reports it with its first config fetch): keep its own built-in URL
+        folder = BOARDS.get(self.info(device).get("board", ""), {}).get("folder", "") if device else ""
+        return url.replace("/firmware/", f"/firmware/{folder}/") if url and folder else url
 
     async def save(self, model: dict) -> None:
         old_url = self.update_url()
         self.model = normalize(model)
         if self.update_url() != old_url:   # other update channel: tell every device right away
-            await self.tell_all("channel", {"url": self.update_url()})
+            for dev in self.names():   # each device its own channel URL (its board's firmware)
+                await self.tell(dev, "channel", {"url": self.update_url(dev)})
         self.version = dt_util.now().isoformat(timespec="seconds")
         await self._store()
         # every device fetches its new screens (ESPHome action noir_reload); offline ones do it within 15 min
@@ -359,7 +369,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             [StaticPathConfig(STATIC, os.path.join(os.path.dirname(__file__), "frontend"), cache_headers=False)])
     from .config_flow import ha_host
     entry.async_on_unload(follow.start(hass, lambda: hass.data[DOMAIN].names()))   # the app follows the remotes' release
-    entry.async_on_unload(link.start(hass, nd.device, ha_host, nd.key, lambda: hass.data[DOMAIN].update_url()))   # the remote links itself
+    entry.async_on_unload(link.start(hass, nd.device, ha_host, nd.key, lambda dev: hass.data[DOMAIN].update_url(dev)))   # the remote links itself
     if PANEL not in hass.data.get("frontend_panels", {}):
         # cache-buster follows the file itself, so a new Builder always loads after an update
         js = os.path.join(os.path.dirname(__file__), "frontend", "noir-builder.js")

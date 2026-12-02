@@ -14,7 +14,7 @@ name: Firmware
 on:
   push:
     branches: [main]
-    paths: ["firmware/**", "site/**", ".github/workflows/firmware.yml"]
+    paths: ["firmware/**", "site/**", ".github/workflows/firmware.yml"]   # (both devices: noir-remote, noir-wall)
   release:
     types: [published]
   workflow_dispatch:   # publish the newest build to the test channel (stable stays the latest release)
@@ -64,6 +64,7 @@ jobs:
           echo "NOIR_VERSION=$version" >> "$GITHUB_ENV"
           echo "NOIR_STABLE=$stable" >> "$GITHUB_ENV"
           esphome -s version "$version" compile firmware/noir-remote.yaml
+          esphome -s version "$version" compile firmware/noir-wall.yaml   # the wall panel (CrowPanel 10.1", ESP32-P4)
       - name: Site and manifests (stable + test)
         env:
           GH_TOKEN: ${{ github.token }}
@@ -73,9 +74,9 @@ jobs:
             echo "::error::Release tag ${{ github.event.release.tag_name }} does not match firmware version v$version"; exit 1
           fi
           build=firmware/.esphome/build/noir-remote/build
-          manifest() {   # dir version
+          manifest() {   # dir version [chip family]
             md5=$(md5sum "$1/firmware.ota.bin" | cut -d' ' -f1)
-            printf '{"name":"NOIR Remote","version":"%s","home_assistant_domain":"esphome","new_install_prompt_erase":true,"builds":[{"chipFamily":"ESP32-S3","ota":{"path":"firmware.ota.bin","md5":"%s","summary":"NOIR Remote %s","release_url":"https://github.com/${{ github.repository }}/releases"},"parts":[{"path":"firmware.factory.bin","offset":0}]}]}' "$2" "$md5" "$2" > "$1/manifest.json"
+            printf '{"name":"NOIR Remote","version":"%s","home_assistant_domain":"esphome","new_install_prompt_erase":true,"builds":[{"chipFamily":"%s","ota":{"path":"firmware.ota.bin","md5":"%s","summary":"NOIR Remote %s","release_url":"https://github.com/${{ github.repository }}/releases"},"parts":[{"path":"firmware.factory.bin","offset":0}]}]}' "$2" "${3:-ESP32-S3}" "$md5" "$2" > "$1/manifest.json"
           }
           mkdir -p out/firmware/beta
           cp -r site/. out/
@@ -98,7 +99,23 @@ jobs:
             echo "No release yet: stable = this build"
             cp out/firmware/beta/firmware.* out/firmware/ && manifest out/firmware "$version"
           fi
-          cat out/firmware/manifest.json; echo; cat out/firmware/beta/manifest.json
+          # the wall panel (firmware/wall/ and firmware/wall/beta/; release assets wall-firmware.*.bin)
+          wbuild=firmware/.esphome/build/noir-wall/build
+          mkdir -p out/firmware/wall/beta wall
+          cp $wbuild/firmware.ota.bin $wbuild/firmware.factory.bin out/firmware/wall/beta/
+          manifest out/firmware/wall/beta "$version" ESP32-P4
+          cp $wbuild/firmware.ota.bin wall/wall-firmware.ota.bin && cp $wbuild/firmware.factory.bin wall/wall-firmware.factory.bin
+          if [ "$NOIR_STABLE" = "true" ]; then
+            cp out/firmware/wall/beta/firmware.* out/firmware/wall/ && manifest out/firmware/wall "$version" ESP32-P4
+            gh release upload "v$version" wall/wall-firmware.ota.bin wall/wall-firmware.factory.bin --clobber
+          elif tag=$(gh release view --json tagName -q .tagName 2>/dev/null) && gh release download "$tag" -p 'wall-firmware.*.bin' -D wall/rel 2>/dev/null; then
+            cp wall/rel/wall-firmware.ota.bin out/firmware/wall/firmware.ota.bin && cp wall/rel/wall-firmware.factory.bin out/firmware/wall/firmware.factory.bin
+            manifest out/firmware/wall "${tag#v}" ESP32-P4
+          else
+            echo "No wall release yet: its stable = this build"
+            cp out/firmware/wall/beta/firmware.* out/firmware/wall/ && manifest out/firmware/wall "$version" ESP32-P4
+          fi
+          cat out/firmware/manifest.json; echo; cat out/firmware/beta/manifest.json; echo; cat out/firmware/wall/manifest.json
       - name: Pre-release for testers   # the app (NOIR Builder) for HACS with "show beta versions"; never the stable
         if: inputs.prerelease && env.NOIR_STABLE != 'true'
         env:
@@ -106,7 +123,7 @@ jobs:
         run: |
           gh release create "v$NOIR_VERSION" --target "$GITHUB_SHA" --prerelease --title "NOIR Remote $NOIR_VERSION (test)" \
             --notes "Test version - stable stays the latest release. App: HACS > NOIR Remote > Redownload > show beta versions. Firmware: NOIR Builder > Remote > Test." \
-            out/firmware/beta/firmware.ota.bin out/firmware/beta/firmware.factory.bin
+            out/firmware/beta/firmware.ota.bin out/firmware/beta/firmware.factory.bin wall/wall-firmware.ota.bin wall/wall-firmware.factory.bin
       - uses: actions/upload-pages-artifact@v3
         with:
           path: out

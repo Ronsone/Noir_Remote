@@ -39,7 +39,7 @@ def _devices(hass: HomeAssistant, primary: str) -> list[str]:
     return out
 
 
-def start(hass: HomeAssistant, device: str, host_of, key: str, update_url=lambda: ""):
+def start(hass: HomeAssistant, device: str, host_of, key: str, update_url=lambda dev: ""):
     """Start the link loop for every NOIR device. Returns the function that stops it."""
     sent: set[str] = set()
     busy: set[str] = set()
@@ -104,7 +104,7 @@ def start(hass: HomeAssistant, device: str, host_of, key: str, update_url=lambda
             chan = f"{slug}_noir_channel"
             if chan not in sent and hass.services.has_service(ESPHOME, chan):
                 sent.add(chan)
-                hass.async_create_task(hass.services.async_call(ESPHOME, chan, {"url": update_url()}, blocking=False))
+                hass.async_create_task(hass.services.async_call(ESPHOME, chan, {"url": update_url(dev)}, blocking=False))
 
     tick()
     return async_track_time_interval(hass, tick, INTERVAL)
