@@ -960,7 +960,11 @@ inline void home_build(lv_obj_t *layer_obj, const Fonts &f, const ImageSet &bl, 
     else top = 40;   // low screen (e.g. 320 x 240): title only, the tiles move up
   }
   // the settings button: on a big screen up in the (empty) status bar, else top right above the tiles
-  lv_obj_t *tw = L.big ? btn(layer_obj, L.wd - 44, 0, 32, 28, SETTINGS) : btn(body, L.full - 32, 0, 32, 32, SETTINGS);
+  // (on the layer it outlives the body: the one of the previous build goes first, else every rebuild adds one)
+  static lv_obj_t *gear = nullptr;
+  if (gear != nullptr && lv_obj_is_valid(gear)) lv_obj_delete(gear);
+  gear = nullptr;
+  lv_obj_t *tw = L.big ? (gear = btn(layer_obj, L.wd - 44, 0, 32, 28, SETTINGS)) : btn(body, L.full - 32, 0, 32, 32, SETTINGS);
   if (f.ico != nullptr) {
     lv_obj_t *i = lv_label_create(tw);
     lv_label_set_text(i, ICO_COG);
