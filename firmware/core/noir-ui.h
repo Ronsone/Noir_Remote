@@ -665,6 +665,32 @@ inline void calendar_tile(lv_obj_t *b, const std::string &e, int w, int h, const
   label(b, x.title.c_str(), 12, h - 25, w - 24, f.f14, TEXT2);
 }
 
+// A thin line of a value's history (the last 24 hours, info.py) in colour c at x, y (unscaled), w x h
+inline lv_obj_t *spark(lv_obj_t *b, const std::vector<float> &hist, int x, int y, int w, int h, uint32_t c) {
+#if LV_USE_LINE
+  if (hist.size() < 2 || w < 8 || h < 4) return nullptr;
+  const int n = std::min<int>(hist.size(), 64), off = hist.size() - n;
+  float lo = hist[off], hi = hist[off];
+  for (int i = off; i < (int) hist.size(); i++) { lo = std::min(lo, hist[i]); hi = std::max(hi, hist[i]); }
+  auto *pts = new lv_point_precise_t[n];
+  for (int i = 0; i < n; i++) {
+    pts[i].x = sc(i * w / (n - 1));
+    pts[i].y = sc(hi > lo ? (int) lroundf((hi - hist[off + i]) * (h - 2) / (hi - lo)) + 1 : h / 2);
+  }
+  lv_obj_t *ln = lv_line_create(b);
+  lv_line_set_points(ln, pts, n);
+  lv_obj_set_pos(ln, sc(x), sc(y));
+  lv_obj_set_style_line_width(ln, std::max(1, sc(2) / 2 + 1), 0);
+  lv_obj_set_style_line_color(ln, k(c), 0);
+  lv_obj_set_style_line_rounded(ln, true, 0);
+  lv_obj_remove_flag(ln, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_add_event_cb(ln, [](lv_event_t *ev) { delete[] (lv_point_precise_t *) lv_event_get_user_data(ev); }, LV_EVENT_DELETE, pts);
+  return ln;
+#else
+  return nullptr;
+#endif
+}
+
 // Value: name and change on top, the value large; W/L also draw its history as a line
 inline void value_tile(lv_obj_t *b, const std::string &e, const char *name, int w, int h, const Fonts &f) {
   auto it = info::values().find(e);
@@ -678,26 +704,10 @@ inline void value_tile(lv_obj_t *b, const std::string &e, const char *name, int 
   }
   lv_obj_t *v = label(b, ok ? x->text.c_str() : "\xE2\x80\x94", 12, h >= 70 ? 30 : 26, w - 24, f.f20, TEXT);
   if (f.f20 != nullptr) lv_obj_set_height(v, lv_font_get_line_height(f.f20));   // one line: cut with ... when too long
-#if LV_USE_LINE
-  if (ok && w >= 150 && x->history.size() >= 2) {   // a thin line of the last values, bottom right
-    const int n = std::min<int>(x->history.size(), 64), lw = std::min(140, w / 2), lh = std::max(18, std::min(40, h - 50));
-    float lo = x->history[0], hi = x->history[0];
-    for (float v : x->history) { lo = std::min(lo, v); hi = std::max(hi, v); }
-    auto *pts = new lv_point_precise_t[n];
-    for (int i = 0; i < n; i++) {
-      pts[i].x = sc(i * lw / (n - 1));
-      pts[i].y = sc(hi > lo ? (int) lroundf((hi - x->history[x->history.size() - n + i]) * (lh - 2) / (hi - lo)) + 1 : lh / 2);
-    }
-    lv_obj_t *ln = lv_line_create(b);
-    lv_line_set_points(ln, pts, n);
-    lv_obj_set_pos(ln, sc(w - 12 - lw), sc(h - 10 - lh));
-    lv_obj_set_style_line_width(ln, std::max(1, sc(2) / 2 + 1), 0);
-    lv_obj_set_style_line_color(ln, k(c), 0);
-    lv_obj_set_style_line_rounded(ln, true, 0);
-    lv_obj_remove_flag(ln, LV_OBJ_FLAG_CLICKABLE);
-    lv_obj_add_event_cb(ln, [](lv_event_t *ev) { delete[] (lv_point_precise_t *) lv_event_get_user_data(ev); }, LV_EVENT_DELETE, pts);
+  if (ok && w >= 150) {   // a thin line of the last values, bottom right
+    const int lw = std::min(140, w / 2), lh = std::max(18, std::min(40, h - 50));
+    spark(b, x->history, w - 12 - lw, h - 10 - lh, lw, lh, c);
   }
-#endif
 }
 
 // Tiles that show information instead of doing something (module Info fills them)
@@ -751,7 +761,7 @@ inline void clock_tile(lv_obj_t *b, const std::string &e, int w, int h, const Fo
   lv_obj_set_style_text_color(wl, k(MUTED), 0);
   lv_obj_align(row, LV_ALIGN_TOP_MID, 0, sc(y0 + lh + 24));
 }
-// Prices / values: up to 6 sensors in one tile, each "name   value  change"
+// Prices / values: up to 6 sensors in one tile, each "name   value  change", on big screens over a faint trend line
 inline void ticker_tile(lv_obj_t *b, JsonObjectConst it, const char *title, int w, int h, const Fonts &f) {
   int y = 12;
   caption(b, *title ? title : "Koersen", 16, y, w - 32, f);
@@ -767,12 +777,16 @@ inline void ticker_tile(lv_obj_t *b, JsonObjectConst it, const char *title, int 
     const info::Value *x = vi == info::values().end() ? nullptr : &vi->second;
     const bool ok = x != nullptr && x->known;
     const uint32_t c = !ok || x->trend == 0 ? MUTED : x->trend > 0 ? info::UP : info::DOWN;
-    const int ty = y + (rh - 18) / 2;
     const lv_font_t *rf = f.f14 != nullptr ? f.f14 : f.f12;
+    // big screens: the trend of the last 24 hours as a thin line under the row's text (the text moves up for it)
+    const int fh = rf != nullptr ? (int) (lv_font_get_line_height(rf) / lay().u) : 18;
+    const bool trend = ok && sc(w) >= 300 && x->history.size() >= 2 && rh - fh >= 12;
+    const int ty = trend ? y + 3 : y + (rh - 18) / 2;
     const int nw = w * 2 / 5 - 12;   // name 40 %, value + change 60 %, each on one line ("..." when too long)
     lv_obj_t *nl = label(b, ok ? x->name.c_str() : e.c_str(), 16, ty, nw, rf, TEXT);
     const std::string v = ok ? x->text + (x->change.empty() ? "" : "  " + x->change) : "\xE2\x80\x94";
     lv_obj_t *vl = label(b, v.c_str(), 16 + nw, ty, w - 32 - nw, rf, ok ? TEXT : MUTED);
+    if (trend) spark(b, x->history, 16, ty + fh + 1, w - 32, rh - (ty - y) - fh - 4, c);
     lv_obj_set_style_text_align(vl, LV_TEXT_ALIGN_RIGHT, 0);
     if (rf != nullptr) { lv_obj_set_height(nl, lv_font_get_line_height(rf)); lv_obj_set_height(vl, lv_font_get_line_height(rf)); }
     if (ok && x->trend != 0 && !x->change.empty()) lv_obj_set_style_text_color(vl, k(c), 0);
