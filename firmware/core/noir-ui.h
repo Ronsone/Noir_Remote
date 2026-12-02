@@ -96,7 +96,15 @@ inline int sc(int v) {   // dp -> px (special LVGL values such as LV_SIZE_CONTEN
 }
 inline int dp(int px) { return (int) lroundf(px / lay().u); }
 inline int panel_x() { return (lay().wd - 240) / 2; }   // dp: left edge of the 240 dp design column
-inline void img_scale(lv_obj_t *im) { if (lay().u != 1.0f) lv_image_set_scale(im, (uint32_t) lroundf(256 * lay().u)); }
+// Scaled / stretched images: on the ESP32-P4 wall panel (LVGL 9.6) they come out as stripes - seen on the CrowPanel: the
+// scaled tile icons and the stretched wallpaper were noise, text and plain shapes fine. There images are drawn at their
+// own size (your own pictures already come at the exact size) and the wallpaper is left out.
+#if defined(CONFIG_IDF_TARGET_ESP32P4)
+inline bool img_transform_ok() { return false; }
+#else
+inline bool img_transform_ok() { return true; }
+#endif
+inline void img_scale(lv_obj_t *im) { if (lay().u != 1.0f && img_transform_ok()) lv_image_set_scale(im, (uint32_t) lroundf(256 * lay().u)); }
 // cell of a tile grid: column width for n columns over width w (dp)
 inline int cell_w(int w, int n) { return (w - (n - 1) * COL_GAP) / n; }
 
@@ -376,7 +384,7 @@ inline lv_obj_t *layer_make(lv_obj_t *home, const ImageSet &bl) {
     lv_obj_set_pos(bg, 0, 0);
     lv_obj_set_style_image_opa(bg, 190, 0);   // a little darker: text stays readable
     lv_obj_remove_flag(bg, LV_OBJ_FLAG_CLICKABLE);
-  } else if (bl.wall != nullptr) {   // wallpaper
+  } else if (bl.wall != nullptr && ((lay().w == 240 && lay().h == 320) || img_transform_ok())) {   // wallpaper
     lv_obj_t *bg = lv_image_create(layer_obj);
     lv_image_set_src(bg, bl.wall);
     lv_obj_set_pos(bg, 0, 0);
@@ -702,7 +710,7 @@ inline void item_tile(lv_obj_t *body, JsonObjectConst it, int index, const Fonts
   int lx = 10;
   if (img_src != nullptr || !glyph.empty()) {
     lv_obj_t *i;
-    if (img_src != nullptr) { i = lv_image_create(b); lv_image_set_src(i, img_src); lv_image_set_scale(i, (uint32_t) lroundf(180 * lay().u)); }
+    if (img_src != nullptr) { i = lv_image_create(b); lv_image_set_src(i, img_src); if (img_transform_ok()) lv_image_set_scale(i, (uint32_t) lroundf(180 * lay().u)); }
     else { i = lv_label_create(b); lv_label_set_text(i, glyph.c_str()); if (f.ico != nullptr) lv_obj_set_style_text_font(i, f.ico, 0);
            lv_obj_set_style_text_color(i, k(TEXT2), 0); }
     lv_obj_align(i, LV_ALIGN_LEFT_MID, sc(8), 0);
@@ -1114,7 +1122,7 @@ inline void tvnow_fill() {
   } else if (a != nullptr && logo_src(a->logo) != nullptr) {
     lv_obj_t *im = lv_image_create(body);
     lv_image_set_src(im, logo_src(a->logo));
-    lv_image_set_scale(im, (uint32_t) lroundf(256 * 2.0f * lay().u));   // the logo twice as big
+    if (img_transform_ok()) lv_image_set_scale(im, (uint32_t) lroundf(256 * 2.0f * lay().u));   // the logo twice as big
     lv_obj_set_pos(im, sc(W / 2) - sc(24), sc(22 + vh / 2) - sc(24));
     lv_obj_remove_flag(im, LV_OBJ_FLAG_CLICKABLE);
   }

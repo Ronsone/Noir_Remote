@@ -108,3 +108,10 @@ touchscreen:
     reset_pin: GPIO40
     interrupt_pin: GPIO42
     update_interval: 20ms
+
+# The USB-C port is a USB-serial chip (CH340) on UART0: logs over USB, and the installer can set the Wi-Fi right after
+# flashing (Improv) - no setup network needed.
+logger:
+  hardware_uart: UART0
+
+improv_serial:

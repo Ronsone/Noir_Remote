@@ -34,6 +34,7 @@ inline void device(const char *name, const char *board, int w, int h, bool touch
     if (p.first) c += (c.empty() ? "" : ",") + std::string(p.second);
   app().who = std::string("&d=") + name + "&b=" + board + "&w=" + std::to_string(w) + "&h=" + std::to_string(h) + "&c=" + c;
   noir::layout_init(w, h);   // columns and scale follow the screen
+  app().battery = battery;
 }
 inline void start(const std::string &host, const std::string &key) {   // host + key: kept in flash (noir_setup)
   static Airco airco;
