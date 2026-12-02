@@ -47,6 +47,7 @@ What comes next – updating locally through Home Assistant, more remotes, Itali
 
 **You need:** an OpenRemote Rev6 with a USB-C cable that carries data (not a charge-only cable) · Home Assistant with [HACS](https://hacs.xyz) · a PC or Mac with Chrome or Edge.
 No programming, no files, no keys to copy.
+NOIR runs on the **OpenRemote Rev6** (ESP32-S3). Older OMOTE / OpenRemote boards (Rev4 and earlier, the original ESP32 without PSRAM) are not supported.
 
 ### 1 · Home Assistant
 1. Click this button – it opens HACS in your own Home Assistant with NOIR Remote filled in:
