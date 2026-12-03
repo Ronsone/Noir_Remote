@@ -191,7 +191,8 @@
   "Choose up to 6 values": "Elige hasta 6 valores",
   "values": "valores",
   "(optional)": "(opcional)",
-  "Lamps on Home (tap = on/off)": "Lámparas en Home (tocar = encender/apagar)",
+  "Lamps on Home (tap = on/off · hold = dim)": "Lámparas en Home (tocar = encender/apagar · mantener = atenuar)",
+  "Calendar (tap = week / month)": "Calendario (tocar = semana / mes)",
   "Add lamps on the Lights tab": "Añade lámparas en la pestaña Luces",
   "Extra large": "Extra grande",
   "No events": "Sin eventos"
@@ -322,6 +323,10 @@
   "november": "noviembre",
   "december": "diciembre",
   "Nu speelt": "Reproduciendo",
-  "geen wifi": "sin Wi-Fi"
+  "geen wifi": "sin Wi-Fi",
+  "Hele dag": "Todo el día",
+  "Sluiten": "Cerrar",
+  "Week": "Semana",
+  "Maand": "Mes"
  }
 }

@@ -23,6 +23,11 @@ struct Home : Module {
     const std::string fn = it["fn"] | "";
     const std::string e = it["entity"] | "";
     const std::string t = it["t"] | "";
+    if (t == "calendar" && !e.empty()) {   // the calendar screen: week / month (module Calendar)
+      noir::show_screen(noir::S_CAL);
+      noir::calv::open(e);
+      return;
+    }
     if (noir::info_tile(t)) return;   // info tiles only show (module Info)
     if (!fn.empty()) {
       const int a = fn_action(fn);
@@ -52,9 +57,10 @@ struct Home : Module {
     }
     switch (a) {
       case noir::HOME: noir::show_screen(noir::S_HOME); return true;
-      case noir::BACK:   // Back closes an open pop-up first (skin list, lamp dimmer)
+      case noir::BACK:   // Back closes an open pop-up first (skin list, lamp dimmer, a calendar day)
         if (noir::choice().over != nullptr) { noir::choice_close(); return true; }
         if (noir::dimmer().over != nullptr) { noir::dimmer_close(); return true; }
+        if (noir::calv::ui().over != nullptr) { noir::calv::close(); return true; }
         if (noir::st().cur_screen != noir::S_HOME) noir::show_screen(noir::S_HOME);
         return true;
       case noir::SETTINGS: noir::show_screen(noir::S_SETTINGS); return true;
