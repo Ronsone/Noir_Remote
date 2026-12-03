@@ -1792,6 +1792,10 @@ inline bool lamps_from_items(JsonArrayConst items) {
     a.name_s = it["label"] | e;
     a.dim = a.entity_ref.rfind("light.", 0) == 0 && (it["dim"] | true);
     for (const Lamp &o : lamps()) if (o.entity_ref == a.entity_ref) { a.state = o.state; a.bri = o.bri; }
+    if (is_new.size() < lamps().size() && lamps()[is_new.size()].entity_ref == a.entity_ref) {   // same place: keep its
+      a.home_state = lamps()[is_new.size()].home_state;                                         // row in a lamps tile on
+      a.home_dot = lamps()[is_new.size()].home_dot;                                             // Home (no rebuild of Home)
+    }
     is_new.push_back(a);
     if (is_new.size() >= 12) break;
   }
