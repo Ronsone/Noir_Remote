@@ -2193,9 +2193,16 @@ inline void evaluate_() {
   Request &q = a();
   if (q.status == 200 && q.buf != nullptr && q.len > 0) {
     JsonDocument doc;
-    if (!deserializeJson(doc, q.buf, q.len)) {
+    const DeserializationError err = deserializeJson(doc, q.buf, q.len);
+#ifdef ESP_PLATFORM
+    if (err) ESP_LOGW("noir", "States: answer not readable (%s, %u bytes)", err.c_str(), (unsigned) q.len);
+#endif
+    if (!err) {
       for (Lamp &l : lamps()) {
         JsonArrayConst v = doc[l.entity_ref];
+#ifdef ESP_PLATFORM
+        if (v.isNull() && q.url.find(l.entity_ref) != std::string::npos) ESP_LOGW("noir", "States: no state for %s", l.entity_ref.c_str());
+#endif
         if (v.isNull()) continue;
         l.state = v[0] | "";
         l.bri = v[1] | -1;
@@ -2206,6 +2213,9 @@ inline void evaluate_() {
   }
 #ifdef ESP_PLATFORM
   if (q.buf != nullptr) heap_caps_free(q.buf);
+#endif
+#ifdef ESP_PLATFORM
+  if (q.status != 200) ESP_LOGW("noir", "States: HTTP %d", q.status);
 #endif
   q.buf = nullptr;
   q.len = 0;
