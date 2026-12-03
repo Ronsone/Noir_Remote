@@ -493,6 +493,7 @@ class NoirBuilder extends HTMLElement {
       const ent = t.opens === "toggle" ? `<input list="dl-toggle" ${at(i)} data-f="entity" value="${esc(t.entity)}" placeholder="light.… / switch.…">`
         : t.opens === "run" ? `<input list="dl-run" ${at(i)} data-f="entity" value="${esc(t.entity)}" placeholder="scene.… / script.…">`
         : t.opens === "ticker" ? `<span class="muted">${(t.ents || []).filter(Boolean).length} / 6 ${L("values")}</span>`
+        : ["media", "weather", "calendar", "clock"].includes(t.opens) ? this._sel("entity", t.entity, INFO[t.opens], at(i), t.opens === "clock" ? L("(optional)") : L("— choose —"))   // a short list: pick it (a text field hides the others once one is filled in)
         : INFO[t.opens] ? `<input list="dl-${t.opens}" ${at(i)} data-f="entity" value="${esc(t.entity)}" placeholder="${INFO[t.opens][0]}.…${t.opens === "clock" ? " " + L("(optional)") : ""}">`
         : `<span class="muted">—</span>`;
       const size = [["half", L("Half")], ["full", L("Full")], ["large", L("Large")], ["xlarge", L("Extra large")]].map(([k, l]) => `<option value="${k}" ${(t.size || "half") === k ? "selected" : ""}>${l}</option>`).join("");
