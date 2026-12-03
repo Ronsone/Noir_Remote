@@ -3,7 +3,8 @@
 - NOIR Builder (sidebar panel): build the screens of the remote
 - GET /api/noir_remote/config?k=<key>&d=<device>&b=<board>&w=&h=&c=<caps>   configuration for one NOIR device (JSON);
   the device says who it is, so each one gets its own home screen (firmware before 0.7.6 sends only k)
-- GET /api/noir_remote/states?k=<key>&e=a,b   states of lamps / TV for the remote; e=i:weather.x gives an info tile
+- GET /api/noir_remote/states?k=<key>&e=a,b   states of lamps / TV for the remote; e=i:weather.x gives an info tile,
+  e=c:calendar.x~m~0 the calendar screen (a week or month)
   (weather, calendar, value - see info.py)
 Removing the integration never deletes your screens: they stay in .storage/noir_remote until you delete that file.
 """
@@ -213,6 +214,10 @@ class StatesView(HomeAssistantView):
         for e in request.query.get("e", "").split(",")[:40]:
             if e.startswith("i:"):   # info tile (weather / calendar / value): a ready-made object
                 if (obj := await noir_info.info(hass, e[2:].strip(), nd.model.get("lang", "nl"))):
+                    out[e] = obj
+                continue
+            if e.startswith("c:"):   # the calendar screen: a week or a month (info.cal_view)
+                if (obj := await noir_info.cal_view(hass, e[2:].strip(), nd.model.get("lang", "nl"))):
                     out[e] = obj
                 continue
             st = hass.states.get(e.strip()) if e.strip() else None

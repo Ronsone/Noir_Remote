@@ -191,7 +191,8 @@
   "Choose up to 6 values": "Choose up to 6 values",
   "values": "values",
   "(optional)": "(optional)",
-  "Lamps on Home (tap = on/off)": "Lamps on Home (tap = on/off)",
+  "Lamps on Home (tap = on/off · hold = dim)": "Lamps on Home (tap = on/off · hold = dim)",
+  "Calendar (tap = week / month)": "Calendar (tap = week / month)",
   "Add lamps on the Lights tab": "Add lamps on the Lights tab",
   "Extra large": "Extra large",
   "No events": "No events"

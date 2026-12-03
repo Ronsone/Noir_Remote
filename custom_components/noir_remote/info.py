@@ -18,7 +18,7 @@ from homeassistant.util import dt as dt_util
 
 _LOGGER = logging.getLogger(__name__)
 TTL = 60          # seconds an answer is reused
-HOURS, DAYS, EVENTS, POINTS = 4, 5, 8, 24
+HOURS, DAYS, EVENTS, POINTS = 4, 5, 16, 24
 
 _cache: dict[str, tuple] = {}   # key -> (time, object, state's last_updated)
 _hist: dict[str, tuple[float, list[float]]] = {}   # entity -> (time, the last 24 hours)
@@ -30,6 +30,13 @@ WEEKDAYS = {   # short weekday names, Monday first
     "de": ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"],
     "fr": ["lun", "mar", "mer", "jeu", "ven", "sam", "dim"],
     "es": ["lun", "mar", "mié", "jue", "vie", "sáb", "dom"],
+}
+MONTHS_FULL = {
+    "nl": ["januari", "februari", "maart", "april", "mei", "juni", "juli", "augustus", "september", "oktober", "november", "december"],
+    "en": ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"],
+    "de": ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"],
+    "fr": ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre", "octobre", "novembre", "décembre"],
+    "es": ["enero", "febrero", "marzo", "abril", "mayo", "junio", "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre"],
 }
 MONTHS = {
     "nl": ["jan", "feb", "mrt", "apr", "mei", "jun", "jul", "aug", "sep", "okt", "nov", "dec"],
@@ -225,3 +232,72 @@ def _own_change(attrs) -> float | None:
         except ValueError:
             continue
     return None
+
+
+# ---- The calendar screen: a week or a month to page through ---------------------------------------------------------
+# The device asks "c:<entity>~w~<offset>" (week, 0 = this one) or "c:<entity>~m~<offset>" (month) in its /states
+# request and gets the days laid out: {"t": "december 2026", "wd": ["ma", ...], "d": [[day of month, in this month,
+# today, [[time, title], ...]], ...]} - 7 days for a week, 42 (6 weeks from a Monday) for a month.
+WEEK_EV, MONTH_EV = 8, 4   # events per day sent (a month cell has little room)
+
+
+async def cal_view(hass: HomeAssistant, key: str, lang: str) -> dict:
+    hit = _cache.get("c|" + lang + "|" + key)
+    if hit and time.monotonic() - hit[0] < TTL:
+        return hit[1]
+    try:
+        out = await _cal_view(hass, key, lang)
+    except Exception as err:  # noqa: BLE001 - the screen shows "no events" rather than breaking the request
+        _LOGGER.debug("NOIR calendar view %s failed: %s", key, err)
+        out = hit[1] if hit else {}
+    _cache["c|" + lang + "|" + key] = (time.monotonic(), out, None)
+    return out
+
+
+def _add_months(d: date, n: int) -> date:
+    m = d.month - 1 + n
+    return date(d.year + m // 12, m % 12 + 1, 1)
+
+
+async def _cal_view(hass: HomeAssistant, key: str, lang: str) -> dict:
+    entity, mode, offset = (key.split("~") + ["w", "0"])[:3]
+    if hass.states.get(entity) is None:
+        return {}
+    try:
+        offset = max(-60, min(60, int(offset)))
+    except ValueError:
+        offset = 0
+    today = dt_util.now().date()
+    months = MONTHS.get(lang, MONTHS["en"])
+    if mode == "m":
+        first = _add_months(today.replace(day=1), offset)
+        start, n, per = first - timedelta(days=first.weekday()), 42, MONTH_EV
+        title = f"{MONTHS_FULL.get(lang, MONTHS_FULL['en'])[first.month - 1]} {first.year}"
+    else:
+        start, n, per = today - timedelta(days=today.weekday()) + timedelta(weeks=offset), 7, WEEK_EV
+        end = start + timedelta(days=6)
+        title = (f"{start.day} \u2013 {end.day} {months[end.month - 1]}" if start.month == end.month
+                 else f"{start.day} {months[start.month - 1]} \u2013 {end.day} {months[end.month - 1]}")
+        first = start
+    t0 = dt_util.start_of_local_day(start)
+    r = await hass.services.async_call("calendar", "get_events",
+                                       {"entity_id": entity, "start_date_time": t0, "end_date_time": t0 + timedelta(days=n)},
+                                       blocking=True, return_response=True)
+    days: list[list] = [[] for _ in range(n)]
+    for e in (r or {}).get(entity, {}).get("events", []) or []:
+        st, en, title_e = e.get("start"), e.get("end"), str(e.get("summary") or "")[:28]
+        if isinstance(st, str) and len(st) == 10:   # all day (maybe several days)
+            a, b = date.fromisoformat(st), date.fromisoformat(str(en)[:10])
+            for i in range(max(0, (a - start).days), min(n, (b - start).days)):
+                days[i].append(("", title_e))
+        elif (s0 := _local(st)) is not None:
+            i = (s0.date() - start).days
+            if 0 <= i < n:
+                days[i].append((f"{s0.hour:02d}:{s0.minute:02d}", title_e))
+    out = []
+    for i in range(n):
+        d = start + timedelta(days=i)
+        ev = sorted(days[i], key=lambda x: (x[0] != "", x[0]))   # all day first, then by time
+        out.append([d.day, 1 if d.month == first.month or mode != "m" else 0, 1 if d == today else 0,
+                    [[t or "\u00b7", ti] for t, ti in ev[:per]] + ([["+", str(len(ev) - per)]] if len(ev) > per else [])])
+    return {"t": title, "m": 1 if mode == "m" else 0, "wd": WEEKDAYS.get(lang, WEEKDAYS["en"]), "d": out}

@@ -191,7 +191,8 @@
   "Choose up to 6 values": "Bis zu 6 Werte wählen",
   "values": "Werte",
   "(optional)": "(optional)",
-  "Lamps on Home (tap = on/off)": "Lampen auf Home (Tippen = an/aus)",
+  "Lamps on Home (tap = on/off · hold = dim)": "Lampen auf Home (Tippen = an/aus · Halten = dimmen)",
+  "Calendar (tap = week / month)": "Kalender (Tippen = Woche / Monat)",
   "Add lamps on the Lights tab": "Füge Lampen im Reiter Licht hinzu",
   "Extra large": "Extra groß",
   "No events": "Keine Termine"
@@ -322,6 +323,10 @@
   "november": "November",
   "december": "Dezember",
   "Nu speelt": "Läuft gerade",
-  "geen wifi": "kein WLAN"
+  "geen wifi": "kein WLAN",
+  "Hele dag": "Ganztägig",
+  "Sluiten": "Schließen",
+  "Week": "Woche",
+  "Maand": "Monat"
  }
 }

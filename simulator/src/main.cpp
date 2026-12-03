@@ -237,6 +237,53 @@ extern "C" void noir_web_states(const char *json) {
   if (!t.isNull()) tv_status(t[0] | "", t[2] | "");
 }
 
+// Sample calendar screen (in the firmware module Calendar asks Home Assistant): today = Wednesday 2 December 2026
+static void demo_cal() {
+  calv::Data &d = calv::d();
+  d.wd = {"ma", "di", "wo", "do", "vr", "za", "zo"};
+  d.days.clear();
+  auto events = [](int m, int dom) {   // m: 11 Nov, 12 Dec, 13 Jan
+    std::vector<std::pair<std::string, std::string>> e;
+    if (m == 12 && dom == 2) e = {{"08:30", "Tandarts"}, {"12:00", "Lunch met Sanne"}, {"22:00", "Voetbal kijken"}};
+    if (m == 12 && dom == 3) e = {{"19:30", "Padel"}};
+    if (m == 12 && dom == 4) e = {{"09:00", "Werk - kwartaaloverleg"}, {"18:00", "Etentje bij Sam"}};
+    if (m == 12 && dom == 5) e = {{"\xC2\xB7", "Sinterklaas"}, {"14:00", "Pakjesavond oma"}};
+    if (m == 12 && dom == 9) e = {{"19:30", "Padel"}};
+    if (m == 12 && dom == 12) e = {{"\xC2\xB7", "Weekend weg"}};
+    if (m == 12 && dom == 13) e = {{"\xC2\xB7", "Weekend weg"}};
+    if (m == 12 && dom == 17) e = {{"10:00", "Kapper"}, {"15:00", "Oudergesprek"}, {"20:00", "Bandrepetitie"}, {"+", "2"}};
+    if (m == 12 && dom == 24) e = {{"\xC2\xB7", "Kerstavond"}};
+    if (m == 12 && (dom == 25 || dom == 26)) e = {{"\xC2\xB7", dom == 25 ? "Eerste kerstdag" : "Tweede kerstdag"}};
+    if (m == 12 && dom == 31) e = {{"\xC2\xB7", "Oudejaarsavond"}};
+    if (m == 13 && dom == 1) e = {{"\xC2\xB7", "Nieuwjaarsdag"}};
+    return e;
+  };
+  const int offset = d.offset;
+  if (d.month) {
+    d.title = offset == 0 ? "december 2026" : offset < 0 ? "november 2026" : "januari 2027";
+    for (int i = 0; i < 42; i++) {   // from Monday 30 November
+      calv::Day x;
+      const int m = i == 0 ? 11 : i <= 31 ? 12 : 13;
+      x.dom = i == 0 ? 30 : i <= 31 ? i : i - 31;
+      x.in = m == 12 || offset != 0;
+      x.today = offset == 0 && m == 12 && x.dom == 2;
+      if (offset == 0) x.ev = events(m, x.dom);
+      d.days.push_back(x);
+    }
+  } else {
+    d.title = "30 nov \xE2\x80\x93 6 dec";
+    for (int i = 0; i < 7; i++) {
+      calv::Day x;
+      x.dom = i == 0 ? 30 : i;
+      x.today = offset == 0 && i == 2;
+      if (offset == 0) x.ev = events(i == 0 ? 11 : 12, x.dom);
+      d.days.push_back(x);
+    }
+  }
+  d.known = true;
+  calv::show();
+}
+
 // ---------------------------------------------------------------- actions (as noirapp::action in the firmware)
 static void run_tile(int i) {
   JsonArrayConst items = g_home.as<JsonArrayConst>();
@@ -254,6 +301,7 @@ static void run_tile(int i) {
   else if (!fn.empty()) std::printf("[remote] tile %d: %s\n", i, fn.c_str());
   else {   // an entity tile (as module Home): scene/script run, light/switch toggle; info tiles only show
     const std::string e = items[i]["entity"] | "", t = items[i]["t"] | "";
+    if (t == "calendar" && !e.empty()) { show_screen(S_CAL); calv::fetch() = []() { demo_cal(); }; calv::open(e); return; }
     if (e.empty() || t == "weather" || t == "calendar" || t == "value") return;
     if (e.rfind("scene.", 0) == 0) ha_print("scene.turn_on", {{"entity_id", e}});
     else if (e.rfind("script.", 0) == 0) ha_print("script.turn_on", {{"entity_id", e}});
@@ -272,6 +320,7 @@ void action(int a) {
     }
     return;
   }
+  if (calv::action(a)) return;
   if (a >= ITEM) { run_tile(a - ITEM); return; }
   if (a >= AUDIO_SOURCE && a < AUDIO_SOURCE + audio::MAX_SOURCES) { audio::source_select(a - AUDIO_SOURCE); return; }
   if (a >= AIRCO_MODE && a < AIRCO_MODE + airco::MODES) { airco::mode(a - AIRCO_MODE); return; }
@@ -330,6 +379,8 @@ void action(int a) {
     case DIM_DONE: dimmer_close(); break;
     case BACK:
       if (choice().over != nullptr) choice_close();
+      else if (dimmer().over != nullptr) dimmer_close();
+      else if (calv::ui().over != nullptr) calv::close();
       else if (st().cur_screen == S_TVNOW) show_screen(S_TV);   // "Bronnen": back to the sources
       else if (st().cur_screen != S_HOME) show_screen(S_HOME);
       break;
@@ -421,7 +472,7 @@ static void demo_cb(lv_timer_t *tm) {
   static const S steps[] = {{HOME, "demo-01-home.bmp"}, {TV, "demo-02-tv.bmp"}, {LIGHTS, "demo-03-lights.bmp"},
                             {SCENES, "demo-04-scenes.bmp"}, {AUDIO, "demo-05-audio.bmp"}, {-1, "demo-05b-audio-bottom.bmp"},
                             {AIRCO, "demo-06-airco.bmp"}, {SETTINGS, "demo-07-settings.bmp"}, {KEYTEST, "demo-08-buttontest.bmp"},
-                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}, {-3, "demo-11-keyboard.bmp"}, {-4, "demo-12-vacuum.bmp"}, {-5, "demo-13-own-look.bmp"}, {-6, "demo-14-skin-obsidian.bmp"}, {-7, "demo-15-skin-custom-again.bmp"}, {-8, "demo-16-tv-driving.bmp"}, {-9, "demo-17-wall-tiles.bmp"}};
+                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}, {-3, "demo-11-keyboard.bmp"}, {-4, "demo-12-vacuum.bmp"}, {-5, "demo-13-own-look.bmp"}, {-6, "demo-14-skin-obsidian.bmp"}, {-7, "demo-15-skin-custom-again.bmp"}, {-8, "demo-16-tv-driving.bmp"}, {-9, "demo-17-wall-tiles.bmp"}, {-10, "demo-18-calendar-week.bmp"}, {-11, "demo-19-calendar-month.bmp"}, {-12, "demo-20-calendar-day.bmp"}, {-13, "demo-21-lamp-dimmer.bmp"}};
   const int n = sizeof(steps) / sizeof(steps[0]);
   if (step > 0) screenshot(steps[step - 1].file);
   if (step >= n) { lv_timer_delete(tm); std::exit(0); }
@@ -460,6 +511,10 @@ static void demo_cb(lv_timer_t *tm) {
       skin_choose(0);
       show_screen(S_HOME);
     }
+    else if (steps[step].action == -10) action(ITEM + 3);          // tap the calendar tile: this week
+    else if (steps[step].action == -11) action(CAL_MONTH);         // the month
+    else if (steps[step].action == -12) action(CAL_DAY + 17);      // tap 17 December
+    else if (steps[step].action == -13) { calv::close(); show_screen(S_HOME); dimmer_open(0); }   // hold a lamp on Home
     else if (steps[step].action == -8) {   // pick PS5 on the TV screen: the TV, driving it (with two buttons of its own)
       skin_choose(0);
       if (!tv_apps().empty()) tv_apps()[0].extra = {{"PS5 aan/uit", "switch.ps5"}, {"Rust", "script.ps5_rest"}};

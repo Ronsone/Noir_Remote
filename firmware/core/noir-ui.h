@@ -122,6 +122,8 @@ enum Action : int { BACK = 1, HOME = 100, TV = 101, AUDIO = 102, LIGHTS = 103, S
                    SET_WIFI = 131, SET_FULL = 132, SET_ECO = 133, DIM_DONE = 128,
                    AIRCO_POWER = 140, AIRCO_MIN = 141, AIRCO_PLUS = 142, AIRCO_FAN = 143, AIRCO_SWING = 144, AIRCO_UNIT = 147, KEYTEST = 160, TEST_RESET = 161, SCENE_ALL_OFF = 170,
                    AUDIO_NOW = 107 /* tap "now playing": play/pause */, AUDIO_POWER = 189,
+                   CAL_PREV = 190, CAL_NEXT = 191, CAL_TODAY = 192, CAL_WEEK = 193, CAL_MONTH = 194, CAL_CLOSE = 195,
+                   CAL_DAY = 4800 /* 4800+i: day i of the calendar screen (up to 42) */,
                    AUDIO_SOURCE = 4600 /* 4600+i: source i of the speaker */,
                    SCENE = 3000 /* 3000+i: scene i (NOIR Builder) */,
                    AIRCO_MODE = 150 /* 150-154 */,
@@ -142,7 +144,7 @@ struct ImageSet {
   const void *wall{nullptr}, *tv{nullptr}, *audio{nullptr}, *light{nullptr}, *scenes{nullptr};
 };
 
-enum Screen : int { S_HOME = 0, S_TV = 1, S_LIGHTS = 2, S_SETTINGS = 3, S_AIRCO = 4, S_TEST = 5, S_SCENES = 6, S_AUDIO = 7, S_MOUSE = 8, S_KEYS = 9, S_VACUUM = 10, S_TVNOW = 11, S_COUNT = 12 };
+enum Screen : int { S_HOME = 0, S_TV = 1, S_LIGHTS = 2, S_SETTINGS = 3, S_AIRCO = 4, S_TEST = 5, S_SCENES = 6, S_AUDIO = 7, S_MOUSE = 8, S_KEYS = 9, S_VACUUM = 10, S_TVNOW = 11, S_CAL = 12, S_COUNT = 13 };
 
 struct UiState {
   lv_obj_t *layer_obj{nullptr};                  // NOIR Thuis
@@ -170,6 +172,7 @@ struct UiState {
   lv_obj_t *keys{nullptr};                  // keyboard for the TV (letter wheel)
   lv_obj_t *tvnow{nullptr}, *tvnow_body{nullptr}, *tvnow_status{nullptr};   // the TV, driving one source
   lv_obj_t *vacuum{nullptr};                // robot vacuum
+  lv_obj_t *cal{nullptr};                   // the calendar screen (week / month)
   lv_obj_t *home{nullptr};
   lv_obj_t *big_clock{nullptr};             // large clock on Home (big screens) or in a clock tile
   lv_obj_t *clock_date{nullptr};            // the date in a clock tile
@@ -228,7 +231,7 @@ inline const char *tr(const char *nl) {
     {"uit", "off"}, {"aan", "on"},
     {"Toetsenbord", "Keyboard"}, {"Wis", "Delete"}, {"Spatie", "Space"}, {"Typ", "Type"},
     {"Op/neer = letter \xC2\xB7 OK = typen", "Up/down = letter \xC2\xB7 OK = type"},
-    {"Weer", "Weather"}, {"Agenda", "Calendar"}, {"Vandaag", "Today"}, {"Morgen", "Tomorrow"}, {"Geen afspraken", "No events"},
+    {"Weer", "Weather"}, {"Agenda", "Calendar"}, {"Vandaag", "Today"}, {"Morgen", "Tomorrow"}, {"Geen afspraken", "No events"}, {"Hele dag", "All day"}, {"Sluiten", "Close"}, {"Week", "Week"}, {"Maand", "Month"},
   };
   for (const auto &r : T) if (strcmp(r[0], nl) == 0) return r[1];
   return nl;
@@ -525,7 +528,7 @@ inline std::map<std::string, std::vector<Event>> &calendar() { static std::map<s
 inline std::map<std::string, Value> &values() { static std::map<std::string, Value> m; return m; }
 struct Media { std::string state, title, artist; bool known{false}; };   // a media player (Now playing tile)
 inline std::map<std::string, Media> &media() { static std::map<std::string, Media> m; return m; }
-static const uint32_t UP = 0x8FD3A8, DOWN = 0xE59A9A;
+static const uint32_t UP = 0x34D27B, DOWN = 0xFF4D4F;   // clear green / red (prices up / down)
 // HA weather condition -> mdi glyph + Dutch text (tr() gives the other languages)
 inline const char *cond_icon(const std::string &c) {
   if (c == "sunny") return "\U000F0599";
@@ -636,28 +639,56 @@ inline void weather_tile(lv_obj_t *b, const std::string &e, int w, int h, const 
   label(b, t.c_str(), 12, h - 25, w - 24, f.f14, TEXT2);
 }
 
-// Calendar: the next events, grouped per day. S/W = the next one, L = as many as fit.
+// A title of up to two lines (wrapped, "..." after that); gives the height it takes in dp
+inline int title2_(lv_obj_t *p, const std::string &t, int x, int y, int w, const lv_font_t *f, uint32_t c) {
+  lv_obj_t *l = label(p, t.c_str(), x, y, w, f, c);
+  if (f == nullptr) return 18;
+  lv_point_t sz;
+  lv_text_get_size(&sz, t.c_str(), f, 0, 0, sc(w), LV_TEXT_FLAG_NONE);
+  const int lh = lv_font_get_line_height(f), n = sz.y > lh + lh / 2 ? 2 : 1;
+  lv_obj_set_height(l, lh * n);
+  return dp(lh * n);
+}
+// Calendar: the next events, grouped per day. S/W = the next one, L = a card per day. A tap opens the calendar screen.
 inline void calendar_tile(lv_obj_t *b, const std::string &e, int w, int h, const Fonts &f) {
   auto it = info::calendar().find(e);
   static const std::vector<info::Event> none;
   const std::vector<info::Event> &ev = it == info::calendar().end() ? none : it->second;
-  if (h >= 100) {   // L: the coming week as a list - "Vandaag 22:00   Voetbal kijken", a thin line between the rows
+  if (h >= 100) {   // L: day cards side by side - the day on top, all-day events as a bar, then "10:00  Tandarts"
     caption(b, "Agenda", 16, 12, w - 32, f);
-    int y = 34;
-    if (ev.empty()) label(b, tr("Geen afspraken"), 16, y + 4, w - 32, f.f14, MUTED);
+    if (ev.empty()) { label(b, tr("Geen afspraken"), 16, 38, w - 32, f.f14, MUTED); return; }
+    std::vector<std::pair<size_t, size_t>> days;   // [first, end) per day, in order
+    for (size_t i = 0; i < ev.size(); i++)
+      if (days.empty() || ev[i].day != ev[days.back().first].day) days.push_back({i, i + 1}); else days.back().second = i + 1;
+    const int gap = 8, n = std::min<int>(days.size(), std::max(1, (w - 32 + gap) / (90 + gap)));   // cards of at least 90 dp: 3 days on a wide tile
+    const int cw = (w - 32 - (n - 1) * gap) / n, ch = h - 34 - 12;
     const lv_font_t *rf = f.f14 != nullptr ? f.f14 : f.f12;
-    const int rh = std::max(18, std::min(34, (h - y - 4) / std::max<int>(1, std::min<int>(7, (int) ev.size()))));   // room for 7: a week ahead
-    const int dw = 76, tw = 48, lw = dw + tw;   // day | time | what
-    int row = 0;
-    for (const info::Event &x : ev) {
-      if (y + rh > h - 4) break;
-      if (row++ > 0) detail(b, 16, y, w - 32, 1, 0xFFFFFF, 18, 0);
-      const int ty = y + (rh - 18) / 2;
-      lv_obj_t *d = label(b, tr(x.day.c_str()), 16, ty, dw - 4, rf, TEXT);
-      lv_obj_t *tm = label(b, x.time.c_str(), 16 + dw, ty, tw, rf, TEXT);
-      lv_obj_t *tl = label(b, x.title.c_str(), 16 + lw + 6, ty, w - 38 - lw, rf, MUTED);
-      if (rf != nullptr) for (lv_obj_t *o : {d, tm, tl}) lv_obj_set_height(o, lv_font_get_line_height(rf));
-      y += rh;
+    const int lh = rf != nullptr ? dp(lv_font_get_line_height(rf)) : 18;
+    for (int c = 0; c < n; c++) {
+      const bool today = ev[days[c].first].day == "Vandaag";
+      lv_obj_t *card = detail(b, 16 + c * (cw + gap), 34, cw, ch, 0xFFFFFF, today ? 16 : 9, 12);
+      label(card, tr(ev[days[c].first].day.c_str()), 10, 8, cw - 20, f.f12, today ? 0xBFC2C9 : MUTED);
+      int y = 30;
+      for (size_t i = days[c].first; i < days[c].second; i++) {
+        const info::Event &x = ev[i];
+        const bool all = x.time.empty() || x.time == "\xC2\xB7";
+        const int rh = all ? lh + 8 : lh * 3 + 4;   // time + up to two lines
+        if (y + (all ? rh : lh * 2 + 4) > ch - 6) {   // no room: "+2"
+          label(card, ("+" + std::to_string(days[c].second - i)).c_str(), 10, std::min(y, ch - lh - 4), cw - 20, f.f12, MUTED);
+          break;
+        }
+        if (all) {
+          lv_obj_t *bar = detail(card, 6, y, cw - 12, lh + 4, 0xBFC2C9, 46, 6);
+          lv_obj_t *t = label(bar, x.title.c_str(), 6, 2, cw - 24, rf, TEXT);
+          if (rf != nullptr) lv_obj_set_height(t, lv_font_get_line_height(rf));
+        } else {
+          label(card, x.time.c_str(), 10, y, cw - 20, f.f12, MUTED);
+          const int th = title2_(card, x.title, 10, y + lh - 2, cw - 20, rf, TEXT);
+          y += lh - 2 + th + 8;
+          continue;
+        }
+        y += rh + 4;
+      }
     }
     return;
   }
@@ -1311,6 +1342,239 @@ inline void vacuum_build(lv_obj_t *layer_obj, const Fonts &f) {
   vac::show();
 }
 
+// ---- The calendar screen: tap a calendar tile on Home - a week or a month to page through, like a phone calendar.
+// Home Assistant lays the days out (info.py cal_view); module Calendar asks for them and fills calv::d().
+namespace calv {
+struct Day { int dom{0}; bool in{true}, today{false}; std::vector<std::pair<std::string, std::string>> ev; };   // ev: time ("·" = all day, "+" = n more), title
+struct Data {
+  std::string entity, title;
+  bool month{false};
+  int offset{0};                 // 0 = this week / month, -1 the one before ...
+  std::vector<std::string> wd;   // short weekday names, Monday first
+  std::vector<Day> days;         // 7 (week) or 42 (month, from a Monday)
+  bool known{false};
+};
+inline Data &d() { static Data x; return x; }
+struct Ui { lv_obj_t *body{nullptr}, *over{nullptr}; };
+inline Ui &ui() { static Ui u; return u; }
+inline std::function<void()> &fetch() { static std::function<void()> f; return f; }   // the firmware: ask again now
+// The key module Calendar asks Home Assistant for: "calendar.x~w~0"
+inline std::string key() { return d().entity + "~" + (d().month ? "m" : "w") + "~" + std::to_string(d().offset); }
+inline std::string wd_(int i) { return d().wd.size() == 7 ? d().wd[i % 7] : std::string(); }
+inline void close() {
+  if (ui().over != nullptr) { lv_obj_delete_async(ui().over); ui().over = nullptr; }
+}
+inline void show();
+// A new week / month: forget the old days, show "loading" and ask at once
+inline void go() {
+  close();
+  d().known = false;
+  d().days.clear();
+  show();
+  if (fetch()) fetch()();
+}
+inline void open(const std::string &entity) {
+  if (entity != d().entity) { d().entity = entity; d().month = false; }
+  d().offset = 0;
+  go();
+}
+// One day's events over the screen (tap a day in the month, or a column in the week)
+inline void day_open(int i) {
+  const Fonts &f = st().fonts;
+  if (i < 0 || i >= (int) d().days.size() || ui().over != nullptr) return;
+  if (lv_indev_active() != nullptr) lv_indev_wait_release(lv_indev_active());
+  const Day &x = d().days[i];
+  lv_obj_t *o = lv_obj_create(lv_layer_top());
+  ui().over = o;
+  lv_obj_remove_style_all(o);
+  lv_obj_set_size(o, lay().w, lay().h);
+  lv_obj_set_style_bg_color(o, lv_color_black(), 0);
+  lv_obj_set_style_bg_opa(o, 175, 0);
+  lv_obj_add_flag(o, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_remove_flag(o, LV_OBJ_FLAG_SCROLLABLE);
+  lv_obj_add_event_cb(o, click_, LV_EVENT_CLICKED, (void *) (intptr_t) CAL_CLOSE);   // tap beside the card: close
+  const int mw = std::min(320, lay().wd - 24), rows = std::max<int>(1, x.ev.size());
+  const int mh = std::min(lay().hd - 60, 58 + rows * 26 + 44);
+  lv_obj_t *m = detail(o, (lay().wd - mw) / 2, (lay().hd - mh) / 2, mw, mh, SURF, 255, 16);
+  lv_obj_add_flag(m, LV_OBJ_FLAG_CLICKABLE);   // a tap on the card itself does not close it
+  lv_obj_set_style_border_width(m, 1, 0);
+  lv_obj_set_style_border_color(m, k(BORDER), 0);
+  std::string head = wd_(i) + " " + std::to_string(x.dom);
+  if (d().month) { const size_t sp = d().title.find(' '); if (x.in) head += " " + d().title.substr(0, sp); }
+  label(m, head.c_str(), 16, 14, mw - 32, f.f16, x.today ? 0xBFC2C9 : TEXT);
+  lv_obj_t *list = lv_obj_create(m);
+  lv_obj_remove_style_all(list);
+  lv_obj_set_pos(list, sc(16), sc(44));
+  lv_obj_set_size(list, sc(mw - 32), sc(mh - 44 - 50));
+  lv_obj_set_scroll_dir(list, LV_DIR_VER);
+  lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
+  const lv_font_t *rf = f.f14 != nullptr ? f.f14 : f.f12;
+  if (x.ev.empty()) label(list, "Geen afspraken", 0, 2, mw - 32, rf, MUTED);
+  int y = 0;
+  for (const auto &e : x.ev) {
+    const bool all = e.first == "\xC2\xB7", more = e.first == "+";
+    if (y > 0) detail(list, 0, y - 3, mw - 32, 1, 0xFFFFFF, 18, 0);
+    if (more) label(list, ("+" + e.second).c_str(), 0, y, mw - 32, rf, MUTED);
+    else {
+      label(list, all ? tr("Hele dag") : e.first.c_str(), 0, y, 64, rf, MUTED);
+      lv_obj_t *t = label(list, e.second.c_str(), 66, y, mw - 32 - 66, rf, TEXT);
+      if (rf != nullptr) lv_obj_set_height(t, lv_font_get_line_height(rf));
+    }
+    y += 26;
+  }
+  lv_obj_t *g = btn(m, 12, mh - 44, mw - 24, 32, CAL_CLOSE);
+  lv_obj_t *gl = label(g, "Sluiten", 0, 8, mw - 24, f.f12, TEXT2);
+  lv_obj_set_style_text_align(gl, LV_TEXT_ALIGN_CENTER, 0);
+}
+// a small button with centred text; on = the chosen one (Week / Maand)
+inline lv_obj_t *pill_(lv_obj_t *p, const char *t, int x, int y, int w, int h, int a, bool on, const Fonts &f) {
+  lv_obj_t *b = btn(p, x, y, w, h, a);
+  if (on) { lv_obj_set_style_bg_color(b, k(0xBFC2C9), 0); lv_obj_set_style_bg_grad_color(b, k(0xBFC2C9), 0); }
+  lv_obj_t *l = label(b, t, 0, (h - 16) / 2, w, f.f12, on ? BG : TEXT2);
+  lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+  return b;
+}
+// the day number; today in a filled accent circle
+inline void dom_(lv_obj_t *p, const Day &x, int xx, int y, int w, const Fonts &f, bool center) {
+  const std::string n = std::to_string(x.dom);
+  if (x.today) {
+    const int cx = center ? xx + w / 2 - 11 : xx;
+    detail(p, cx, y - 2, 22, 22, 0xBFC2C9, 255, LV_RADIUS_CIRCLE);
+    lv_obj_t *l = label(p, n.c_str(), cx, y + 1, 22, f.f12, BG);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+    return;
+  }
+  lv_obj_t *l = label(p, n.c_str(), xx, y + 1, center ? w : 24, f.f12, x.in ? TEXT : MUTED);
+  if (center) lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+}
+inline void week_(lv_obj_t *b, int y0, int W, int H, const Fonts &f) {
+  const auto &days = d().days;
+  const lv_font_t *rf = f.f12;
+  if (W >= 420) {   // wide: 7 columns, like a phone in landscape
+    const int gap = 4, cw = (W - 6 * gap) / 7, rh = 36;   // room for a time and one line at least
+    for (int i = 0; i < 7 && i < (int) days.size(); i++) {
+      const Day &x = days[i];
+      const int cx = i * (cw + gap);
+      lv_obj_t *c = btn(b, cx, y0, cw, H - y0, CAL_DAY + i);
+      if (x.today) { lv_obj_set_style_border_color(c, k(0xBFC2C9), 0); lv_obj_set_style_border_opa(c, LV_OPA_COVER, 0); }
+      label(c, wd_(i).c_str(), 8, 8, cw - 40, rf, MUTED);
+      dom_(c, x, cw - 30, 8, 22, f, true);
+      int y = 36;
+      for (const auto &e : x.ev) {
+        if (y + rh > H - y0 - 4) { label(c, "\xE2\x80\xA6", 8, y, cw - 16, rf, MUTED); break; }
+        const bool all = e.first == "\xC2\xB7", more = e.first == "+";
+        if (all) {   // all day: a soft bar with the title
+          lv_obj_t *bar = detail(c, 4, y, cw - 8, 22, 0xBFC2C9, 46, 6);
+          label(bar, e.second.c_str(), 5, 3, cw - 18, rf, TEXT);
+          y += 26;
+          continue;
+        }
+        if (more) { label(c, ("+" + e.second).c_str(), 8, y, cw - 16, rf, MUTED); break; }
+        label(c, e.first.c_str(), 8, y, cw - 16, rf, MUTED);
+        y += 15 + title2_(c, e.second, 8, y + 15, cw - 16, rf, TEXT) + 4;
+      }
+    }
+    return;
+  }
+  // narrow (remote): one row per day - "ma 30 | 10:00 Tandarts", scroll for the rest of the week
+  int y = y0;
+  for (int i = 0; i < 7 && i < (int) days.size(); i++) {
+    const Day &x = days[i];
+    const int n = std::max<int>(1, std::min<int>(3, x.ev.size())), h = 12 + n * 18;
+    lv_obj_t *c = btn(b, 0, y, W, h, CAL_DAY + i);
+    if (x.today) { lv_obj_set_style_border_color(c, k(0xBFC2C9), 0); lv_obj_set_style_border_opa(c, LV_OPA_COVER, 0); }
+    label(c, wd_(i).c_str(), 8, 7, 28, rf, MUTED);
+    dom_(c, x, 32, 6, 22, f, false);
+    if (x.ev.empty()) label(c, "\xE2\x80\x93", 62, 7, W - 70, rf, MUTED);
+    for (int j = 0; j < n && j < (int) x.ev.size(); j++) {
+      const auto &e = x.ev[j];
+      const bool rest = j == 2 && x.ev.size() > 3;   // the third line: "+2" when more follow
+      std::string t = rest ? "+" + std::to_string(x.ev.size() - 2) : e.first == "+" ? "+" + e.second :
+                      e.first == "\xC2\xB7" ? e.second : e.first + "  " + e.second;
+      label(c, t.c_str(), 62, 7 + j * 18, W - 70, rf, rest || e.first == "+" ? MUTED : TEXT);
+    }
+    y += h + 6;
+  }
+}
+inline void month_(lv_obj_t *b, int y0, int W, int H, const Fonts &f) {
+  const auto &days = d().days;
+  const int gap = W >= 420 ? 4 : 2, cw = (W - 6 * gap) / 7;
+  for (int i = 0; i < 7; i++) {
+    lv_obj_t *l = label(b, wd_(i).c_str(), i * (cw + gap), y0, cw, f.f12, MUTED);
+    lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+  }
+  const int gy = y0 + 20, ch = std::max(36, (H - gy - 5 * gap) / 6);   // the remote: taller cells, the month scrolls
+  const int lines = cw >= 70 ? std::max(0, (ch - 28) / 16) : 0;   // room for titles, or dots only
+  for (int i = 0; i < 42 && i < (int) days.size(); i++) {
+    const Day &x = days[i];
+    const int cx = (i % 7) * (cw + gap), cy = gy + (i / 7) * (ch + gap);
+    lv_obj_t *c = btn(b, cx, cy, cw, ch, CAL_DAY + i);
+    lv_obj_set_style_radius(c, rnd(8), 0);
+    if (!x.in) lv_obj_set_style_bg_opa(c, 110, 0);
+    if (x.today) { lv_obj_set_style_border_color(c, k(0xBFC2C9), 0); lv_obj_set_style_border_opa(c, LV_OPA_COVER, 0); }
+    dom_(c, x, lines > 0 ? 5 : 0, 4, lines > 0 ? 22 : cw, f, lines == 0);
+    if (lines > 0) {
+      int k_ = 0;
+      for (const auto &e : x.ev) {
+        if (k_ >= lines) break;
+        const bool all = e.first == "\xC2\xB7", more = e.first == "+";
+        const bool last = k_ == lines - 1 && (int) x.ev.size() > lines;
+        std::string t = last ? "+" + std::to_string(x.ev.size() - k_) : more ? "+" + e.second : e.second;
+        lv_obj_t *l;
+        if (all && !last) { lv_obj_t *bar = detail(c, 3, 26 + k_ * 16, cw - 6, 15, 0xBFC2C9, 46, 4); l = label(bar, t.c_str(), 3, 0, cw - 12, f.f12, TEXT); }
+        else l = label(c, t.c_str(), 5, 26 + k_ * 16, cw - 10, f.f12, last || more ? MUTED : x.in ? TEXT2 : MUTED);
+        (void) l;
+        k_++;
+      }
+    } else if (!x.ev.empty()) {   // dots: one per event, up to 3
+      const int n = std::min<int>(3, x.ev.size()), dw = n * 5 + (n - 1) * 3;
+      for (int j = 0; j < n; j++) detail(c, (cw - dw) / 2 + j * 8, ch - 9, 5, 5, x.in ? 0xBFC2C9 : MUTED, 255, LV_RADIUS_CIRCLE);
+    }
+  }
+}
+inline void show() {
+  lv_obj_t *b = ui().body;
+  if (b == nullptr || !lv_obj_is_valid(b)) return;
+  const Fonts &f = st().fonts;
+  lv_obj_clean(b);
+  const int W = lay().full, H = lay().hd - 96;
+  const bool wide = W >= 420;
+  // header: < title >   ... Vandaag  Week | Maand (wide: one row, narrow: two)
+  pill_(b, "<", 0, 0, 36, 32, CAL_PREV, false, f);
+  const int tw = wide ? W - 36 * 2 - 8 - 260 : W - 80;
+  const lv_font_t *hf = wide && f.f16 != nullptr ? f.f16 : f.f14 != nullptr ? f.f14 : f.f12;
+  lv_obj_t *t = label(b, d().title.empty() ? tr("Agenda") : d().title.c_str(), 42, wide ? 6 : 8, tw - 4, hf, TEXT);
+  lv_obj_set_style_text_align(t, LV_TEXT_ALIGN_CENTER, 0);
+  if (hf != nullptr) lv_obj_set_height(t, lv_font_get_line_height(hf));   // one line
+  pill_(b, ">", 42 + tw, 0, 36, 32, CAL_NEXT, false, f);
+  const int ry = wide ? 0 : 40, rx = wide ? W - 252 : 0, pw = wide ? 80 : (W - 2 * COL_GAP) / 3;
+  pill_(b, "Vandaag", rx, ry, pw, 32, CAL_TODAY, false, f);
+  pill_(b, "Week", rx + pw + (wide ? 6 : COL_GAP), ry, pw, 32, CAL_WEEK, !d().month, f);
+  pill_(b, "Maand", rx + 2 * (pw + (wide ? 6 : COL_GAP)), ry, pw, 32, CAL_MONTH, d().month, f);
+  const int y0 = wide ? 42 : 80;
+  if (!d().known) { label(b, "Wordt geladen\xE2\x80\xA6", 0, y0 + 10, W, f.f14, MUTED); return; }
+  if (d().month) month_(b, y0, W, H, f); else week_(b, y0, W, H, f);
+}
+// Buttons of the calendar screen (module Calendar and the simulator)
+inline bool action(int a) {
+  if (a >= CAL_DAY && a < CAL_DAY + 42) { day_open(a - CAL_DAY); return true; }
+  switch (a) {
+    case CAL_PREV: d().offset = std::max(-60, d().offset - 1); go(); return true;
+    case CAL_NEXT: d().offset = std::min(60, d().offset + 1); go(); return true;
+    case CAL_TODAY: if (d().offset != 0) { d().offset = 0; go(); } return true;
+    case CAL_WEEK: if (d().month) { d().month = false; d().offset = 0; go(); } return true;
+    case CAL_MONTH: if (!d().month) { d().month = true; d().offset = 0; go(); } return true;
+    case CAL_CLOSE: close(); return true;
+    default: return false;
+  }
+}
+}  // namespace calv
+
+inline void calendar_build(lv_obj_t *layer_obj, const Fonts &) {
+  calv::ui().body = body_make(layer_obj, !(lay().full >= 420), true);   // the remote's week list scrolls
+  calv::show();
+}
+
 // ---- The TV, driving one source: after you pick a source (PS5, Netflix) the TV screen goes one level deeper - big
 // logo (or your own picture), the TV's status, on/off, mouse and the source's own buttons. Arrows, OK, Back and Home now
 // go to the TV (module Tv); hold Back (or "Bronnen") = back to the sources.
@@ -1470,7 +1734,8 @@ inline void lamp_text(int i) {
 }
 inline void lamps_text() { for (int i = 0; i < (int) lamps().size(); i++) lamp_text(i); }
 inline void lamps_home_forget() { for (Lamp &l : lamps()) l.home_state = l.home_dot = nullptr; }
-// Lamps: the lamps of the Lights screen right on Home - name, a dot, "70%" / "uit"; a tap switches one
+inline void lang_(lv_event_t *e);   // below: hold a lamp = the dimmer
+// Lamps on Home: tap = on / off, hold a dimmable lamp = the dimmer (slider), like the Lights screen
 inline void lamps_tile(lv_obj_t *body, const char *title, int px, int py, int pw, int ph, const Fonts &f) {
   lv_obj_t *b = detail(body, px, py, pw, ph, SURF, 232, theme().radius);
   lv_obj_set_style_border_width(b, 1, 0);
@@ -1481,7 +1746,8 @@ inline void lamps_tile(lv_obj_t *body, const char *title, int px, int py, int pw
   int y = 34;
   for (size_t i = 0; i < lamps().size() && y + rh <= ph - 4; i++, y += rh) {
     Lamp &l = lamps()[i];
-    lv_obj_t *r = btn(b, 8, y, pw - 16, rh - 4, LAMP + (int) i);
+    lv_obj_t *r = btn(b, 8, y, pw - 16, rh - 4, LAMP + (int) i, LV_EVENT_SHORT_CLICKED);
+    if (l.dim) lv_obj_add_event_cb(r, lang_, LV_EVENT_LONG_PRESSED, (void *) (intptr_t) (LAMP + (int) i));
     lv_obj_set_style_bg_opa(r, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(r, 0, 0);
     if (i > 0) detail(b, 16, y - 2, pw - 32, 1, 0xFFFFFF, 18, 0);
@@ -1561,7 +1827,7 @@ inline void run_once_() {
     esp_http_client_fetch_headers(c);
     status = esp_http_client_get_status_code(c);
     if (status == 200) {
-      const size_t MAX = 4096;
+      const size_t MAX = 24576;   // the calendar screen's month is the largest answer (~10 kB)
       buf = (char *) heap_caps_malloc(MAX, MALLOC_CAP_SPIRAM);
       while (buf != nullptr && len < MAX) {
         int r = esp_http_client_read(c, buf + len, MAX - len);
@@ -1735,7 +2001,7 @@ inline void lights_build(lv_obj_t *layer_obj, const Fonts &f) {
     l.lbl = label(b, "", 0, 0, cw - 16, f.f12, 0xE4E7EC);
     lv_obj_set_style_text_align(l.lbl, LV_TEXT_ALIGN_CENTER, 0);
     lv_obj_center(l.lbl);
-    if (l.dim) {   // dimbaar: lichte rand, lang drukken = dimmer
+    if (l.dim) {   // dimmable: a light border, hold = the dimmer
       lv_obj_add_event_cb(b, lang_, LV_EVENT_LONG_PRESSED, (void *) (intptr_t) (LAMP + i));
       lv_obj_set_style_border_color(b, k(0xBFC2C9), 0);
       lv_obj_set_style_border_opa(b, 85, 0);
@@ -2531,6 +2797,10 @@ inline void build_all(lv_obj_t *home, const Fonts &f, const ImageSet &bl, JsonAr
   vacuum_build(s.vacuum, f);
   bottom_button(s.vacuum, ICO_BACK, "Terug", 12, BACK, f);
   bottom_button(s.vacuum, ICO_HOME, "Thuis", 124, HOME, f);
+  s.cal = layer_make(home, bl);
+  calendar_build(s.cal, f);
+  bottom_button(s.cal, ICO_BACK, "Terug", 12, BACK, f);
+  bottom_button(s.cal, ICO_HOME, "Thuis", 124, HOME, f);
   s.keys = layer_make(home, bl);
   keys_build(s.keys, f);
   bottom_button(s.keys, ICO_BACK, "Terug", 12, BACK, f);
@@ -2572,7 +2842,7 @@ inline void lights_rebuild() {
 
 inline lv_obj_t *layer_of(int cur_screen) {
   UiState &s = st();
-  return cur_screen == S_TV ? s.tv : cur_screen == S_LIGHTS ? s.light : cur_screen == S_SETTINGS ? s.settings : cur_screen == S_AIRCO ? s.airco : cur_screen == S_TEST ? s.test : cur_screen == S_SCENES ? s.scenes : cur_screen == S_AUDIO ? s.audio : cur_screen == S_MOUSE ? s.mouse : cur_screen == S_KEYS ? s.keys : cur_screen == S_VACUUM ? s.vacuum : cur_screen == S_TVNOW ? s.tvnow : s.layer_obj;
+  return cur_screen == S_TV ? s.tv : cur_screen == S_LIGHTS ? s.light : cur_screen == S_SETTINGS ? s.settings : cur_screen == S_AIRCO ? s.airco : cur_screen == S_TEST ? s.test : cur_screen == S_SCENES ? s.scenes : cur_screen == S_AUDIO ? s.audio : cur_screen == S_MOUSE ? s.mouse : cur_screen == S_KEYS ? s.keys : cur_screen == S_VACUUM ? s.vacuum : cur_screen == S_TVNOW ? s.tvnow : cur_screen == S_CAL ? s.cal : s.layer_obj;
 }
 
 // Show one screen (hide the others); the status bar moves along
@@ -2580,6 +2850,7 @@ inline void show_screen(int cur_screen) {
   UiState &s = st();
   if (s.layer_obj == nullptr) return;
   if (cur_screen != S_LIGHTS) dimmer_close();
+  if (cur_screen != S_CAL) calv::close();
   s.cur_screen = cur_screen;
   s.visible = true;
   for (int i = 0; i < S_COUNT; i++) {
@@ -2618,9 +2889,10 @@ inline void rebuild_all() {
     choice_close();
     const bool vis = s.visible;
     const int cur_screen = s.cur_screen;
-    lv_obj_t *gone[] = {s.layer_obj, s.tv, s.light, s.settings, s.airco, s.test, s.scenes, s.audio, s.mouse, s.keys, s.vacuum, s.tvnow};
+    lv_obj_t *gone[] = {s.layer_obj, s.tv, s.light, s.settings, s.airco, s.test, s.scenes, s.audio, s.mouse, s.keys, s.vacuum, s.tvnow, s.cal};
     for (lv_obj_t *o : gone) if (o != nullptr) lv_obj_delete(o);   // the status bar hangs on one of them
-    s.layer_obj = s.tv = s.light = s.settings = s.airco = s.test = s.scenes = s.scenes_body = s.audio = s.audio_body = s.mouse = s.keys = s.vacuum = s.tvnow = s.tvnow_body = s.tvnow_status = nullptr;
+    s.layer_obj = s.tv = s.light = s.settings = s.airco = s.test = s.scenes = s.scenes_body = s.audio = s.audio_body = s.mouse = s.keys = s.vacuum = s.tvnow = s.tvnow_body = s.tvnow_status = s.cal = nullptr;
+    calv::ui() = calv::Ui();
     vac::ui() = vac::Ui();
     keys::kb().wheel = keys::kb().typed = nullptr;
     audio::ui() = audio::Ui();
