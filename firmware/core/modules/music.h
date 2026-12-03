@@ -7,6 +7,7 @@ namespace noirapp {
 
 struct Music : Module {
   std::string want;
+  bool want_l{false};               // that request asked for the library (the search text comes after the flag)
   uint32_t lib_at{0};
   const char *name() const override { return "music"; }
   static bool on_screen() { return noir::st().cur_screen == noir::S_MUSIC; }
@@ -18,6 +19,7 @@ struct Music : Module {
                        [this]() {
                          if (millis() - lib_at > 300000) noir::mus::want_lib() = true;   // the library again after 5 minutes
                          want = noir::mus::key();
+                         want_l = noir::mus::want_lib();
                          return "m:" + want + ",";
                        },
                        [this](JsonDocument &doc) {
@@ -27,8 +29,9 @@ struct Music : Module {
                            if (on_screen()) ESP_LOGW("noir", "Music: no answer for %s (NOIR app too old?)", want.c_str());
                            return;
                          }
-                         read(o, want.back() == '1');
-                         if (want.back() == '1') { noir::mus::want_lib() = false; lib_at = millis(); }
+                         const bool got = want_l && !o["lib"].isNull();   // no "lib" yet: the search still runs - ask again
+                         read(o, got);
+                         if (got) { noir::mus::want_lib() = false; lib_at = millis(); }
                          noir::mus::show();
                        }});
   }

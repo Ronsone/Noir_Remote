@@ -549,7 +549,7 @@ static void demo_cb(lv_timer_t *tm) {
       const char *e[] = {"sensor.btc", "sensor.eth", "sensor.aex", "sensor.sp500"};
       for (int i = 0; i < 4; i++) { info::Value x; x.known = true; x.name = n[i]; x.text = v[i]; x.change = c[i]; x.trend = c[i][0] == '-' ? -1 : 1; for (int j = 0; j < 24; j++) x.history.push_back(100 + x.trend * j * 0.6f + ((j * 7 + i * 3) % 5) - 2); info::values()[e[i]] = x; }
       info::Weather w; w.known = true; w.cond = "cloudy"; w.temp = 6; w.lo = 3; w.hi = 8; info::weather()["weather.home"] = w;
-      info::Media m; m.known = true; m.state = "playing"; m.title = "Midnight City"; m.artist = "M83"; info::media()["media_player.spotify"] = m;
+      info::Media m; m.known = true; m.state = "playing"; m.title = "Midnight City"; m.artist = "M83"; m.art = "c0ffee000001"; info::media()["media_player.spotify"] = m;
       date_set(4, 2, 12);
       g_home.set(wall.as<JsonArrayConst>());
       skin_choose(0);

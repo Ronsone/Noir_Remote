@@ -237,7 +237,8 @@ class StatesView(HomeAssistantView):
             if st.entity_id.startswith("media_player."):
                 row += [str(a.get("media_title") or "")[:80], str(a.get("media_artist") or a.get("app_name") or "")[:60],
                         bool(a.get("is_volume_muted")), bool(a.get("shuffle")), str(a.get("repeat") or ""),
-                        str(a.get("app_name") or "")[:40], str(a.get("source") or "")[:40], -1.0, 0.0, 0.0]
+                        str(a.get("app_name") or "")[:40], str(a.get("source") or "")[:40], -1.0, 0.0, 0.0,
+                        noir_music.art_id(st)]   # 14: the cover (picture id) for the Now playing tile
             elif st.entity_id.startswith("climate."):   # NOIR Airco: everything the unit offers
                 num = lambda x: float(x) if isinstance(x, (int, float)) else -1000.0
                 row += [num(a.get("temperature")), num(a.get("current_temperature")),
