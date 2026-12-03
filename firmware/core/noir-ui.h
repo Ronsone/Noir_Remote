@@ -1885,6 +1885,78 @@ inline void open() {
   show();
   if (fetch()) fetch()();
 }
+// The wall panel: a full keyboard for the search, over the screen (the remote keeps the letter wheel)
+namespace find {
+struct Kb { lv_obj_t *box{nullptr}, *typed{nullptr}; std::string text; };
+inline Kb &kb() { static Kb k; return k; }
+inline void close() { Kb &kk = kb(); if (kk.box != nullptr && alive(kk.box)) lv_obj_delete_async(kk.box); kk.box = kk.typed = nullptr; }   // async: called from its own key event
+inline void show_() { Kb &kk = kb(); if (kk.typed != nullptr) lv_label_set_text(kk.typed, (kk.text + "_").c_str()); }
+inline void search(const std::string &q);   // below: the music search with this text
+inline void key_(lv_event_t *e) {
+  lv_obj_t *m = (lv_obj_t *) lv_event_get_target(e);
+  const uint32_t id = lv_buttonmatrix_get_selected_button(m);
+  if (id == LV_BUTTONMATRIX_BUTTON_NONE) return;
+  const char *t = lv_buttonmatrix_get_button_text(m, id);
+  if (t == nullptr) return;
+  Kb &kk = kb();
+  if (!strcmp(t, tr("Wis"))) { if (!kk.text.empty()) { kk.text.pop_back(); while (!kk.text.empty() && (kk.text.back() & 0xC0) == 0x80) kk.text.pop_back(); } }
+  else if (!strcmp(t, tr("Spatie"))) { if (kk.text.size() < 40) kk.text += " "; }
+  else if (!strcmp(t, tr("Sluiten"))) { close(); return; }
+  else if (!strcmp(t, tr("Zoeken"))) { const std::string q = kk.text; close(); search(q); return; }
+  else if (kk.text.size() < 40) kk.text += t;
+  show_();
+}
+inline void open(const std::string &start) {
+  close();
+  Kb &kk = kb();
+  kk.text = start;
+  const Fonts &f = st().fonts;
+  const int W = lay().wd, H = lay().hd, mw = std::min(W - 40, 980), mx = (W - mw) / 2;
+  kk.box = detail(lv_layer_top(), 0, 0, W, H, BG, 235, 0);
+  lv_obj_add_flag(kk.box, LV_OBJ_FLAG_CLICKABLE);   // taps do not fall through to the screen below
+  lv_obj_t *field = detail(kk.box, mx, 40, mw, 56, SURF2, 255, 14);
+  lv_obj_set_style_border_width(field, 1, 0);
+  lv_obj_set_style_border_color(field, k(BORDER), 0);
+  if (f.ico != nullptr) glyph_label(field, "\U000F0349", 16, 18, f, MUTED);   // mdi:magnify
+  kk.typed = label(field, "", 52, 14, mw - 68, f.f20 != nullptr ? f.f20 : f.f16, TEXT);
+  lv_label_set_long_mode(kk.typed, LV_LABEL_LONG_MODE_CLIP);
+  static const char *map[64];
+  int n = 0;
+  const char *rows[] = {"1234567890", "qwertyuiop", "asdfghjkl", "zxcvbnm-'"};
+  static char keys[4][11][2];
+  for (int r = 0; r < 4; r++) {
+    for (int i = 0; rows[r][i] != 0; i++) { keys[r][i][0] = rows[r][i]; keys[r][i][1] = 0; map[n++] = keys[r][i]; }
+    if (r == 2) map[n++] = tr("Wis");
+    map[n++] = "\n";
+  }
+  map[n++] = tr("Sluiten"); map[n++] = tr("Spatie"); map[n++] = tr("Zoeken"); map[n++] = "";
+  lv_obj_t *m = lv_buttonmatrix_create(kk.box);
+  lv_buttonmatrix_set_map(m, map);
+  lv_buttonmatrix_set_button_width(m, 40, 4);   // the space bar (after 39 keys and 1 Sluiten: index 40)
+  lv_buttonmatrix_set_button_ctrl(m, 41, LV_BUTTONMATRIX_CTRL_CHECKED);   // Zoeken stands out
+  lv_obj_set_pos(m, sc(mx), sc(120));
+  lv_obj_set_size(m, sc(mw), sc(std::min(H - 150, 420)));
+  lv_obj_set_style_bg_opa(m, 0, 0);
+  lv_obj_set_style_border_width(m, 0, 0);
+  lv_obj_set_style_pad_all(m, 0, 0);
+  lv_obj_set_style_pad_gap(m, sc(8), 0);
+  lv_obj_set_style_bg_color(m, k(SURF), LV_PART_ITEMS);
+  lv_obj_set_style_bg_opa(m, 255, LV_PART_ITEMS);
+  lv_obj_set_style_radius(m, sc(12), LV_PART_ITEMS);
+  lv_obj_set_style_border_width(m, 1, LV_PART_ITEMS);
+  lv_obj_set_style_border_color(m, k(BORDER), LV_PART_ITEMS);
+  lv_obj_set_style_shadow_width(m, 0, LV_PART_ITEMS);
+  lv_obj_set_style_text_color(m, k(TEXT), LV_PART_ITEMS);
+  if (f.f20 != nullptr) lv_obj_set_style_text_font(m, f.f20, LV_PART_ITEMS);
+  lv_obj_set_style_bg_color(m, k(0xBFC2C9), (lv_style_selector_t) LV_PART_ITEMS | LV_STATE_CHECKED);
+  lv_obj_set_style_text_color(m, k(BG), (lv_style_selector_t) LV_PART_ITEMS | LV_STATE_CHECKED);
+  lv_obj_set_style_bg_color(m, k(0xBFC2C9), (lv_style_selector_t) LV_PART_ITEMS | LV_STATE_PRESSED);
+  lv_obj_set_style_text_color(m, k(BG), (lv_style_selector_t) LV_PART_ITEMS | LV_STATE_PRESSED);
+  lv_obj_add_event_cb(m, key_, LV_EVENT_VALUE_CHANGED, nullptr);
+  lv_obj_add_event_cb(kk.box, [](lv_event_t *) { kb().box = kb().typed = nullptr; }, LV_EVENT_DELETE, nullptr);
+  show_();
+}
+}  // namespace find
 // The buttons of the music screen (module Music and the simulator)
 inline bool action(int a) {
   Data &x = d();
@@ -1895,7 +1967,8 @@ inline bool action(int a) {
     if (i < (int) x.players.size() && x.players[i].entity != x.sel) { x.sel = x.players[i].entity; x.title.clear(); x.artist.clear(); x.art.clear(); show(); if (fetch()) fetch()(); }
     return true;
   }
-  if (a == MUS_FIND) {   // the keyboard types the search; Enter = search, back to the music
+  if (a == MUS_FIND && lay().big) { find::open(x.query); return true; }   // the wall panel: a full keyboard
+  if (a == MUS_FIND) {   // the remote: the letter wheel types the search; Enter = search, back to the music
     keys::kb().text = x.query;
     keys::target() = [](const std::string &q) {
       Data &m = d();
@@ -1942,6 +2015,13 @@ inline void tick_(lv_timer_t *) {
   if (st().cur_screen == S_MUSIC && st().visible && d().state == "playing") update();
 }
 }  // namespace mus
+inline void mus::find::search(const std::string &q) {
+  mus::Data &m = mus::d();
+  std::string t = q;
+  while (!t.empty() && t.back() == ' ') t.pop_back();
+  m.query = t.substr(0, 40); m.lib.clear(); m.lib_known = false; mus::want_lib() = true;
+  mus::show(); if (mus::fetch()) mus::fetch()();
+}
 
 inline void music_build(lv_obj_t *layer_obj, const Fonts &) {
   mus::ui() = mus::Ui();

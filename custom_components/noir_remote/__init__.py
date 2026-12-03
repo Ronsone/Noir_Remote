@@ -217,7 +217,10 @@ class StatesView(HomeAssistantView):
         out = {}
         t0 = time.monotonic()
         slow = []   # (seconds, key) of the info / music / calendar keys: the remote waits 3 s for the whole answer
-        for e in request.query.get("e", "").split(",")[:40]:
+        asked = list(dict.fromkeys(x for x in request.query.get("e", "").split(",") if x))   # each once
+        if len(asked) > 120:
+            _LOGGER.warning("NOIR states: %d entities asked, only the first 120 answered", len(asked))
+        for e in asked[:120]:   # lamps, info tiles, Now playing, the screen shown (was 40: a wall with many lamps lost the rest)
             if e[:2] in ("i:", "m:", "c:"):
                 t1 = time.monotonic()
                 await self._extra(hass, nd, e, out)

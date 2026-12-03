@@ -209,7 +209,7 @@ class NoirBuilder extends HTMLElement {
     const st = this._hass?.states || {};
     const all = this._ents(doms);
     if (val && !all.includes(val)) all.unshift(val);
-    return `<select ${attrs} data-f="${f}"><option value="">${empty}</option>${all.map((e) => `<option value="${esc(e)}" ${e === val ? "selected" : ""}>${esc(st[e]?.attributes?.friendly_name || e)} · ${esc(e)}</option>`).join("")}</select>`;
+    return `<select ${attrs} data-f="${f}"><option value="">${empty}</option>${all.map((e) => `<option value="${esc(e)}" ${e === val ? "selected" : ""}>${esc(st[e]?.attributes?.friendly_name || e)} · ${esc(e)}${this._hass?.entities?.[e]?.platform === "music_assistant" ? " · Music Assistant" : ""}</option>`).join("")}</select>`;
   }
   _icon(f, val, attrs) {
     const list = ICONS.includes(val) || !val ? ICONS : [val, ...ICONS];
