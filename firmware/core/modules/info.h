@@ -27,6 +27,7 @@ struct Info : Module {
       else if (t == "ticker") for (JsonVariantConst x : it["ents"].as<JsonArrayConst>()) add(ents, x | "");
       else if (t == "media") add(players, e);
     }
+    for (const std::string &e : players) ESP_LOGI("noir", "Now playing tile: %s", e.c_str());
     poll_set("info", {[this]() { return (!ents.empty() || !players.empty()) && noir::st().cur_screen == noir::S_HOME && screen_on(); },
                       [this]() {
                         std::string s;
@@ -56,7 +57,10 @@ struct Info : Module {
     }
     for (const std::string &e : players) {   // [state, -, -, -, title, artist, ...]
       JsonArrayConst a = doc[e];
-      if (a.isNull()) continue;
+      if (a.isNull()) {   // Home Assistant has no such player (renamed? removed?) - say so once
+        if (seen[e] != "?") { seen[e] = "?"; ESP_LOGW("noir", "Now playing: no state for %s", e.c_str()); }
+        continue;
+      }
       noir::info::Media m;
       m.known = true;
       m.state = a[0] | "";
@@ -66,6 +70,7 @@ struct Info : Module {
       if (seen[e] == raw) continue;
       seen[e] = raw;
       noir::info::media()[e] = m;
+      ESP_LOGI("noir", "Now playing %s: %s - %s", e.c_str(), m.state.c_str(), m.title.c_str());
       changed = true;
       which.push_back(e);
     }
