@@ -20,7 +20,11 @@ struct Calendar : Module {
                           [this](JsonDocument &doc) {
                             if (want.empty() || want != noir::calv::key()) return;
                             JsonObjectConst o = doc["c:" + want];
-                            if (o.isNull()) return;
+                            if (o.isNull()) {   // Home Assistant sent nothing for it: an older NOIR app, or the calendar failed (HA log)
+                              if (on_screen()) ESP_LOGW("noir", "Calendar: no week / month for %s in the answer", want.c_str());
+                              return;
+                            }
+                            ESP_LOGD("noir", "Calendar: %s arrived (%u days)", want.c_str(), (unsigned) o["d"].size());
                             std::string now;
                             serializeJson(o, now);
                             if (now == last && noir::calv::d().known) return;
