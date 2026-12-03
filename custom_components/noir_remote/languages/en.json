@@ -331,6 +331,18 @@
   "november": "November",
   "december": "December",
   "Nu speelt": "Now playing",
-  "geen wifi": "no Wi-Fi"
+  "geen wifi": "no Wi-Fi",
+  "Sluiten": "Close",
+  "Week": "Week",
+  "Maand": "Month",
+  "Afspeellijsten": "Playlists",
+  "Radio": "Radio",
+  "Albums": "Albums",
+  "Niets gevonden in Music Assistant": "Nothing found in Music Assistant",
+  "Geen Music Assistant gevonden in Home Assistant": "No Music Assistant found in Home Assistant",
+  "Lijsten": "Playlists",
+  "Zoeken": "Search",
+  "Tik om te zoeken": "Tap to search",
+  "Niets gevonden": "Nothing found"
  }
 }

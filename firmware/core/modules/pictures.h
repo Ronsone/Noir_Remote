@@ -119,12 +119,12 @@ struct Pictures : Module {
     for (size_t i = 0; i < wants.size(); i++)
       if (wants[i].id == cur.id && wants[i].w == cur.w && wants[i].h == cur.h) { wants.erase(wants.begin() + i); break; }
   }
-  // Music art: keep the newest 40, free the oldest. The music screen asks for every picture it shows on each redraw
+  // Music art: keep the newest 100 (more than one screen: up to 60 library tiles and the cover), free the oldest. The music screen asks for every picture it shows on each redraw
   // (pics::get makes it the newest), so only pictures that are no longer on the screen get old.
   static void quiet_keep(const std::string &key) {
     auto &r = noir::pics::recent();
     r.push_back(key);
-    while (r.size() > 40) {
+    while (r.size() > 100) {
       auto it = noir::pics::have().find(r.front());
       if (it != noir::pics::have().end()) {
         heap_caps_free((void *) it->second->data);
