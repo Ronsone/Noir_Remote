@@ -176,6 +176,20 @@ jobs:
           gh release create "v$REMOTE_VERSION" --target "$GITHUB_SHA" --prerelease --title "NOIR $REMOTE_VERSION (test)" \
             --notes "Test version - stable stays the latest release. App: HACS > NOIR Remote > Redownload > show beta versions. Firmware: NOIR Builder > Remote > Test." \
             out/firmware/beta/firmware.ota.bin out/firmware/beta/firmware.factory.bin
+      - name: ELF files with the release   # also as release files: a crash can be decoded where artifacts can't be fetched
+        if: github.event_name != 'push'
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="v$REMOTE_VERSION"
+          [ "$NOIR_STABLE" = "true" ] && tag="v$(sed -n 's/^  version: "\(.*\)"/\1/p' firmware/noir-remote.yaml)"
+          gh release view "$tag" >/dev/null 2>&1 || { echo "no release $tag: the ELF files stay an artifact only"; exit 0; }
+          for n in noir-remote noir-wall; do
+            f="firmware/.esphome/build/$n/build/$n.elf"
+            [ -f "$f" ] && xz -T0 -6 -c "$f" > "$n-${{ github.run_number }}.elf.xz"
+          done
+          ls *.elf.xz >/dev/null 2>&1 && gh release upload "$tag" *.elf.xz --clobber || true
       - uses: actions/upload-pages-artifact@v3
         if: github.event_name != 'push'
         with:
