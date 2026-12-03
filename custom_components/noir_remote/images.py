@@ -61,7 +61,15 @@ def _rgb565(hass: HomeAssistant, pid: str, w: int, h: int) -> bytes | None:
     img = _open(hass, pid)
     if img is None:
         return None
-    img = ImageOps.fit(img, (w, h), Image.Resampling.LANCZOS)   # fill the tile, crop what sticks out
+    if len(_cache) > 64:
+        _cache.clear()
+    _cache[key] = to_rgb565(img, w, h)
+    return _cache[key]
+
+
+def to_rgb565(img: Image.Image, w: int, h: int) -> bytes:
+    """Fill w x h (crop what sticks out) and give raw RGB565, little endian - what the device draws as it is."""
+    img = ImageOps.fit(img.convert("RGB"), (w, h), Image.Resampling.LANCZOS)
     px = img.tobytes()
     out = bytearray(w * h * 2)
     for i in range(w * h):
@@ -69,10 +77,7 @@ def _rgb565(hass: HomeAssistant, pid: str, w: int, h: int) -> bytes | None:
         v = ((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3)
         out[2 * i] = v & 0xFF
         out[2 * i + 1] = v >> 8
-    if len(_cache) > 64:
-        _cache.clear()
-    _cache[key] = bytes(out)
-    return _cache[key]
+    return bytes(out)
 
 
 async def rgb565(hass: HomeAssistant, pid: str, w: int, h: int) -> bytes | None:

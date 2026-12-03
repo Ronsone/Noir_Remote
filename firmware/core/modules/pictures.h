@@ -103,7 +103,7 @@ struct Pictures : Module {
         d->data_size = job.len;
         noir::pics::have()[key] = d;
         job.buf = nullptr;
-        arrived = true;
+        if (cur.quiet) quiet_keep(key); else arrived = true;   // music art: only its own boxes, no rebuild
       }
     } else if (job.status < 0) {   // no connection (Wi-Fi not up yet at start): keep it, try again in 10 s
       ESP_LOGD("noir", "Picture %s: no connection, trying again", key.c_str());
@@ -118,6 +118,22 @@ struct Pictures : Module {
     if (job.buf != nullptr) { heap_caps_free(job.buf); job.buf = nullptr; }
     for (size_t i = 0; i < wants.size(); i++)
       if (wants[i].id == cur.id && wants[i].w == cur.w && wants[i].h == cur.h) { wants.erase(wants.begin() + i); break; }
+  }
+  // Music art: keep the newest 40, free the oldest. The music screen asks for every picture it shows on each redraw
+  // (pics::get makes it the newest), so only pictures that are no longer on the screen get old.
+  static void quiet_keep(const std::string &key) {
+    auto &r = noir::pics::recent();
+    r.push_back(key);
+    while (r.size() > 40) {
+      auto it = noir::pics::have().find(r.front());
+      if (it != noir::pics::have().end()) {
+        heap_caps_free((void *) it->second->data);
+        heap_caps_free(it->second);
+        noir::pics::have().erase(it);
+      }
+      r.erase(r.begin());
+    }
+    if (noir::pics::quiet_arrived()) noir::pics::quiet_arrived()();
   }
   void tick(uint32_t now) override {
     if (job.done) finish();
