@@ -14,6 +14,7 @@ Pictures (cover art, library images) get a short id here; the device fetches the
 """
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import io
 import logging
@@ -58,6 +59,12 @@ def players(hass: HomeAssistant) -> list[str]:
                   if e.platform == MA and e.domain == "media_player" and not e.disabled_by)
 
 
+def art_id(st) -> str:
+    """The cover of a media player as a picture id ("" = none) - also for the Now playing tile on Home."""
+    pic = st.attributes.get("entity_picture") or ""
+    return _remember("ent", st.entity_id, st.entity_id + "|" + pic) if pic else ""
+
+
 async def view(hass: HomeAssistant, key: str) -> dict:
     sel, tab, with_lib, find = (key.split("~") + ["", "0", "1", ""])[:4]
     try:
@@ -82,7 +89,10 @@ async def view(hass: HomeAssistant, key: str) -> dict:
                 q = bytes.fromhex(find).decode("utf-8", "ignore").strip()[:40]
             except ValueError:
                 q = ""
-            out["lib"] = await _search(hass, q) if q else []
+            if not q:
+                out["lib"] = []
+            elif (found := await _search_soon(hass, q)) is not None:   # None: still searching - the device asks again
+                out["lib"] = found
     return out
 
 
@@ -141,6 +151,22 @@ def _add(rows: list, seen: set, it: dict, kind: str) -> None:
     img = it.get("image") or ""
     pid = _remember("url", img, img) if isinstance(img, str) and img else ""
     rows.append([name[:40], sub, pid, uri, str(it.get("media_type") or kind)])
+
+
+_finding: dict[str, asyncio.Task] = {}   # searches that run (the device asks every 2 s and waits only 3 s)
+
+
+async def _search_soon(hass: HomeAssistant, q: str) -> list | None:
+    """The search result, or None when it takes longer than 2 s (it goes on; the next request gets it)."""
+    key = q.lower()
+    task = _finding.get(key)
+    if task is None or (task.done() and task.exception() is not None):
+        task = _finding[key] = hass.async_create_task(_search(hass, q))
+        task.add_done_callback(lambda _t: _finding.pop(key, None))
+    try:
+        return await asyncio.wait_for(asyncio.shield(task), 2.0)
+    except asyncio.TimeoutError:
+        return None
 
 
 async def _search(hass: HomeAssistant, q: str) -> list:

@@ -237,7 +237,8 @@ class StatesView(HomeAssistantView):
             if st.entity_id.startswith("media_player."):
                 row += [str(a.get("media_title") or "")[:80], str(a.get("media_artist") or a.get("app_name") or "")[:60],
                         bool(a.get("is_volume_muted")), bool(a.get("shuffle")), str(a.get("repeat") or ""),
-                        str(a.get("app_name") or "")[:40], str(a.get("source") or "")[:40], -1.0, 0.0, 0.0]
+                        str(a.get("app_name") or "")[:40], str(a.get("source") or "")[:40], -1.0, 0.0, 0.0,
+                        noir_music.art_id(st)]   # 14: the cover (picture id) for the Now playing tile
             elif st.entity_id.startswith("climate."):   # NOIR Airco: everything the unit offers
                 num = lambda x: float(x) if isinstance(x, (int, float)) else -1000.0
                 row += [num(a.get("temperature")), num(a.get("current_temperature")),
@@ -324,6 +325,14 @@ async def ws_firmwares(hass, connection, msg):
     connection.send_result(msg["id"], {"list": await noir_firmware.history(hass, board)})
 
 
+@websocket_api.websocket_command({vol.Required("type"): "noir_remote/app_versions"})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_app_versions(hass, connection, msg):
+    """NOIR Builder > Updates: the last 5 releases of NOIR Remote itself (HACS installs the chosen one)."""
+    connection.send_result(msg["id"], {"list": await noir_firmware.app_releases(hass)})
+
+
 @websocket_api.websocket_command({vol.Required("type"): "noir_remote/firmware_source", vol.Optional("device"): str,
                                   vol.Required("version"): str})
 @websocket_api.require_admin
@@ -401,6 +410,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         websocket_api.async_register_command(hass, ws_test)
         websocket_api.async_register_command(hass, ws_firmwares)
         websocket_api.async_register_command(hass, ws_firmware_source)
+        websocket_api.async_register_command(hass, ws_app_versions)
         await hass.http.async_register_static_paths(
             [StaticPathConfig(STATIC, os.path.join(os.path.dirname(__file__), "frontend"), cache_headers=False)])
     from .config_flow import ha_host

@@ -8,7 +8,7 @@
 substitutions:
   device_name: noir-wall
   friendly_name: NOIR Wall
-  version: "0.1.5"
+  version: "0.1.6"
   manifest: https://ronsone.github.io/Noir_Remote/firmware/wall/manifest.json
 
 packages:

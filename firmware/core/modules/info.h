@@ -66,7 +66,8 @@ struct Info : Module {
       m.state = a[0] | "";
       m.title = a[4] | "";
       m.artist = a[5] | "";
-      const std::string raw = m.state + "|" + m.title + "|" + m.artist;
+      m.art = a[14] | "";
+      const std::string raw = m.state + "|" + m.title + "|" + m.artist + "|" + m.art;
       if (seen[e] == raw) continue;
       seen[e] = raw;
       noir::info::media()[e] = m;

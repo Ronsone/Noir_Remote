@@ -133,7 +133,8 @@ struct Pictures : Module {
       }
       r.erase(r.begin());
     }
-    if (noir::pics::quiet_arrived()) noir::pics::quiet_arrived()();
+    if (noir::pics::quiet_arrived()) noir::pics::quiet_arrived()();   // the music screen
+    noir::media_art_ready();                                            // the Now playing tiles
   }
   void tick(uint32_t now) override {
     if (job.done) finish();

@@ -557,7 +557,7 @@ struct Value { std::string name, text, change; int trend{0}; std::vector<float> 
 inline std::map<std::string, Weather> &weather() { static std::map<std::string, Weather> m; return m; }
 inline std::map<std::string, std::vector<Event>> &calendar() { static std::map<std::string, std::vector<Event>> m; return m; }
 inline std::map<std::string, Value> &values() { static std::map<std::string, Value> m; return m; }
-struct Media { std::string state, title, artist; bool known{false}; };   // a media player (Now playing tile)
+struct Media { std::string state, title, artist, art; bool known{false}; };   // a media player (Now playing tile); art: cover picture id
 inline std::map<std::string, Media> &media() { static std::map<std::string, Media> m; return m; }
 static const uint32_t UP = 0x34D27B, DOWN = 0xFF4D4F;   // clear green / red (prices up / down)
 // HA weather condition -> mdi glyph + Dutch text (tr() gives the other languages)
@@ -864,13 +864,20 @@ inline void media_tile(lv_obj_t *b, const std::string &e, const char *title, int
   const info::Media *x = mi == info::media().end() ? nullptr : &mi->second;
   const bool ok = x != nullptr && x->known;
   const bool playing = ok && x->state == "playing";
-  // an album square on the left (a note - the remote has no cover art), the text next to it
+  // the cover on the left (a note until it arrives), the text next to it
   const int as = h >= 120 ? std::min(60, h - 84) : 0, tx = as > 0 ? 16 + as + 14 : 16;
-  if (as > 0) {
+  if (as > 0) {   // the cover (module Pictures fetches it, media_art_ready redraws), until then a note
     lv_obj_t *art = detail(b, 16, 14, as, as, 0x2B3038, 255, 12);
     lv_obj_set_style_bg_grad_color(art, k(0x14161A), 0);
     lv_obj_set_style_bg_grad_dir(art, LV_GRAD_DIR_VER, 0);
-    if (f.ico != nullptr) { lv_obj_t *g = glyph_label(art, "\U000F075A", 0, 0, f, TEXT2); lv_obj_center(g); }   // mdi:music
+    lv_obj_set_style_clip_corner(art, true, 0);
+    const void *src = ok && !x->art.empty() ? pics::get(x->art, sc(as), sc(as), true) : nullptr;
+    if (src != nullptr) {
+      lv_obj_t *im = lv_image_create(art);
+      lv_image_set_src(im, src);
+      lv_obj_set_pos(im, 0, 0);
+      lv_obj_remove_flag(im, LV_OBJ_FLAG_CLICKABLE);
+    } else if (f.ico != nullptr) { lv_obj_t *g = glyph_label(art, "\U000F075A", 0, 0, f, TEXT2); lv_obj_center(g); }   // mdi:music
   }
   caption(b, *title ? title : "Nu speelt", tx, 16, w - tx - 16, f);
   lv_obj_t *t = label(b, ok && !x->title.empty() ? x->title.c_str() : (ok && x->state == "off" ? "Uit" : "Niets aan het afspelen"), tx, 38, w - tx - 16, f.f16, TEXT);
@@ -912,6 +919,13 @@ inline bool info_refresh(const std::vector<std::string> &changed = {}) {
     x.draw(x.box);
   }
   return true;
+}
+
+// A cover arrived (module Pictures): redraw the Now playing tiles that wait for one
+inline void media_art_ready() {
+  std::vector<std::string> e;
+  for (const auto &kv : info::media()) if (!kv.second.art.empty()) e.push_back(kv.first);
+  if (!e.empty()) info_refresh(e);
 }
 
 // One tile from an item (JSON from NOIR Builder) at its place in the grid (dp)
