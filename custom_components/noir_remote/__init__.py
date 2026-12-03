@@ -14,6 +14,7 @@ import hmac
 import json
 import logging
 import os
+import time
 
 import voluptuous as vol
 from aiohttp import web
@@ -30,6 +31,7 @@ from . import follow, link, pointer
 from . import vacuum as noir_vacuum
 from . import images as noir_images
 from . import music as noir_music
+from . import firmware as noir_firmware
 from .autoadd import maybe_add
 from .const import AIRCO_IR, BOARDS, CAPS, DOMAIN, LANG_PACKS, LANGUAGES, LEGACY_DEVICE, PROFILES, STORE_VERSION, UPDATE_URLS
 from .model import normalize, payload
@@ -213,17 +215,13 @@ class StatesView(HomeAssistantView):
         if nd is None or not _key_ok(request, nd.key):
             return web.Response(status=403)
         out = {}
+        t0 = time.monotonic()
+        slow = []   # (seconds, key) of the info / music / calendar keys: the remote waits 3 s for the whole answer
         for e in request.query.get("e", "").split(",")[:40]:
-            if e.startswith("i:"):   # info tile (weather / calendar / value): a ready-made object
-                if (obj := await noir_info.info(hass, e[2:].strip(), nd.model.get("lang", "nl"))):
-                    out[e] = obj
-                continue
-            if e.startswith("m:"):   # the music screen: Music Assistant's rooms, what plays, the library (music.py)
-                out[e] = await noir_music.view(hass, e[2:].strip())
-                continue
-            if e.startswith("c:"):   # the calendar screen: a week or a month (info.cal_view)
-                if (obj := await noir_info.cal_view(hass, e[2:].strip(), nd.model.get("lang", "nl"))):
-                    out[e] = obj
+            if e[:2] in ("i:", "m:", "c:"):
+                t1 = time.monotonic()
+                await self._extra(hass, nd, e, out)
+                slow.append((time.monotonic() - t1, e))
                 continue
             st = hass.states.get(e.strip()) if e.strip() else None
             if st is None:
@@ -251,8 +249,23 @@ class StatesView(HomeAssistantView):
             elif st.entity_id.startswith("select."):   # e.g. a vacuum's cleaning mode, suction, mop water
                 row += ["|".join(str(x) for x in (a.get("options") or [])[:12])[:200]]
             out[st.entity_id] = row
+        if (took := time.monotonic() - t0) > 1.5:
+            _LOGGER.warning("NOIR states took %.1f s (the remote waits 3 s) - slowest: %s", took,
+                            ", ".join(f"{k} {d:.1f} s" for d, k in sorted(slow, reverse=True)[:3]))
         return web.Response(body=json.dumps(out, separators=(",", ":"), ensure_ascii=False).encode(),
                             content_type="application/json", headers={"Cache-Control": "no-store"})
+
+    @staticmethod
+    async def _extra(hass, nd, e: str, out: dict) -> None:
+        """An info tile (i:), the music screen (m:) or the calendar screen (c:): a ready-made object."""
+        lang = nd.model.get("lang", "nl")
+        if e.startswith("i:"):
+            if (obj := await noir_info.info(hass, e[2:].strip(), lang)):
+                out[e] = obj
+        elif e.startswith("m:"):
+            out[e] = await noir_music.view(hass, e[2:].strip())
+        elif (obj := await noir_info.cal_view(hass, e[2:].strip(), lang)):
+            out[e] = obj
 
 
 @websocket_api.websocket_command({vol.Required("type"): "noir_remote/get"})
@@ -296,6 +309,34 @@ async def ws_test(hass, connection, msg):
         await hass.services.async_call("esphome", svc, {"protocol": p["protocol"], "address": int(p["address"]),
                                                         "command": int(code)}, blocking=True)
         connection.send_result(msg["id"], {"sent": True})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "noir_remote/firmwares", vol.Optional("device"): str})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_firmwares(hass, connection, msg):
+    """NOIR Builder > Updates: the last 5 firmware builds for this device's board (firmware.py)."""
+    nd: NoirData = hass.data[DOMAIN]
+    board = nd.info(msg.get("device") or nd.device).get("board", "")
+    connection.send_result(msg["id"], {"list": await noir_firmware.history(hass, board)})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "noir_remote/firmware_source", vol.Optional("device"): str,
+                                  vol.Required("version"): str})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_firmware_source(hass, connection, msg):
+    """Point the device's update at one build of the list ("" = its normal channel again); the Builder then
+    installs it through the device's update entity."""
+    nd: NoirData = hass.data[DOMAIN]
+    dev = msg.get("device") or nd.device
+    board = nd.info(dev).get("board", "")
+    ver = msg["version"].strip()
+    if ver and ver not in [x["v"] for x in await noir_firmware.history(hass, board)]:
+        connection.send_error(msg["id"], "unknown", "Unknown firmware version")
+        return
+    await nd.tell(dev, "channel", {"url": noir_firmware.manifest(board, ver) if ver else nd.update_url(dev)})
+    connection.send_result(msg["id"], {"ok": True})
 
 
 @websocket_api.websocket_command({vol.Required("type"): "noir_remote/save", vol.Required("model"): dict})
@@ -355,6 +396,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         websocket_api.async_register_command(hass, ws_save)
         websocket_api.async_register_command(hass, ws_logo)
         websocket_api.async_register_command(hass, ws_test)
+        websocket_api.async_register_command(hass, ws_firmwares)
+        websocket_api.async_register_command(hass, ws_firmware_source)
         await hass.http.async_register_static_paths(
             [StaticPathConfig(STATIC, os.path.join(os.path.dirname(__file__), "frontend"), cache_headers=False)])
     from .config_flow import ha_host
