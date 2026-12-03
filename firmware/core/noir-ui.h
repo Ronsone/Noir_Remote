@@ -184,6 +184,24 @@ struct UiState {
   std::function<JsonArrayConst()> items;    // the Home tiles (NOIR Builder), for rebuilding
 };
 inline UiState &st() { static UiState s; return s; }
+// Is obj still on screen (not deleted)? Only compares pointers while walking the widget tree from the roots - never
+// reads obj itself. LVGL's lv_obj_is_valid() is lv_obj_is_in_widget_tree() in this version: it reads obj->parent, so
+// asking it about a deleted object reads freed memory (the wall panel's crash after "Screens updated", 0x10).
+inline bool alive_in_(lv_obj_t *p, const lv_obj_t *obj) {
+  if (p == obj) return true;
+  const uint32_t n = lv_obj_get_child_count(p);
+  for (uint32_t i = 0; i < n; i++) if (alive_in_(lv_obj_get_child(p, i), obj)) return true;
+  return false;
+}
+inline bool alive(const lv_obj_t *obj) {
+  if (obj == nullptr) return false;
+  for (lv_display_t *d = lv_display_get_next(nullptr); d != nullptr; d = lv_display_get_next(d)) {
+    lv_obj_t *roots[] = {lv_display_get_screen_active(d), lv_display_get_layer_top(d), lv_display_get_layer_sys(d),
+                         lv_display_get_layer_bottom(d), st().home != nullptr ? lv_obj_get_screen(st().home) : nullptr};
+    for (lv_obj_t *r : roots) if (r != nullptr && alive_in_(r, obj)) return true;
+  }
+  return false;
+}
 
 
 // Language (NOIR Remote): the screens are written in Dutch; tr() gives the English text when another language is chosen.
@@ -888,7 +906,7 @@ inline void info_slot(lv_obj_t *box, const std::string &entity, std::function<vo
 // Redraw the tiles that show one of these entities (empty = all). false: a tile is gone - rebuild Home instead.
 inline bool info_refresh(const std::vector<std::string> &changed = {}) {
   for (InfoSlot &x : info_slots()) {
-    if (!lv_obj_is_valid(x.box)) return false;
+    if (!alive(x.box)) return false;
     if (!changed.empty() && std::find(changed.begin(), changed.end(), x.entity) == changed.end()) continue;
     lv_obj_clean(x.box);
     x.draw(x.box);
@@ -1035,10 +1053,14 @@ inline void home_build(lv_obj_t *layer_obj, const Fonts &f, const ImageSet &bl, 
   }
   // the settings button: on a big screen up in the (empty) status bar, else top right above the tiles
   // (on the layer it outlives the body: the one of the previous build goes first, else every rebuild adds one)
+  // The pointer empties itself when the button goes (also with its whole layer in rebuild_all): never a deleted one
   static lv_obj_t *gear = nullptr;
-  if (gear != nullptr && lv_obj_is_valid(gear)) lv_obj_delete(gear);
-  gear = nullptr;
-  lv_obj_t *tw = L.big ? (gear = btn(layer_obj, L.wd - 44, 0, 32, 28, SETTINGS)) : btn(body, L.full - 32, 0, 32, 32, SETTINGS);
+  if (gear != nullptr) lv_obj_delete(gear);   // the delete event below sets gear = nullptr
+  lv_obj_t *tw = btn(L.big ? layer_obj : body, L.big ? L.wd - 44 : L.full - 32, 0, 32, L.big ? 28 : 32, SETTINGS);
+  if (L.big) {
+    gear = tw;
+    lv_obj_add_event_cb(tw, [](lv_event_t *) { gear = nullptr; }, LV_EVENT_DELETE, nullptr);
+  }
   if (f.ico != nullptr) {
     lv_obj_t *i = lv_label_create(tw);
     lv_label_set_text(i, ICO_COG);
@@ -1547,7 +1569,7 @@ inline void month_(lv_obj_t *b, int y0, int W, int H, const Fonts &f) {
 }
 inline void show() {
   lv_obj_t *b = ui().body;
-  if (b == nullptr || !lv_obj_is_valid(b)) return;
+  if (b == nullptr || !alive(b)) return;
   const Fonts &f = st().fonts;
   lv_obj_clean(b);
   const int W = lay().full, H = lay().hd - 96;
@@ -1656,7 +1678,7 @@ inline lv_obj_t *art_box_(lv_obj_t *p, int x, int y, int w, int h) {
 // A picture arrived (module Pictures): put it in the boxes that wait for it
 inline void art_ready() {
   for (Art &a : ui().arts) {
-    if (a.box == nullptr || !lv_obj_is_valid(a.box)) { a.box = nullptr; continue; }
+    if (a.box == nullptr || !alive(a.box)) { a.box = nullptr; continue; }
     const void *src = pics::get(a.id, sc(a.w), sc(a.h), true);
     if (src == nullptr) continue;
     lv_obj_clean(a.box);
@@ -1686,7 +1708,7 @@ inline void vol_cb_(lv_event_t *e) {
 inline void update() {
   Ui &u = ui();
   const Data &x = d();
-  if (u.title == nullptr || !lv_obj_is_valid(u.title)) return;
+  if (u.title == nullptr || !alive(u.title)) return;
   lv_label_set_text(u.title, x.title.empty() ? tr(x.state == "off" ? "Uit" : "Niets aan het afspelen") : x.title.c_str());
   lv_label_set_text(u.artist, x.artist.c_str());
   lv_label_set_text(u.play, x.state == "playing" ? "\U000F03E4" : "\U000F040A");   // pause / play
@@ -1694,7 +1716,7 @@ inline void update() {
   lv_label_set_text(u.rep, x.repeat == "one" ? "\U000F0458" : "\U000F0456");
   lv_obj_set_style_text_color(u.rep, k(x.repeat == "off" ? MUTED : 0xBFC2C9), 0);
   if (u.vol != nullptr && x.vol >= 0 && !lv_obj_has_state(u.vol, LV_STATE_PRESSED)) lv_slider_set_value(u.vol, x.vol, LV_ANIM_OFF);
-  if (u.cover != nullptr && lv_obj_is_valid(u.cover) && x.art != u.cover_id) {   // another song: its cover
+  if (u.cover != nullptr && alive(u.cover) && x.art != u.cover_id) {   // another song: its cover
     u.cover_id = x.art;
     lv_obj_clean(u.cover);
     art_(u.cover, x.art, u.cover_s, u.cover_s, st().fonts);
@@ -1798,7 +1820,7 @@ inline void library_(lv_obj_t *b, int x, int y, int w, int h, bool grid, const F
 inline void show() {
   Ui &u = ui();
   lv_obj_t *b = u.body;
-  if (b == nullptr || !lv_obj_is_valid(b)) return;
+  if (b == nullptr || !alive(b)) return;
   const Data &x = d();
   std::string sig = x.sel + "|" + std::to_string(x.tab) + "|" + (x.known ? "k" : "") + (x.lib_known ? "l" : "") + (x.none ? "n" : "");
   for (const Player &p : x.players) sig += p.entity + "," + p.name + ";";

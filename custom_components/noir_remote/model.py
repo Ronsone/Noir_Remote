@@ -7,7 +7,7 @@ import re
 from .const import AIRCO_IR, BOARDS, DEFAULT_MODEL, LANG_PACKS, LANGUAGES, LEGACY_DEVICE, MAX_AIRCO_UNITS, MAX_AUDIO_SOURCES, MAX_VACUUM_ROOMS, PROFILES
 from .tv import clean_apps, ir_block
 
-FN = {"tv", "lights", "scenes", "settings", "alloff", "tv_power", "audio", "airco", "mouse", "vacuum"}
+FN = {"tv", "lights", "scenes", "settings", "alloff", "tv_power", "audio", "airco", "mouse", "vacuum", "music"}
 INFO = {"weather", "calendar", "value"}   # tiles that show information (info.py) instead of opening something
 # wall-panel tiles: clock (+ weather entity, optional), several values in one tile, Now playing of a media player
 PANEL = {"clock", "ticker", "media"}
