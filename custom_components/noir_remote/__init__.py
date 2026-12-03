@@ -14,6 +14,7 @@ import hmac
 import json
 import logging
 import os
+import time
 
 import voluptuous as vol
 from aiohttp import web
@@ -213,17 +214,13 @@ class StatesView(HomeAssistantView):
         if nd is None or not _key_ok(request, nd.key):
             return web.Response(status=403)
         out = {}
+        t0 = time.monotonic()
+        slow = []   # (seconds, key) of the info / music / calendar keys: the remote waits 3 s for the whole answer
         for e in request.query.get("e", "").split(",")[:40]:
-            if e.startswith("i:"):   # info tile (weather / calendar / value): a ready-made object
-                if (obj := await noir_info.info(hass, e[2:].strip(), nd.model.get("lang", "nl"))):
-                    out[e] = obj
-                continue
-            if e.startswith("m:"):   # the music screen: Music Assistant's rooms, what plays, the library (music.py)
-                out[e] = await noir_music.view(hass, e[2:].strip())
-                continue
-            if e.startswith("c:"):   # the calendar screen: a week or a month (info.cal_view)
-                if (obj := await noir_info.cal_view(hass, e[2:].strip(), nd.model.get("lang", "nl"))):
-                    out[e] = obj
+            if e[:2] in ("i:", "m:", "c:"):
+                t1 = time.monotonic()
+                await self._extra(hass, nd, e, out)
+                slow.append((time.monotonic() - t1, e))
                 continue
             st = hass.states.get(e.strip()) if e.strip() else None
             if st is None:
@@ -251,8 +248,23 @@ class StatesView(HomeAssistantView):
             elif st.entity_id.startswith("select."):   # e.g. a vacuum's cleaning mode, suction, mop water
                 row += ["|".join(str(x) for x in (a.get("options") or [])[:12])[:200]]
             out[st.entity_id] = row
+        if (took := time.monotonic() - t0) > 1.5:
+            _LOGGER.warning("NOIR states took %.1f s (the remote waits 3 s) - slowest: %s", took,
+                            ", ".join(f"{k} {d:.1f} s" for d, k in sorted(slow, reverse=True)[:3]))
         return web.Response(body=json.dumps(out, separators=(",", ":"), ensure_ascii=False).encode(),
                             content_type="application/json", headers={"Cache-Control": "no-store"})
+
+    @staticmethod
+    async def _extra(hass, nd, e: str, out: dict) -> None:
+        """An info tile (i:), the music screen (m:) or the calendar screen (c:): a ready-made object."""
+        lang = nd.model.get("lang", "nl")
+        if e.startswith("i:"):
+            if (obj := await noir_info.info(hass, e[2:].strip(), lang)):
+                out[e] = obj
+        elif e.startswith("m:"):
+            out[e] = await noir_music.view(hass, e[2:].strip())
+        elif (obj := await noir_info.cal_view(hass, e[2:].strip(), lang)):
+            out[e] = obj
 
 
 @websocket_api.websocket_command({vol.Required("type"): "noir_remote/get"})
