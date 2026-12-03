@@ -10,7 +10,8 @@
 # Make it stable: GitHub > Actions > Firmware > Run workflow > tick "Make it stable". The release (and the app in HACS)
 # is v<version of noir-remote.yaml>; a device whose version did not change keeps its firmware in it.
 # "pre-release" also makes a test release of the app (HACS: show beta versions).
-# A push to main only checks that the changed devices still build - nothing reaches the devices.
+# A push to main only checks that the changed devices still build - nothing reaches the devices. Every build keeps
+# its ELF files as an artifact (elf-<run>) to decode a crash log.
 name: Firmware
 
 on:
@@ -86,7 +87,7 @@ jobs:
             ver=$(sed -n 's/^  version: "\(.*\)"/\1/p' "firmware/$yaml")
             if [ "${{ inputs.rebuild }}" = "true" ]; then build=true
             elif [ "${{ github.event_name }}" = "push" ]; then
-              git diff --quiet "${{ github.event.before }}" HEAD -- "$@" 2>/dev/null && build=false
+              git diff --quiet "${{ github.event.before }}" HEAD -- "$@" .github/workflows/firmware.yml 2>/dev/null && build=false
             elif [ "$stable" = "true" ]; then
               prev=$(curl -fsSL "$SITE/$dir/manifest.json" 2>/dev/null | jq -r '.version // empty')
               [ "$prev" = "$ver" ] && build=false
@@ -111,6 +112,14 @@ jobs:
       - name: Build noir-wall
         if: env.WALL_BUILD == 'true'
         run: esphome -s version "$WALL_VERSION" compile firmware/noir-wall.yaml
+      - name: Keep the ELF files   # decode a crash from the log: llvm-addr2line -pfiaC -e noir-wall.elf <PC>
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: elf-${{ github.run_number }}
+          path: firmware/.esphome/build/*/build/*.elf
+          if-no-files-found: ignore
+          retention-days: 30
       - name: Site and manifests
         if: github.event_name != 'push'
         env:
