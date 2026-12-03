@@ -22,6 +22,7 @@ from .autoadd import ESPHOME, allow_actions
 
 _LOGGER = logging.getLogger(__name__)
 INTERVAL = timedelta(seconds=20)
+REFRESH_ROUNDS = 15   # x INTERVAL = 5 minutes (the device fetches its screens again only when host or key changed)
 
 
 def _norm(s: str) -> str:
@@ -44,6 +45,7 @@ def start(hass: HomeAssistant, device: str, host_of, key: str, update_url=lambda
     sent: set[str] = set()
     busy: set[str] = set()
     was_online: dict[str, bool] = {}
+    rounds = [0]
 
     def online(dev: str) -> bool:
         """True while ESPHome has this device connected (one of its entities is not unavailable)."""
@@ -86,8 +88,15 @@ def start(hass: HomeAssistant, device: str, host_of, key: str, update_url=lambda
             if flow.get("step_id") == "discovery_confirm" and ours and flow["flow_id"] not in busy:
                 busy.add(flow["flow_id"])
                 hass.async_create_task(confirm(flow["flow_id"]))
+        rounds[0] += 1
+        # every few minutes host and key go again anyway: a restart quicker than one round is not seen as "offline"
+        # (the wall panel was back in 11 s and stayed "not set up"). Not the channel: a build picked in the Builder
+        # points it at that build until the device restarts.
+        refresh = rounds[0] % REFRESH_ROUNDS == 0
         for dev in _devices(hass, device):
             slug = dev.replace("-", "_")
+            if refresh:
+                sent.discard(f"{slug}_noir_setup")
             # back online (reset, flash, batteries)? then host, key and channel go again
             now_online = online(dev)
             if now_online and not was_online.get(dev, False):
