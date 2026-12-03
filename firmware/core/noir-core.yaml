@@ -59,6 +59,10 @@ api:
             id(noir_host) = host;
             id(noir_key) = key;
             noirapp::setup(host, key);
+        # save host + key now, not at the next 1-minute flash write: a restart right after setup kept nothing (the
+        # globals hand their new value over in their own loop - hence the short wait before the write)
+        - delay: 1s
+        - lambda: 'esphome::global_preferences->sync();'
     # NOIR Remote: where updates come from (stable / test channel); "" = the default (stable). Kept in flash.
     - action: noir_channel
       variables: {url: string}
