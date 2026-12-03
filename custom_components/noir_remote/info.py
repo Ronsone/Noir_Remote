@@ -248,7 +248,7 @@ async def cal_view(hass: HomeAssistant, key: str, lang: str) -> dict:
     try:
         out = await _cal_view(hass, key, lang)
     except Exception as err:  # noqa: BLE001 - the screen shows "no events" rather than breaking the request
-        _LOGGER.debug("NOIR calendar view %s failed: %s", key, err)
+        _LOGGER.warning("NOIR calendar view %s failed: %s", key, err)
         out = hit[1] if hit else {}
     _cache["c|" + lang + "|" + key] = (time.monotonic(), out, None)
     return out
