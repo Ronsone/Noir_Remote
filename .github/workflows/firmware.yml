@@ -164,8 +164,31 @@ jobs:
               cp "$d/beta/firmware."* "$d/" && cp "$d/beta/manifest.json" "$d/"
             fi
           }
+          # The last 5 builds per device, each in its own folder (v/<version>), listed in history.json: the NOIR
+          # Builder lets you pick one (also an older one - the device installs any version other than its own)
+          history() {   # NAME dir
+            local name=$1 dir=$2 build_var="${1}_BUILD" ver_var="${1}_VERSION"
+            local d="out/firmware/$dir" u="$SITE/$dir"; [ "$dir" = "." ] && { d="out/firmware"; u="$SITE"; }
+            curl -fsSL "$u/history.json" -o old.json 2>/dev/null && jq -e 'type == "array"' old.json >/dev/null 2>&1 || echo '[]' > old.json
+            if [ "${!build_var}" = "true" ]; then
+              local ch=test; [ "$NOIR_STABLE" = "true" ] && ch=stable
+              mkdir -p "$d/v/${!ver_var}"
+              cp "$d/beta/firmware.ota.bin" "$d/beta/manifest.json" "$d/v/${!ver_var}/"
+              jq --arg v "${!ver_var}" --arg ch "$ch" --arg c "$GITHUB_SHA" --arg t "$(date -u +%Y-%m-%dT%H:%MZ)" \
+                '[{v: $v, ch: $ch, commit: $c, date: $t}] + [.[] | select(.v != $v)] | .[:5]' old.json > new.json
+            else cp old.json new.json; fi
+            for v in $(jq -r '.[].v' new.json); do   # the older ones: fetch them back from the published site
+              [ -f "$d/v/$v/firmware.ota.bin" ] && continue
+              mkdir -p "$d/v/$v"
+              curl -fsSL "$u/v/$v/manifest.json" -o "$d/v/$v/manifest.json" && curl -fsSL "$u/v/$v/firmware.ota.bin" -o "$d/v/$v/firmware.ota.bin" \
+                || { rm -rf "$d/v/$v"; jq --arg v "$v" '[.[] | select(.v != $v)]' new.json > t.json && mv t.json new.json; }
+            done
+            cp new.json "$d/history.json"; echo "$d/history.json"; cat "$d/history.json"; echo
+          }
           publish REMOTE . ESP32-S3 "NOIR Remote" firmware/.esphome/build/noir-remote/build ""
           publish WALL wall ESP32-P4 "NOIR Wall" firmware/.esphome/build/noir-wall/build "wall-"
+          history REMOTE .
+          history WALL wall
           for f in out/firmware/manifest.json out/firmware/beta/manifest.json out/firmware/wall/manifest.json out/firmware/wall/beta/manifest.json; do echo "$f"; cat "$f"; echo; done
       - name: Pre-release for testers   # the app (NOIR Builder) for HACS with "show beta versions"; never the stable
         if: inputs.prerelease && env.NOIR_STABLE != 'true'

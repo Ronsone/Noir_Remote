@@ -31,6 +31,7 @@ from . import follow, link, pointer
 from . import vacuum as noir_vacuum
 from . import images as noir_images
 from . import music as noir_music
+from . import firmware as noir_firmware
 from .autoadd import maybe_add
 from .const import AIRCO_IR, BOARDS, CAPS, DOMAIN, LANG_PACKS, LANGUAGES, LEGACY_DEVICE, PROFILES, STORE_VERSION, UPDATE_URLS
 from .model import normalize, payload
@@ -310,6 +311,34 @@ async def ws_test(hass, connection, msg):
         connection.send_result(msg["id"], {"sent": True})
 
 
+@websocket_api.websocket_command({vol.Required("type"): "noir_remote/firmwares", vol.Optional("device"): str})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_firmwares(hass, connection, msg):
+    """NOIR Builder > Updates: the last 5 firmware builds for this device's board (firmware.py)."""
+    nd: NoirData = hass.data[DOMAIN]
+    board = nd.info(msg.get("device") or nd.device).get("board", "")
+    connection.send_result(msg["id"], {"list": await noir_firmware.history(hass, board)})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "noir_remote/firmware_source", vol.Optional("device"): str,
+                                  vol.Required("version"): str})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_firmware_source(hass, connection, msg):
+    """Point the device's update at one build of the list ("" = its normal channel again); the Builder then
+    installs it through the device's update entity."""
+    nd: NoirData = hass.data[DOMAIN]
+    dev = msg.get("device") or nd.device
+    board = nd.info(dev).get("board", "")
+    ver = msg["version"].strip()
+    if ver and ver not in [x["v"] for x in await noir_firmware.history(hass, board)]:
+        connection.send_error(msg["id"], "unknown", "Unknown firmware version")
+        return
+    await nd.tell(dev, "channel", {"url": noir_firmware.manifest(board, ver) if ver else nd.update_url(dev)})
+    connection.send_result(msg["id"], {"ok": True})
+
+
 @websocket_api.websocket_command({vol.Required("type"): "noir_remote/save", vol.Required("model"): dict})
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -367,6 +396,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         websocket_api.async_register_command(hass, ws_save)
         websocket_api.async_register_command(hass, ws_logo)
         websocket_api.async_register_command(hass, ws_test)
+        websocket_api.async_register_command(hass, ws_firmwares)
+        websocket_api.async_register_command(hass, ws_firmware_source)
         await hass.http.async_register_static_paths(
             [StaticPathConfig(STATIC, os.path.join(os.path.dirname(__file__), "frontend"), cache_headers=False)])
     from .config_flow import ha_host

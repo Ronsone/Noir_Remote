@@ -22,13 +22,15 @@
       padding: 12px 22px; cursor: pointer; }
     .en { border-top: 1px solid #23262c; margin-top: 40px; padding-top: 24px; font-size: 14px; }
     code { color: var(--text); }
+    .pick { display: flex; flex-wrap: wrap; gap: 8px 18px; margin: 4px 0 12px; font-size: 14px; color: var(--muted); }
+    .pick label { cursor: pointer; } .pick b { color: var(--text); font-weight: 600; }
   </style>
 </head>
 <body>
 <main>
   <h1>NOIR</h1>
   <div class="line"></div>
-  <p>Firmware voor de OpenRemote Rev6. Eén keer installeren via USB, daarna komen updates vanzelf via Home Assistant.</p>
+  <p>Firmware voor de OpenRemote Rev6. Eén keer installeren via USB, daarna komen updates vanzelf via Home Assistant. Kies <b>Nieuwste</b> (de laatste build) of <b>Stabiel</b> (de laatste release).</p>
   <p><a href="demo.html" style="color:var(--accent)">→ Probeer eerst de demo</a> – klik door de schermen voordat je flasht.</p>
 
   <div class="card">
@@ -36,7 +38,11 @@
       <li><b>Sluit de remote aan</b> op je pc met een USB-C-kabel die data doet. Gebruik Chrome of Edge.</li>
       <li><b>Druk op Installeren</b> en kies de poort van de remote.
         <p style="margin-top:12px">
-          <esp-web-install-button manifest="firmware/manifest.json">
+          <span class="pick" data-btn="remote">
+            <label><input type="radio" name="ch-remote" value="firmware/beta/manifest.json" checked> <b>Nieuwste</b> <span></span></label>
+            <label><input type="radio" name="ch-remote" value="firmware/manifest.json"> <b>Stabiel</b> <span></span></label>
+          </span>
+          <esp-web-install-button id="remote" manifest="firmware/beta/manifest.json">
             <button slot="activate">Installeren</button>
             <span slot="unsupported">Je browser kan dit niet. Gebruik Chrome of Edge op een pc of Mac.</span>
             <span slot="not-allowed">Open deze pagina via https.</span>
@@ -51,7 +57,11 @@
   <div class="card">
     <p><b>Wandpaneel</b> · Elecrow CrowPanel Advanced 10.1" (ESP32-P4). Dezelfde NOIR, groot aan de muur: sluit hem aan via USB-C en druk op Installeren. Daarna wifi via <code>noir-wall setup</code>; in de NOIR Builder krijgt hij zijn eigen startscherm.</p>
     <p style="margin-top:12px">
-      <esp-web-install-button manifest="firmware/wall/manifest.json">   <!-- the stable wall firmware (test builds: NOIR Builder > Test) -->
+      <span class="pick" data-btn="wall">
+        <label><input type="radio" name="ch-wall" value="firmware/wall/beta/manifest.json" checked> <b>Nieuwste</b> <span></span></label>
+        <label><input type="radio" name="ch-wall" value="firmware/wall/manifest.json"> <b>Stabiel</b> <span></span></label>
+      </span>
+      <esp-web-install-button id="wall" manifest="firmware/wall/beta/manifest.json">
         <button slot="activate">Installeren op het wandpaneel</button>
         <span slot="unsupported">Je browser kan dit niet. Gebruik Chrome of Edge op een pc of Mac.</span>
         <span slot="not-allowed">Open deze pagina via https.</span>
@@ -64,5 +74,20 @@
     <p><a href="https://github.com/ronsone/Noir_Remote" style="color:var(--accent)">github.com/ronsone/Noir_Remote</a></p>
   </div>
 </main>
+<script>
+  // Per device: the newest build (default) or the stable release - each with its version from its manifest.
+  // The newest is only offered when it is published and differs from the stable one.
+  document.querySelectorAll(".pick").forEach(async (pick) => {
+    const btn = document.getElementById(pick.dataset.btn), radios = [...pick.querySelectorAll("input")];
+    const ver = async (url) => { try { const r = await fetch(url, { cache: "no-store" }); return r.ok ? (await r.json()).version || "" : ""; } catch (e) { return ""; } };
+    const [newest, stable] = await Promise.all(radios.map((r) => ver(r.value)));
+    radios[0].nextElementSibling.nextElementSibling.textContent = newest;
+    radios[1].nextElementSibling.nextElementSibling.textContent = stable;
+    if (!newest || newest === stable) { radios[1].checked = true; radios[0].parentElement.style.display = "none"; }
+    const set = () => btn.setAttribute("manifest", radios.find((r) => r.checked).value);
+    radios.forEach((r) => r.addEventListener("change", set));
+    set();
+  });
+</script>
 </body>
 </html>
