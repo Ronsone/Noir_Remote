@@ -340,6 +340,10 @@
   "Radio": "Radio",
   "Albums": "Alben",
   "Niets gevonden in Music Assistant": "Nichts gefunden in Music Assistant",
-  "Geen Music Assistant gevonden in Home Assistant": "Kein Music Assistant in Home Assistant gefunden"
+  "Geen Music Assistant gevonden in Home Assistant": "Kein Music Assistant in Home Assistant gefunden",
+  "Lijsten": "Playlists",
+  "Zoeken": "Suchen",
+  "Tik om te zoeken": "Tippen zum Suchen",
+  "Niets gevonden": "Nichts gefunden"
  }
 }

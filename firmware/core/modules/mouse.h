@@ -30,7 +30,7 @@ struct Mouse : Module {
   bool action(int a) override {
     switch (a) {
       case noir::MOUSE: return open(noir::S_MOUSE);
-      case noir::KEYS: return open(noir::S_KEYS);
+      case noir::KEYS: noir::keys::target() = nullptr; return open(noir::S_KEYS);   // for the TV (not the music search)
       case noir::KEY_TYPE: noir::keys::type(); return true;
       case noir::KEY_DEL: noir::keys::del(); return true;
       case noir::KEY_SPACE: noir::keys::space(); return true;
@@ -41,7 +41,7 @@ struct Mouse : Module {
   bool key(int k, bool pressed) override {
     if (k == 45) {
       if (!pressed) return true;
-      if (k45_at != 0) { k45_at = 0; open(on_keys() ? noir::S_MOUSE : noir::S_KEYS); }   // twice: switch
+      if (k45_at != 0) { k45_at = 0; noir::keys::target() = nullptr; open(on_keys() ? noir::S_MOUSE : noir::S_KEYS); }   // twice: switch
       else k45_at = millis() + 500;                                                     // once: wait for a second press
       return true;
     }

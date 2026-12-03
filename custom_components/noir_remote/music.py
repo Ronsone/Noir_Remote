@@ -1,7 +1,7 @@
 """Music Assistant on a NOIR device: the rooms (its players), what plays there and your library as tiles.
 
 The device asks for "m:<player>~<tab>~<lib>" in its /states request (player "" = let NOIR pick, tab 0 playlists,
-1 radio, 2 albums, lib 1 = with the library) and gets a ready-made object - no Music Assistant formats on the device:
+1 radio, 2 albums, 3 search, lib 1 = with the library; tab 3 adds "~<search text, hex>") and gets a ready-made object - no Music Assistant formats on the device:
 
     {"sel": "media_player.kitchen",                       the room shown
      "pl": [["media_player.kitchen", "Kitchen", "playing"], ...],
@@ -32,8 +32,9 @@ from . import images as noir_images
 _LOGGER = logging.getLogger(__name__)
 MA = "music_assistant"
 TABS = ("playlist", "radio", "album")
-LIB_TTL, LIB_N = 300, 24          # the library: asked again after 5 minutes, up to 24 tiles
-_lib: dict[str, tuple[float, list]] = {}   # tab -> (time, rows)
+LIB_TTL, LIB_N = 300, 60          # the library: asked again after 5 minutes, up to 60 tiles (firmware MUS_MAX)
+_lib: dict[str, tuple[float, list]] = {}   # tab (or "?" + search) -> (time, rows)
+FIND = ("track", "album", "artist", "playlist")   # the search: these, in this order
 _art: dict[str, tuple[str, str]] = {}      # picture id -> ("url", url) | ("ent", media_player entity)
 _png: dict[tuple, bytes] = {}              # (id, w, h) -> RGB565
 
@@ -58,9 +59,9 @@ def players(hass: HomeAssistant) -> list[str]:
 
 
 async def view(hass: HomeAssistant, key: str) -> dict:
-    sel, tab, with_lib = (key.split("~") + ["", "0", "1"])[:3]
+    sel, tab, with_lib, find = (key.split("~") + ["", "0", "1", ""])[:4]
     try:
-        tab_i = max(0, min(len(TABS) - 1, int(tab)))
+        tab_i = max(0, min(len(TABS), int(tab)))
     except ValueError:
         tab_i = 0
     pls = players(hass)
@@ -74,7 +75,14 @@ async def view(hass: HomeAssistant, key: str) -> dict:
         rows.append([p, str(st.attributes.get("friendly_name") or p)[:24] if st else p, st.state if st else "unavailable"])
     out = {"sel": sel, "pl": rows, "np": _now_playing(hass, sel)}
     if with_lib != "0":   # the device asks for the library only when it needs it (a new tab, every 5 minutes)
-        out["lib"] = await _library(hass, TABS[tab_i])
+        if tab_i < len(TABS):
+            out["lib"] = await _library(hass, TABS[tab_i])
+        else:
+            try:
+                q = bytes.fromhex(find).decode("utf-8", "ignore").strip()[:40]
+            except ValueError:
+                q = ""
+            out["lib"] = await _search(hass, q) if q else []
     return out
 
 
@@ -107,23 +115,57 @@ async def _library(hass: HomeAssistant, kind: str) -> list:
     rows: list = []
     if entries:
         data = {"config_entry_id": entries[0].entry_id, "media_type": kind, "limit": LIB_N}
-        r = None
-        for extra in ({"order_by": "last_played_desc"}, {}):   # newest played first; an older Music Assistant: as it comes
-            try:
-                r = await hass.services.async_call(MA, "get_library", {**data, **extra}, blocking=True, return_response=True)
-                break
-            except Exception as err:  # noqa: BLE001
-                _LOGGER.warning("NOIR music: library (%s) failed: %s", kind, err)
-        for it in (r or {}).get("items", []) or []:
-            name, uri = str(it.get("name") or ""), str(it.get("uri") or "")
-            if not name or not uri:
-                continue
-            arts = it.get("artists") or []
-            sub = ", ".join(str(x.get("name") or "") for x in arts if isinstance(x, dict))[:40]
-            img = it.get("image") or ""
-            pid = _remember("url", img, img) if isinstance(img, str) and img else ""
-            rows.append([name[:40], sub, pid, uri, str(it.get("media_type") or kind)])
+        seen: set = set()
+        for fav in ({"favorite": True}, {}):   # favourites at the top, then the rest
+            r = None
+            for extra in ({"order_by": "last_played_desc"}, {}):   # newest played first; an older Music Assistant: as it comes
+                try:
+                    r = await hass.services.async_call(MA, "get_library", {**data, **fav, **extra}, blocking=True, return_response=True)
+                    break
+                except Exception as err:  # noqa: BLE001
+                    _LOGGER.warning("NOIR music: library (%s) failed: %s", kind, err)
+            for it in (r or {}).get("items", []) or []:
+                _add(rows, seen, it, kind)
     _lib[kind] = (time.monotonic(), rows)
+    return rows
+
+
+def _add(rows: list, seen: set, it: dict, kind: str) -> None:
+    """One Music Assistant item as a device row: [name, subtitle, picture id, uri, media type]."""
+    name, uri = str(it.get("name") or ""), str(it.get("uri") or "")
+    if not name or not uri or uri in seen or len(rows) >= LIB_N:
+        return
+    seen.add(uri)
+    arts = it.get("artists") or []
+    sub = ", ".join(str(x.get("name") or "") for x in arts if isinstance(x, dict))[:40]
+    img = it.get("image") or ""
+    pid = _remember("url", img, img) if isinstance(img, str) and img else ""
+    rows.append([name[:40], sub, pid, uri, str(it.get("media_type") or kind)])
+
+
+async def _search(hass: HomeAssistant, q: str) -> list:
+    """Music Assistant's search (also outside your library): songs first, then albums, artists, playlists."""
+    hit = _lib.get("?" + q.lower())
+    if hit and time.monotonic() - hit[0] < LIB_TTL:
+        return hit[1]
+    entries = [e for e in hass.config_entries.async_entries(MA) if e.state is ConfigEntryState.LOADED]
+    rows: list = []
+    if entries:
+        try:
+            r = await hass.services.async_call(MA, "search", {"config_entry_id": entries[0].entry_id, "name": q,
+                                                              "media_type": list(FIND), "limit": 15},
+                                               blocking=True, return_response=True)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("NOIR music: search failed: %s", err)
+            return []   # not kept: try again next time
+        seen: set = set()
+        for kind in FIND:
+            for it in (r or {}).get(kind + "s", []) or []:
+                _add(rows, seen, it, kind)
+    if len(_lib) > 30:   # old searches go
+        for k in [k for k in _lib if k.startswith("?")]:
+            _lib.pop(k, None)
+    _lib["?" + q.lower()] = (time.monotonic(), rows)
     return rows
 
 

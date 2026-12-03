@@ -124,8 +124,8 @@ enum Action : int { BACK = 1, HOME = 100, TV = 101, AUDIO = 102, LIGHTS = 103, S
                    AUDIO_NOW = 107 /* tap "now playing": play/pause */, AUDIO_POWER = 189,
                    CAL_PREV = 190, CAL_NEXT = 191, CAL_TODAY = 192, CAL_WEEK = 193, CAL_MONTH = 194, CAL_CLOSE = 195,
                    CAL_DAY = 4800 /* 4800+i: day i of the calendar screen (up to 42) */,
-                   MUSIC = 4900, MUS_PLAY = 4901, MUS_PREV = 4902, MUS_NEXT = 4903, MUS_SHUFFLE = 4904, MUS_REPEAT = 4905, MUS_VOL = 4906,
-                   MUS_PLAYER = 4910 /* 4910+i: room i */, MUS_TAB = 4920 /* 4920-4922 */, MUS_ITEM = 4930 /* 4930+i: library tile i (up to 24) */,
+                   MUSIC = 4900, MUS_PLAY = 4901, MUS_PREV = 4902, MUS_NEXT = 4903, MUS_SHUFFLE = 4904, MUS_REPEAT = 4905, MUS_VOL = 4906, MUS_FIND = 4907,
+                   MUS_PLAYER = 4910 /* 4910+i: room i */, MUS_TAB = 4920 /* 4920-4923 */, MUS_ITEM = 4930 /* 4930+i: library tile i (up to MUS_MAX = 60, below TV_EXTRA) */,
                    AUDIO_SOURCE = 4600 /* 4600+i: source i of the speaker */,
                    SCENE = 3000 /* 3000+i: scene i (NOIR Builder) */,
                    AIRCO_MODE = 150 /* 150-154 */,
@@ -252,7 +252,7 @@ inline const char *tr(const char *nl) {
     {"uit", "off"}, {"aan", "on"},
     {"Toetsenbord", "Keyboard"}, {"Wis", "Delete"}, {"Spatie", "Space"}, {"Typ", "Type"},
     {"Op/neer = letter \xC2\xB7 OK = typen", "Up/down = letter \xC2\xB7 OK = type"},
-    {"Weer", "Weather"}, {"Agenda", "Calendar"}, {"Vandaag", "Today"}, {"Morgen", "Tomorrow"}, {"Geen afspraken", "No events"}, {"Hele dag", "All day"}, {"Afspeellijsten", "Playlists"}, {"Radio", "Radio"}, {"Albums", "Albums"}, {"Niets aan het afspelen", "Nothing playing"}, {"Niets gevonden in Music Assistant", "Nothing found in Music Assistant"}, {"Geen Music Assistant gevonden in Home Assistant", "No Music Assistant found in Home Assistant"}, {"Sluiten", "Close"}, {"Week", "Week"}, {"Maand", "Month"},
+    {"Weer", "Weather"}, {"Agenda", "Calendar"}, {"Vandaag", "Today"}, {"Morgen", "Tomorrow"}, {"Geen afspraken", "No events"}, {"Hele dag", "All day"}, {"Afspeellijsten", "Playlists"}, {"Lijsten", "Playlists"}, {"Zoeken", "Search"}, {"Tik om te zoeken", "Tap to search"}, {"Niets gevonden", "Nothing found"}, {"Radio", "Radio"}, {"Albums", "Albums"}, {"Niets aan het afspelen", "Nothing playing"}, {"Niets gevonden in Music Assistant", "Nothing found in Music Assistant"}, {"Geen Music Assistant gevonden in Home Assistant", "No Music Assistant found in Home Assistant"}, {"Sluiten", "Close"}, {"Week", "Week"}, {"Maand", "Month"},
   };
   for (const auto &r : T) if (strcmp(r[0], nl) == 0) return r[1];
   return nl;
@@ -1192,13 +1192,15 @@ static const char *const CHARS = "a\nb\nc\nd\ne\nf\ng\nh\ni\nj\nk\nl\nm\nn\no\np
 static const int COUNT = 26 + 10 + 11;
 struct Kb { lv_obj_t *wheel{nullptr}, *typed{nullptr}; std::string text; };
 inline Kb &kb() { static Kb k; return k; }
+// Set: the keyboard types for the device itself (the music search) - Enter hands over the text, nothing goes to the TV
+inline std::function<void(const std::string &)> &target() { static std::function<void(const std::string &)> t; return t; }
 inline void show_() {
   Kb &k = kb();
   if (k.typed == nullptr) return;
   const std::string t = k.text.size() > 18 ? "\xE2\x80\xA6" + k.text.substr(k.text.size() - 17) : k.text;
   lv_label_set_text(k.typed, (t + "_").c_str());
 }
-inline void send_(const Data &d) { if (ha()) ha()("noir_remote.text", d); }
+inline void send_(const Data &d) { if (!target() && ha()) ha()("noir_remote.text", d); }
 inline void step(int d) {
   Kb &k = kb();
   if (k.wheel == nullptr) return;
@@ -1220,7 +1222,10 @@ inline void del() {
   show_();
   send_({{"delete", "1"}});
 }
-inline void enter() { kb().text.clear(); show_(); send_({{"enter", "1"}}); }
+inline void enter() {
+  if (target()) { auto t = target(); target() = nullptr; const std::string s = kb().text; kb().text.clear(); show_(); t(s); return; }
+  kb().text.clear(); show_(); send_({{"enter", "1"}});
+}
 }  // namespace keys
 
 inline void keys_build(lv_obj_t *layer_obj, const Fonts &f) {
@@ -1614,13 +1619,15 @@ inline void toast(const char *text_s, uint32_t ms);   // below
 // ---- The music screen: Music Assistant on the wall - the rooms (its players), what plays there with its cover, and
 // your playlists / radio / albums as tiles that play in the chosen room. Home Assistant lays it out (music.py, "m:"
 // keys in /states); module Music asks while the screen is open. Covers come as pictures (pics::get, quiet).
+inline void show_screen(int cur_screen);
 namespace mus {
 struct Player { std::string entity, name, state; };
 struct Item { std::string name, sub, art, uri, type; };
 struct Data {
   std::vector<Player> players;
   std::string sel;                       // the room shown ("" = let Home Assistant pick)
-  int tab{0};                            // 0 playlists, 1 radio, 2 albums
+  int tab{0};                            // 0 playlists, 1 radio, 2 albums, 3 search
+  std::string query;                     // the search (tab 3)
   std::string title, artist, state, art, repeat{"off"};
   float pos{-1}, dur{-1};                // seconds; pos counted on from at_ms while playing
   uint32_t at_ms{0};
@@ -1629,6 +1636,7 @@ struct Data {
   std::vector<Item> lib;
 };
 inline Data &d() { static Data x; return x; }
+constexpr int MUS_MAX = 60;   // library tiles (music.py LIB_N; action codes MUS_ITEM .. MUS_ITEM + 59)
 struct Art { lv_obj_t *box; std::string id; int w, h; };
 struct Ui {
   lv_obj_t *body{nullptr}, *title{nullptr}, *artist{nullptr}, *play{nullptr}, *shuf{nullptr}, *rep{nullptr}, *vol{nullptr};
@@ -1640,9 +1648,18 @@ struct Ui {
 inline Ui &ui() { static Ui u; return u; }
 inline std::function<void()> &fetch() { static std::function<void()> f; return f; }   // the firmware: ask again now
 inline bool &want_lib() { static bool w = true; return w; }
-// What module Music asks Home Assistant for: "<player>~<tab>~<1 = with the library>"
-inline std::string key() { return d().sel + "~" + std::to_string(d().tab) + "~" + (want_lib() ? "1" : "0"); }
-static const char *const TABS[] = {"Afspeellijsten", "Radio", "Albums"};
+// What module Music asks Home Assistant for: "<player>~<tab>~<1 = with the library>[~<search, hex>]"
+inline std::string key() {
+  std::string k = d().sel + "~" + std::to_string(d().tab) + "~" + (want_lib() ? "1" : "0");
+  if (d().tab == 3) {   // hex: any letter is safe in the URL and between the ~ and ,
+    k += "~";
+    char h[3];
+    for (unsigned char c : d().query) { snprintf(h, sizeof h, "%02x", c); k += h; }
+  }
+  return k;
+}
+constexpr int TAB_N = 4;
+static const char *const TABS[] = {"Lijsten", "Radio", "Albums", "Zoeken"};
 
 inline std::string mmss_(float s) {
   if (s < 0) return "";
@@ -1782,12 +1799,20 @@ inline lv_obj_t *pill_(lv_obj_t *p, const char *t, int x, int y, int w, int h, i
 }
 // The library: tabs and tiles (wide) or rows (the remote), from y in a box x, w
 inline void library_(lv_obj_t *b, int x, int y, int w, int h, bool grid, const Fonts &f) {
-  const int tw = (w - 2 * 6) / 3;
-  for (int i = 0; i < 3; i++) pill_(b, TABS[i], x + i * (tw + 6), y, tw, 30, MUS_TAB + i, d().tab == i, f);
+  const int tw = (w - (TAB_N - 1) * 6) / TAB_N;
+  for (int i = 0; i < TAB_N; i++) pill_(b, TABS[i], x + i * (tw + 6), y, tw, 30, MUS_TAB + i, d().tab == i, f);
   y += 40;
+  if (d().tab == 3) {   // the search: a box - tap it for the keyboard
+    lv_obj_t *s = btn(b, x, y, w, 36, MUS_FIND);
+    if (f.ico != nullptr) glyph_label(s, "\U000F0349", 8, 6, f, MUTED);   // mdi:magnify
+    lv_obj_t *q = label(s, d().query.empty() ? "Tik om te zoeken" : d().query.c_str(), 36, 9, w - 44, f.f14, d().query.empty() ? MUTED : TEXT);
+    lv_label_set_long_mode(q, LV_LABEL_LONG_MODE_CLIP);
+    y += 46;
+    if (d().query.empty()) return;
+  }
   const auto &lib = d().lib;
   if (!d().lib_known) { label(b, "Wordt geladen\xE2\x80\xA6", x, y + 6, w, f.f14, MUTED); return; }
-  if (lib.empty()) { label(b, "Niets gevonden in Music Assistant", x, y + 6, w, f.f14, MUTED); return; }
+  if (lib.empty()) { label(b, d().tab == 3 ? "Niets gevonden" : "Niets gevonden in Music Assistant", x, y + 6, w, f.f14, MUTED); return; }
   lv_obj_t *list = lv_obj_create(b);   // its own scroll: Now playing stays where it is
   lv_obj_remove_style_all(list);
   lv_obj_set_pos(list, sc(x), sc(y));
@@ -1796,7 +1821,7 @@ inline void library_(lv_obj_t *b, int x, int y, int w, int h, bool grid, const F
   lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
   if (grid) {
     const int gap = 10, cols = std::max(2, (w + gap) / (100 + gap)), cw = (w - (cols - 1) * gap) / cols;
-    for (size_t i = 0; i < lib.size() && i < 24; i++) {
+    for (size_t i = 0; i < lib.size() && i < (size_t) MUS_MAX; i++) {
       const int cx = (i % cols) * (cw + gap), cy = (i / cols) * (cw + 44 + gap);
       lv_obj_t *t = btn(list, cx, cy, cw, cw + 44, MUS_ITEM + (int) i);
       lv_obj_t *box = art_box_(t, 6, 6, cw - 12, cw - 12);
@@ -1807,7 +1832,7 @@ inline void library_(lv_obj_t *b, int x, int y, int w, int h, bool grid, const F
     }
     return;
   }
-  for (size_t i = 0; i < lib.size() && i < 24; i++) {   // the remote: a row each, a small cover in front
+  for (size_t i = 0; i < lib.size() && i < (size_t) MUS_MAX; i++) {   // the remote: a row each, a small cover in front
     lv_obj_t *t = btn(list, 0, (int) i * 50, w, 44, MUS_ITEM + (int) i);
     lv_obj_t *box = art_box_(t, 4, 4, 36, 36);
     art_(box, lib[i].art, 36, 36, f);
@@ -1822,7 +1847,7 @@ inline void show() {
   lv_obj_t *b = u.body;
   if (b == nullptr || !alive(b)) return;
   const Data &x = d();
-  std::string sig = x.sel + "|" + std::to_string(x.tab) + "|" + (x.known ? "k" : "") + (x.lib_known ? "l" : "") + (x.none ? "n" : "");
+  std::string sig = x.sel + "|" + std::to_string(x.tab) + "|" + x.query + "|" + (x.known ? "k" : "") + (x.lib_known ? "l" : "") + (x.none ? "n" : "");
   for (const Player &p : x.players) sig += p.entity + "," + p.name + ";";
   for (const Item &i : x.lib) sig += i.uri + ";";
   if (sig == u.sig) { update(); return; }
@@ -1872,11 +1897,22 @@ inline bool action(int a) {
     if (i < (int) x.players.size() && x.players[i].entity != x.sel) { x.sel = x.players[i].entity; x.title.clear(); x.artist.clear(); x.art.clear(); show(); if (fetch()) fetch()(); }
     return true;
   }
-  if (a >= MUS_TAB && a < MUS_TAB + 3) {
+  if (a == MUS_FIND) {   // the keyboard types the search; Enter = search, back to the music
+    keys::kb().text = x.query;
+    keys::target() = [](const std::string &q) {
+      Data &m = d();
+      m.query = q.substr(0, 40); m.lib.clear(); m.lib_known = false; want_lib() = true;
+      show_screen(S_MUSIC); show(); if (fetch()) fetch()();
+    };
+    show_screen(S_KEYS);
+    keys::show_();
+    return true;
+  }
+  if (a >= MUS_TAB && a < MUS_TAB + TAB_N) {
     if (x.tab != a - MUS_TAB) { x.tab = a - MUS_TAB; x.lib.clear(); x.lib_known = false; want_lib() = true; show(); if (fetch()) fetch()(); }
     return true;
   }
-  if (a >= MUS_ITEM && a < MUS_ITEM + 24) {
+  if (a >= MUS_ITEM && a < MUS_ITEM + MUS_MAX) {
     const int i = a - MUS_ITEM;
     if (i < (int) x.lib.size()) {
       call("music_assistant.play_media", {{"media_id", x.lib[i].uri}, {"media_type", x.lib[i].type}, {"enqueue", "replace"}});
