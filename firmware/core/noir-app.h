@@ -22,6 +22,7 @@
 #include "modules/mouse.h"
 #include "modules/vacuum.h"
 #include "modules/calendar.h"
+#include "modules/music.h"
 #include "modules/pictures.h"
 #include "modules/nav.h"
 
@@ -44,6 +45,7 @@ inline void start(const std::string &host, const std::string &key) {   // host +
   static Mouse mouse;
   static Vacuum vacuum;
   static Calendar calendar;
+  static Music music;
   static Pictures pictures;
   static Nav nav;
   static Audio audio;
@@ -51,7 +53,7 @@ inline void start(const std::string &host, const std::string &key) {   // host +
   static Lights lights;
   static Scenes scenes;
   static Home home;
-  modules() = {&airco, &audio, &mouse, &vacuum, &calendar, &tv, &lights, &scenes, &home, &info, &pictures, &nav};   // screen modules first (their keys on their screen), audio before tv
+  modules() = {&airco, &audio, &mouse, &vacuum, &calendar, &music, &tv, &lights, &scenes, &home, &info, &pictures, &nav};   // screen modules first (their keys on their screen), audio before tv
 
   App &a = app();
   a.host = host;

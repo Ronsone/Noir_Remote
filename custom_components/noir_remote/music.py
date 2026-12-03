@@ -1,0 +1,157 @@
+"""Music Assistant on a NOIR device: the rooms (its players), what plays there and your library as tiles.
+
+The device asks for "m:<player>~<tab>~<lib>" in its /states request (player "" = let NOIR pick, tab 0 playlists,
+1 radio, 2 albums, lib 1 = with the library) and gets a ready-made object - no Music Assistant formats on the device:
+
+    {"sel": "media_player.kitchen",                       the room shown
+     "pl": [["media_player.kitchen", "Kitchen", "playing"], ...],
+     "np": {"t": title, "a": artist, "st": state, "pos": 12.0, "dur": 215.0, "vol": 40, "sh": 0|1, "rp": "off|all|one",
+            "art": picture id},
+     "lib": [[name, subtitle, picture id, uri, media type], ...]}
+
+Pictures (cover art, library images) get a short id here; the device fetches them like its other pictures
+(/api/noir_remote/img, raw RGB565 at its own size) and this module looks the id up. Only ids made here are served.
+"""
+from __future__ import annotations
+
+import hashlib
+import io
+import logging
+import time
+
+from PIL import Image
+
+from homeassistant.config_entries import ConfigEntryState
+from homeassistant.core import HomeAssistant
+from homeassistant.helpers import entity_registry as er
+from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.util import dt as dt_util
+
+from . import images as noir_images
+
+_LOGGER = logging.getLogger(__name__)
+MA = "music_assistant"
+TABS = ("playlist", "radio", "album")
+LIB_TTL, LIB_N = 300, 24          # the library: asked again after 5 minutes, up to 24 tiles
+_lib: dict[str, tuple[float, list]] = {}   # tab -> (time, rows)
+_art: dict[str, tuple[str, str]] = {}      # picture id -> ("url", url) | ("ent", media_player entity)
+_png: dict[tuple, bytes] = {}              # (id, w, h) -> RGB565
+
+
+def _pid(src: str) -> str:
+    return hashlib.sha1(src.encode()).hexdigest()[:12]
+
+
+def _remember(kind: str, src: str, key: str) -> str:
+    pid = _pid(key)
+    if len(_art) > 400:
+        _art.clear()
+    _art[pid] = (kind, src)
+    return pid
+
+
+def players(hass: HomeAssistant) -> list[str]:
+    """The media players Music Assistant made, in Home Assistant's order."""
+    reg = er.async_get(hass)
+    return sorted(e.entity_id for e in reg.entities.values()
+                  if e.platform == MA and e.domain == "media_player" and not e.disabled_by)
+
+
+async def view(hass: HomeAssistant, key: str) -> dict:
+    sel, tab, with_lib = (key.split("~") + ["", "0", "1"])[:3]
+    try:
+        tab_i = max(0, min(len(TABS) - 1, int(tab)))
+    except ValueError:
+        tab_i = 0
+    pls = players(hass)
+    if not pls:
+        return {"pl": [], "sel": "", "np": None, "lib": []}
+    if sel not in pls:   # no room chosen yet: the one that plays, else the first
+        sel = next((p for p in pls if (s := hass.states.get(p)) and s.state == "playing"), pls[0])
+    rows = []
+    for p in pls[:8]:
+        st = hass.states.get(p)
+        rows.append([p, str(st.attributes.get("friendly_name") or p)[:24] if st else p, st.state if st else "unavailable"])
+    out = {"sel": sel, "pl": rows, "np": _now_playing(hass, sel)}
+    if with_lib != "0":   # the device asks for the library only when it needs it (a new tab, every 5 minutes)
+        out["lib"] = await _library(hass, TABS[tab_i])
+    return out
+
+
+def _now_playing(hass: HomeAssistant, entity: str) -> dict | None:
+    st = hass.states.get(entity)
+    if st is None:
+        return None
+    a = st.attributes
+    pos = a.get("media_position")
+    if isinstance(pos, (int, float)) and st.state == "playing" and (at := a.get("media_position_updated_at")):
+        try:
+            pos += (dt_util.utcnow() - at).total_seconds()   # where it is now, not when HA last heard
+        except TypeError:
+            pass
+    vol = a.get("volume_level")
+    pic = a.get("entity_picture") or ""
+    return {"t": str(a.get("media_title") or "")[:60], "a": str(a.get("media_artist") or a.get("media_album_name") or "")[:50],
+            "st": st.state, "pos": round(float(pos), 1) if isinstance(pos, (int, float)) else -1,
+            "dur": round(float(a["media_duration"]), 1) if isinstance(a.get("media_duration"), (int, float)) else -1,
+            "vol": round(vol * 100) if isinstance(vol, (int, float)) else -1,
+            "sh": 1 if a.get("shuffle") else 0, "rp": str(a.get("repeat") or "off"),
+            "art": _remember("ent", entity, entity + "|" + pic) if pic else ""}
+
+
+async def _library(hass: HomeAssistant, kind: str) -> list:
+    hit = _lib.get(kind)
+    if hit and time.monotonic() - hit[0] < (LIB_TTL if hit[1] else 30):   # nothing yet (Music Assistant starting): soon again
+        return hit[1]
+    entries = [e for e in hass.config_entries.async_entries(MA) if e.state is ConfigEntryState.LOADED]
+    rows: list = []
+    if entries:
+        data = {"config_entry_id": entries[0].entry_id, "media_type": kind, "limit": LIB_N}
+        r = None
+        for extra in ({"order_by": "last_played_desc"}, {}):   # newest played first; an older Music Assistant: as it comes
+            try:
+                r = await hass.services.async_call(MA, "get_library", {**data, **extra}, blocking=True, return_response=True)
+                break
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.warning("NOIR music: library (%s) failed: %s", kind, err)
+        for it in (r or {}).get("items", []) or []:
+            name, uri = str(it.get("name") or ""), str(it.get("uri") or "")
+            if not name or not uri:
+                continue
+            arts = it.get("artists") or []
+            sub = ", ".join(str(x.get("name") or "") for x in arts if isinstance(x, dict))[:40]
+            img = it.get("image") or ""
+            pid = _remember("url", img, img) if isinstance(img, str) and img else ""
+            rows.append([name[:40], sub, pid, uri, str(it.get("media_type") or kind)])
+    _lib[kind] = (time.monotonic(), rows)
+    return rows
+
+
+async def rgb565(hass: HomeAssistant, pid: str, w: int, h: int) -> bytes | None:
+    """A cover / library picture at the device's size, or None when the id was not made here."""
+    src = _art.get(pid)
+    if src is None or not (8 <= w <= 2048 and 8 <= h <= 2048):
+        return None
+    key = (pid, w, h)
+    if key in _png:
+        return _png[key]
+    raw = None
+    try:
+        if src[0] == "ent":   # the player's own cover (works for local Music Assistant pictures too)
+            comp = hass.data.get("media_player")
+            ent = comp.get_entity(src[1]) if comp is not None else None
+            if ent is not None:
+                raw, _ctype = await ent.async_get_media_image()
+        else:
+            async with async_get_clientsession(hass).get(src[1], timeout=10) as resp:
+                if resp.status == 200:
+                    raw = await resp.read()
+    except Exception as err:  # noqa: BLE001 - no picture: the device keeps its placeholder
+        _LOGGER.debug("NOIR music: picture %s failed: %s", pid, err)
+    if not raw:
+        return None
+    data = await hass.async_add_executor_job(lambda: noir_images.to_rgb565(Image.open(io.BytesIO(raw)), w, h))
+    if len(_png) > 48:
+        _png.clear()
+    _png[key] = data
+    return data

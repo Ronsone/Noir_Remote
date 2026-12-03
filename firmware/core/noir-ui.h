@@ -124,6 +124,8 @@ enum Action : int { BACK = 1, HOME = 100, TV = 101, AUDIO = 102, LIGHTS = 103, S
                    AUDIO_NOW = 107 /* tap "now playing": play/pause */, AUDIO_POWER = 189,
                    CAL_PREV = 190, CAL_NEXT = 191, CAL_TODAY = 192, CAL_WEEK = 193, CAL_MONTH = 194, CAL_CLOSE = 195,
                    CAL_DAY = 4800 /* 4800+i: day i of the calendar screen (up to 42) */,
+                   MUSIC = 4900, MUS_PLAY = 4901, MUS_PREV = 4902, MUS_NEXT = 4903, MUS_SHUFFLE = 4904, MUS_REPEAT = 4905, MUS_VOL = 4906,
+                   MUS_PLAYER = 4910 /* 4910+i: room i */, MUS_TAB = 4920 /* 4920-4922 */, MUS_ITEM = 4930 /* 4930+i: library tile i (up to 24) */,
                    AUDIO_SOURCE = 4600 /* 4600+i: source i of the speaker */,
                    SCENE = 3000 /* 3000+i: scene i (NOIR Builder) */,
                    AIRCO_MODE = 150 /* 150-154 */,
@@ -144,7 +146,7 @@ struct ImageSet {
   const void *wall{nullptr}, *tv{nullptr}, *audio{nullptr}, *light{nullptr}, *scenes{nullptr};
 };
 
-enum Screen : int { S_HOME = 0, S_TV = 1, S_LIGHTS = 2, S_SETTINGS = 3, S_AIRCO = 4, S_TEST = 5, S_SCENES = 6, S_AUDIO = 7, S_MOUSE = 8, S_KEYS = 9, S_VACUUM = 10, S_TVNOW = 11, S_CAL = 12, S_COUNT = 13 };
+enum Screen : int { S_HOME = 0, S_TV = 1, S_LIGHTS = 2, S_SETTINGS = 3, S_AIRCO = 4, S_TEST = 5, S_SCENES = 6, S_AUDIO = 7, S_MOUSE = 8, S_KEYS = 9, S_VACUUM = 10, S_TVNOW = 11, S_CAL = 12, S_MUSIC = 13, S_COUNT = 14 };
 
 struct UiState {
   lv_obj_t *layer_obj{nullptr};                  // NOIR Thuis
@@ -173,6 +175,7 @@ struct UiState {
   lv_obj_t *tvnow{nullptr}, *tvnow_body{nullptr}, *tvnow_status{nullptr};   // the TV, driving one source
   lv_obj_t *vacuum{nullptr};                // robot vacuum
   lv_obj_t *cal{nullptr};                   // the calendar screen (week / month)
+  lv_obj_t *music{nullptr};                 // the music screen (Music Assistant)
   lv_obj_t *home{nullptr};
   lv_obj_t *big_clock{nullptr};             // large clock on Home (big screens) or in a clock tile
   lv_obj_t *clock_date{nullptr};            // the date in a clock tile
@@ -231,7 +234,7 @@ inline const char *tr(const char *nl) {
     {"uit", "off"}, {"aan", "on"},
     {"Toetsenbord", "Keyboard"}, {"Wis", "Delete"}, {"Spatie", "Space"}, {"Typ", "Type"},
     {"Op/neer = letter \xC2\xB7 OK = typen", "Up/down = letter \xC2\xB7 OK = type"},
-    {"Weer", "Weather"}, {"Agenda", "Calendar"}, {"Vandaag", "Today"}, {"Morgen", "Tomorrow"}, {"Geen afspraken", "No events"}, {"Hele dag", "All day"}, {"Sluiten", "Close"}, {"Week", "Week"}, {"Maand", "Month"},
+    {"Weer", "Weather"}, {"Agenda", "Calendar"}, {"Vandaag", "Today"}, {"Morgen", "Tomorrow"}, {"Geen afspraken", "No events"}, {"Hele dag", "All day"}, {"Afspeellijsten", "Playlists"}, {"Radio", "Radio"}, {"Albums", "Albums"}, {"Niets aan het afspelen", "Nothing playing"}, {"Niets gevonden in Music Assistant", "Nothing found in Music Assistant"}, {"Geen Music Assistant gevonden in Home Assistant", "No Music Assistant found in Home Assistant"}, {"Sluiten", "Close"}, {"Week", "Week"}, {"Maand", "Month"},
   };
   for (const auto &r : T) if (strcmp(r[0], nl) == 0) return r[1];
   return nl;
@@ -356,7 +359,7 @@ static const char *ICO_HOME = "\U000F02DC";
 // Pictures come from Home Assistant at exactly the size they are drawn (module Pictures, modules/pictures.h, fetches
 // what get() asked for and rebuilds the screens when it arrived). Until a picture is there, the tile shows its icon.
 namespace pics {
-struct Want { std::string id; int w, h; };
+struct Want { std::string id; int w, h; bool quiet{false}; };   // quiet: music art - no screen rebuild, kept few (LRU)
 inline std::map<std::string, lv_image_dsc_t *> &have() { static std::map<std::string, lv_image_dsc_t *> m; return m; }
 inline std::vector<Want> &wants() { static std::vector<Want> v; return v; }
 inline std::string key(const std::string &id, int w, int h) { return id + "@" + std::to_string(w) + "x" + std::to_string(h); }
@@ -372,12 +375,22 @@ inline std::string status() {
          " | pictures " + std::to_string(have().size()) + " | wanted " + std::to_string(wants().size()) +
          " | failed " + std::to_string(failed_n());
 }   // your pictures only with skin Custom; other skins: NOIR's icons and logos
-inline const void *get(const std::string &id, int w, int h) {
+inline std::vector<std::string> &recent() { static std::vector<std::string> v; return v; }   // quiet pictures, oldest first
+inline std::function<void()> &quiet_arrived() { static std::function<void()> f; return f; }   // a quiet picture is there
+inline const void *get(const std::string &id, int w, int h, bool quiet = false) {
   if (id.empty() || w < 8 || h < 8) return nullptr;
-  auto it = have().find(key(id, w, h));
-  if (it != have().end()) return it->second;
+  const std::string k_ = key(id, w, h);
+  auto it = have().find(k_);
+  if (it != have().end()) {
+    if (quiet) {   // used again: newest
+      auto &r = recent();
+      auto ri = std::find(r.begin(), r.end(), k_);
+      if (ri != r.end()) { r.erase(ri); r.push_back(k_); }
+    }
+    return it->second;
+  }
   for (const Want &x : wants()) if (x.id == id && x.w == w && x.h == h) return nullptr;
-  wants().push_back({id, w, h});
+  wants().push_back({id, w, h, quiet});
   return nullptr;
 }
 }  // namespace pics
@@ -1573,6 +1586,313 @@ inline bool action(int a) {
 inline void calendar_build(lv_obj_t *layer_obj, const Fonts &) {
   calv::ui().body = body_make(layer_obj, !(lay().full >= 420), true);   // the remote's week list scrolls
   calv::show();
+}
+
+inline void toast(const char *text_s, uint32_t ms);   // below
+// ---- The music screen: Music Assistant on the wall - the rooms (its players), what plays there with its cover, and
+// your playlists / radio / albums as tiles that play in the chosen room. Home Assistant lays it out (music.py, "m:"
+// keys in /states); module Music asks while the screen is open. Covers come as pictures (pics::get, quiet).
+namespace mus {
+struct Player { std::string entity, name, state; };
+struct Item { std::string name, sub, art, uri, type; };
+struct Data {
+  std::vector<Player> players;
+  std::string sel;                       // the room shown ("" = let Home Assistant pick)
+  int tab{0};                            // 0 playlists, 1 radio, 2 albums
+  std::string title, artist, state, art, repeat{"off"};
+  float pos{-1}, dur{-1};                // seconds; pos counted on from at_ms while playing
+  uint32_t at_ms{0};
+  int vol{-1};
+  bool shuffle{false}, known{false}, lib_known{false}, none{false};   // none: Music Assistant has no players
+  std::vector<Item> lib;
+};
+inline Data &d() { static Data x; return x; }
+struct Art { lv_obj_t *box; std::string id; int w, h; };
+struct Ui {
+  lv_obj_t *body{nullptr}, *title{nullptr}, *artist{nullptr}, *play{nullptr}, *shuf{nullptr}, *rep{nullptr}, *vol{nullptr};
+  lv_obj_t *bar{nullptr}, *fill{nullptr}, *t_pos{nullptr}, *t_dur{nullptr}, *cover{nullptr};
+  int bar_w{0}, cover_s{0};
+  std::string sig, cover_id;
+  std::vector<Art> arts;
+};
+inline Ui &ui() { static Ui u; return u; }
+inline std::function<void()> &fetch() { static std::function<void()> f; return f; }   // the firmware: ask again now
+inline bool &want_lib() { static bool w = true; return w; }
+// What module Music asks Home Assistant for: "<player>~<tab>~<1 = with the library>"
+inline std::string key() { return d().sel + "~" + std::to_string(d().tab) + "~" + (want_lib() ? "1" : "0"); }
+static const char *const TABS[] = {"Afspeellijsten", "Radio", "Albums"};
+
+inline std::string mmss_(float s) {
+  if (s < 0) return "";
+  const int t = (int) s;
+  char b[12];
+  snprintf(b, sizeof b, "%d:%02d", t / 60, t % 60);
+  return b;
+}
+inline float pos_now() {
+  const Data &x = d();
+  if (x.pos < 0) return -1;
+  float p = x.pos + (x.state == "playing" ? (lv_tick_get() - x.at_ms) / 1000.0f : 0.0f);
+  return x.dur > 0 ? std::min(p, x.dur) : p;
+}
+// A picture in box (w x h dp): now if it is there, else a note until it arrives (art_ready)
+inline void art_(lv_obj_t *box, const std::string &id, int w, int h, const Fonts &f) {
+  const void *src = id.empty() ? nullptr : pics::get(id, sc(w), sc(h), true);
+  if (src != nullptr) {
+    lv_obj_t *im = lv_image_create(box);
+    lv_image_set_src(im, src);
+    lv_obj_set_pos(im, 0, 0);
+    lv_obj_remove_flag(im, LV_OBJ_FLAG_CLICKABLE);
+    return;
+  }
+  if (f.ico != nullptr) { lv_obj_t *g = glyph_label(box, "\U000F075A", 0, 0, f, MUTED); lv_obj_center(g); }   // mdi:music
+  if (!id.empty()) ui().arts.push_back({box, id, w, h});
+}
+inline lv_obj_t *art_box_(lv_obj_t *p, int x, int y, int w, int h) {
+  lv_obj_t *b = detail(p, x, y, w, h, 0x2B3038, 255, 10);
+  lv_obj_set_style_clip_corner(b, true, 0);
+  return b;
+}
+// A picture arrived (module Pictures): put it in the boxes that wait for it
+inline void art_ready() {
+  for (Art &a : ui().arts) {
+    if (a.box == nullptr || !lv_obj_is_valid(a.box)) { a.box = nullptr; continue; }
+    const void *src = pics::get(a.id, sc(a.w), sc(a.h), true);
+    if (src == nullptr) continue;
+    lv_obj_clean(a.box);
+    lv_obj_t *im = lv_image_create(a.box);
+    lv_image_set_src(im, src);
+    lv_obj_set_pos(im, 0, 0);
+    lv_obj_remove_flag(im, LV_OBJ_FLAG_CLICKABLE);
+    a.box = nullptr;
+  }
+}
+inline lv_obj_t *icon_btn_(lv_obj_t *p, const char *g, int x, int y, int s, int a, bool accent, const Fonts &f) {
+  lv_obj_t *b = btn(p, x, y, s, s, a);
+  if (accent) { lv_obj_set_style_bg_color(b, k(0xBFC2C9), 0); lv_obj_set_style_bg_grad_color(b, k(0xBFC2C9), 0); }
+  lv_obj_t *l = lv_label_create(b);
+  lv_label_set_text(l, g);
+  if (f.ico != nullptr) lv_obj_set_style_text_font(l, f.ico, 0);
+  lv_obj_set_style_text_color(l, k(accent ? BG : TEXT2), 0);
+  lv_obj_center(l);
+  return l;
+}
+inline void vol_cb_(lv_event_t *e) {
+  if (lv_event_get_code(e) != LV_EVENT_RELEASED) return;
+  d().vol = lv_slider_get_value((lv_obj_t *) lv_event_get_target(e));
+  if (st().actie) st().actie(MUS_VOL);
+}
+// The parts that change while it plays: no new screen, just these
+inline void update() {
+  Ui &u = ui();
+  const Data &x = d();
+  if (u.title == nullptr || !lv_obj_is_valid(u.title)) return;
+  lv_label_set_text(u.title, x.title.empty() ? tr(x.state == "off" ? "Uit" : "Niets aan het afspelen") : x.title.c_str());
+  lv_label_set_text(u.artist, x.artist.c_str());
+  lv_label_set_text(u.play, x.state == "playing" ? "\U000F03E4" : "\U000F040A");   // pause / play
+  lv_obj_set_style_text_color(u.shuf, k(x.shuffle ? 0xBFC2C9 : MUTED), 0);
+  lv_label_set_text(u.rep, x.repeat == "one" ? "\U000F0458" : "\U000F0456");
+  lv_obj_set_style_text_color(u.rep, k(x.repeat == "off" ? MUTED : 0xBFC2C9), 0);
+  if (u.vol != nullptr && x.vol >= 0 && !lv_obj_has_state(u.vol, LV_STATE_PRESSED)) lv_slider_set_value(u.vol, x.vol, LV_ANIM_OFF);
+  if (u.cover != nullptr && lv_obj_is_valid(u.cover) && x.art != u.cover_id) {   // another song: its cover
+    u.cover_id = x.art;
+    lv_obj_clean(u.cover);
+    art_(u.cover, x.art, u.cover_s, u.cover_s, st().fonts);
+  }
+  const float p = pos_now();
+  if (u.fill != nullptr) lv_obj_set_width(u.fill, sc(x.dur > 0 && p >= 0 ? (int) (u.bar_w * p / x.dur) : 0));
+  if (u.t_pos != nullptr) lv_label_set_text(u.t_pos, mmss_(p).c_str());
+  if (u.t_dur != nullptr) lv_label_set_text(u.t_dur, mmss_(x.dur).c_str());
+}
+// Now playing: cover, title, artist, the time bar, the buttons and the volume - in box at x, y, w wide
+inline int now_playing_(lv_obj_t *b, int x, int y, int w, int cs, bool beside, const Fonts &f) {
+  Ui &u = ui();
+  u.cover_s = cs;
+  u.cover_id = d().art;
+  u.cover = art_box_(b, x, y, cs, cs);
+  art_(u.cover, d().art, cs, cs, f);
+  const int tx = beside ? x + cs + 12 : x, tw = beside ? w - cs - 12 : w;
+  int ty = beside ? y + 4 : y + cs + 12;
+  const lv_font_t *tf = f.f20 != nullptr && !beside ? f.f20 : f.f16;
+  u.title = label(b, "", tx, ty, tw, tf, TEXT);
+  if (tf != nullptr) lv_obj_set_height(u.title, lv_font_get_line_height(tf));
+  ty += tf != nullptr ? dp(lv_font_get_line_height(tf)) + 2 : 22;
+  u.artist = label(b, "", tx, ty, tw, f.f14 != nullptr ? f.f14 : f.f12, MUTED);
+  int y2 = beside ? y + cs + 10 : ty + 26;
+  u.bar_w = w;
+  u.bar = detail(b, x, y2, w, 4, 0x36393F, 255, 2);
+  u.fill = detail(u.bar, 0, 0, 0, 4, 0xBFC2C9, 255, 2);
+  u.t_pos = label(b, "", x, y2 + 8, 60, f.f12, MUTED);
+  u.t_dur = label(b, "", x + w - 60, y2 + 8, 60, f.f12, MUTED);
+  lv_obj_set_style_text_align(u.t_dur, LV_TEXT_ALIGN_RIGHT, 0);
+  y2 += 30;
+  // shuffle | previous | play | next | repeat
+  const int s = std::min(52, (w - 4 * 10) / 5), big = s + 8, gap = (w - 4 * s - big) / 4;
+  int bx = x;
+  u.shuf = icon_btn_(b, "\U000F049D", bx, y2 + 4, s, MUS_SHUFFLE, false, f); bx += s + gap;
+  icon_btn_(b, "\U000F04AE", bx, y2 + 4, s, MUS_PREV, false, f); bx += s + gap;
+  u.play = icon_btn_(b, "\U000F040A", bx, y2, big, MUS_PLAY, true, f); bx += big + gap;
+  icon_btn_(b, "\U000F04AD", bx, y2 + 4, s, MUS_NEXT, false, f); bx += s + gap;
+  u.rep = icon_btn_(b, "\U000F0456", bx, y2 + 4, s, MUS_REPEAT, false, f);
+  y2 += big + 18;
+  // volume
+  u.vol = lv_slider_create(b);
+  lv_obj_set_pos(u.vol, sc(x + 6), sc(y2));
+  lv_obj_set_size(u.vol, sc(w - 12), sc(5));
+  lv_slider_set_range(u.vol, 0, 100);
+  lv_slider_set_value(u.vol, std::max(0, d().vol), LV_ANIM_OFF);
+  lv_obj_set_style_bg_color(u.vol, k(0x36393F), LV_PART_MAIN);
+  lv_obj_set_style_bg_opa(u.vol, LV_OPA_COVER, LV_PART_MAIN);
+  lv_obj_set_style_bg_color(u.vol, k(0xBFC2C9), LV_PART_INDICATOR);
+  lv_obj_set_style_bg_color(u.vol, k(0xF2F3F5), LV_PART_KNOB);
+  lv_obj_set_style_pad_all(u.vol, sc(6), LV_PART_KNOB);
+  lv_obj_set_style_outline_width(u.vol, 0, LV_STATE_FOCUSED);
+  lv_obj_set_ext_click_area(u.vol, sc(14));
+  lv_obj_add_event_cb(u.vol, vol_cb_, LV_EVENT_RELEASED, nullptr);
+  return y2 + 20;
+}
+inline lv_obj_t *pill_(lv_obj_t *p, const char *t, int x, int y, int w, int h, int a, bool on, const Fonts &f) {
+  lv_obj_t *b = btn(p, x, y, w, h, a);
+  if (on) { lv_obj_set_style_bg_color(b, k(0xBFC2C9), 0); lv_obj_set_style_bg_grad_color(b, k(0xBFC2C9), 0); }
+  lv_obj_t *l = label(b, t, 4, (h - 16) / 2, w - 8, f.f12, on ? BG : TEXT2);
+  lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+  return b;
+}
+// The library: tabs and tiles (wide) or rows (the remote), from y in a box x, w
+inline void library_(lv_obj_t *b, int x, int y, int w, int h, bool grid, const Fonts &f) {
+  const int tw = (w - 2 * 6) / 3;
+  for (int i = 0; i < 3; i++) pill_(b, TABS[i], x + i * (tw + 6), y, tw, 30, MUS_TAB + i, d().tab == i, f);
+  y += 40;
+  const auto &lib = d().lib;
+  if (!d().lib_known) { label(b, "Wordt geladen\xE2\x80\xA6", x, y + 6, w, f.f14, MUTED); return; }
+  if (lib.empty()) { label(b, "Niets gevonden in Music Assistant", x, y + 6, w, f.f14, MUTED); return; }
+  lv_obj_t *list = lv_obj_create(b);   // its own scroll: Now playing stays where it is
+  lv_obj_remove_style_all(list);
+  lv_obj_set_pos(list, sc(x), sc(y));
+  lv_obj_set_size(list, sc(w), sc(std::max(60, h - y)));
+  lv_obj_set_scroll_dir(list, LV_DIR_VER);
+  lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
+  if (grid) {
+    const int gap = 10, cols = std::max(2, (w + gap) / (100 + gap)), cw = (w - (cols - 1) * gap) / cols;
+    for (size_t i = 0; i < lib.size() && i < 24; i++) {
+      const int cx = (i % cols) * (cw + gap), cy = (i / cols) * (cw + 44 + gap);
+      lv_obj_t *t = btn(list, cx, cy, cw, cw + 44, MUS_ITEM + (int) i);
+      lv_obj_t *box = art_box_(t, 6, 6, cw - 12, cw - 12);
+      art_(box, lib[i].art, cw - 12, cw - 12, f);
+      lv_obj_t *n = label(t, lib[i].name.c_str(), 8, cw - 2, cw - 16, f.f12, TEXT);
+      if (f.f12 != nullptr) lv_obj_set_height(n, lv_font_get_line_height(f.f12));
+      label(t, lib[i].sub.c_str(), 8, cw + 15, cw - 16, f.f12, MUTED);
+    }
+    return;
+  }
+  for (size_t i = 0; i < lib.size() && i < 24; i++) {   // the remote: a row each, a small cover in front
+    lv_obj_t *t = btn(list, 0, (int) i * 50, w, 44, MUS_ITEM + (int) i);
+    lv_obj_t *box = art_box_(t, 4, 4, 36, 36);
+    art_(box, lib[i].art, 36, 36, f);
+    lv_obj_t *n = label(t, lib[i].name.c_str(), 48, lib[i].sub.empty() ? 13 : 5, w - 56, f.f14 != nullptr ? f.f14 : f.f12, TEXT);
+    if (f.f14 != nullptr) lv_obj_set_height(n, lv_font_get_line_height(f.f14));
+    if (!lib[i].sub.empty()) label(t, lib[i].sub.c_str(), 48, 24, w - 56, f.f12, MUTED);
+  }
+}
+// The whole screen; only when the rooms, the room or the library changed (else update())
+inline void show() {
+  Ui &u = ui();
+  lv_obj_t *b = u.body;
+  if (b == nullptr || !lv_obj_is_valid(b)) return;
+  const Data &x = d();
+  std::string sig = x.sel + "|" + std::to_string(x.tab) + "|" + (x.known ? "k" : "") + (x.lib_known ? "l" : "") + (x.none ? "n" : "");
+  for (const Player &p : x.players) sig += p.entity + "," + p.name + ";";
+  for (const Item &i : x.lib) sig += i.uri + ";";
+  if (sig == u.sig) { update(); return; }
+  u.sig = sig;
+  const Fonts &f = st().fonts;
+  lv_obj_clean(b);
+  u.arts.clear();
+  u.title = u.artist = u.play = u.shuf = u.rep = u.vol = u.bar = u.fill = u.t_pos = u.t_dur = u.cover = nullptr;
+  const int W = lay().full, H = lay().hd - 96;
+  const bool wide = W >= 420;
+  if (!x.known) { label(b, "Wordt geladen\xE2\x80\xA6", 0, 10, W, f.f14, MUTED); return; }
+  if (x.none) { label(b, "Geen Music Assistant gevonden in Home Assistant", 0, 10, W, f.f14, MUTED); return; }
+  // the rooms
+  const int n = std::max<int>(1, x.players.size());
+  const int pw = wide ? std::min(170, (W - (n - 1) * 8) / n) : (W - 8) / 2;
+  for (int i = 0; i < (int) x.players.size(); i++) {
+    const Player &p = x.players[i];
+    const int px = wide ? i * (pw + 8) : (i % 2) * (pw + 8), py = wide ? 0 : (i / 2) * 38;
+    lv_obj_t *c = pill_(b, p.name.c_str(), px, py, pw, 32, MUS_PLAYER + i, p.entity == x.sel, f);
+    if (p.state == "playing" && p.entity != x.sel) detail(c, pw - 14, 13, 6, 6, 0xBFC2C9, 255, LV_RADIUS_CIRCLE);   // plays there
+  }
+  const int y0 = wide ? 46 : ((int) x.players.size() + 1) / 2 * 38 + 8;
+  if (wide) {
+    const int lw = std::min(360, W * 2 / 5), cs = std::min(lw, H - y0 - 170);
+    now_playing_(b, 0, y0, lw, cs, false, f);
+    library_(b, lw + 24, y0, W - lw - 24, H, true, f);
+  } else {
+    const int y1 = now_playing_(b, 0, y0, W, 72, true, f);
+    library_(b, 0, y1 + 4, W, y1 + 4 + 50 * 6, false, f);
+  }
+  update();
+}
+inline void open() {
+  want_lib() = true;
+  d().lib_known = false;
+  ui().sig.clear();
+  show();
+  if (fetch()) fetch()();
+}
+// The buttons of the music screen (module Music and the simulator)
+inline bool action(int a) {
+  Data &x = d();
+  const std::string &e = x.sel;
+  auto call = [&](const char *svc, noir::Data data) { data["entity_id"] = e; if (ha() && !e.empty()) ha()(svc, data); if (fetch()) fetch()(); };
+  if (a >= MUS_PLAYER && a < MUS_PLAYER + 8) {
+    const int i = a - MUS_PLAYER;
+    if (i < (int) x.players.size() && x.players[i].entity != x.sel) { x.sel = x.players[i].entity; x.title.clear(); x.artist.clear(); x.art.clear(); show(); if (fetch()) fetch()(); }
+    return true;
+  }
+  if (a >= MUS_TAB && a < MUS_TAB + 3) {
+    if (x.tab != a - MUS_TAB) { x.tab = a - MUS_TAB; x.lib.clear(); x.lib_known = false; want_lib() = true; show(); if (fetch()) fetch()(); }
+    return true;
+  }
+  if (a >= MUS_ITEM && a < MUS_ITEM + 24) {
+    const int i = a - MUS_ITEM;
+    if (i < (int) x.lib.size()) {
+      call("music_assistant.play_media", {{"media_id", x.lib[i].uri}, {"media_type", x.lib[i].type}, {"enqueue", "replace"}});
+      toast(x.lib[i].name.c_str(), 1500);
+    }
+    return true;
+  }
+  switch (a) {
+    case MUS_PLAY: x.state = x.state == "playing" ? "paused" : "playing"; x.pos = pos_now(); x.at_ms = lv_tick_get(); update(); call("media_player.media_play_pause", {}); return true;
+    case MUS_PREV: call("media_player.media_previous_track", {}); return true;
+    case MUS_NEXT: call("media_player.media_next_track", {}); return true;
+    case MUS_SHUFFLE: x.shuffle = !x.shuffle; update(); call("media_player.shuffle_set", {{"shuffle", x.shuffle ? "true" : "false"}}); return true;
+    case MUS_REPEAT:
+      x.repeat = x.repeat == "off" ? "all" : x.repeat == "all" ? "one" : "off";
+      update();
+      call("media_player.repeat_set", {{"repeat", x.repeat}});
+      return true;
+    case MUS_VOL: {
+      char v[8];
+      snprintf(v, sizeof v, "%.2f", std::max(0, x.vol) / 100.0f);
+      call("media_player.volume_set", {{"volume_level", v}});
+      return true;
+    }
+    default: return false;
+  }
+}
+// Every second while the screen shows: the time bar moves on
+inline void tick_(lv_timer_t *) {
+  if (st().cur_screen == S_MUSIC && st().visible && d().state == "playing") update();
+}
+}  // namespace mus
+
+inline void music_build(lv_obj_t *layer_obj, const Fonts &) {
+  mus::ui() = mus::Ui();
+  mus::ui().body = body_make(layer_obj, !(lay().full >= 420), true);   // the remote scrolls
+  static lv_timer_t *t = lv_timer_create(mus::tick_, 1000, nullptr);
+  (void) t;
+  mus::show();
 }
 
 // ---- The TV, driving one source: after you pick a source (PS5, Netflix) the TV screen goes one level deeper - big
@@ -2801,6 +3121,10 @@ inline void build_all(lv_obj_t *home, const Fonts &f, const ImageSet &bl, JsonAr
   vacuum_build(s.vacuum, f);
   bottom_button(s.vacuum, ICO_BACK, "Terug", 12, BACK, f);
   bottom_button(s.vacuum, ICO_HOME, "Thuis", 124, HOME, f);
+  s.music = layer_make(home, bl);
+  music_build(s.music, f);
+  bottom_button(s.music, ICO_BACK, "Terug", 12, BACK, f);
+  bottom_button(s.music, ICO_HOME, "Thuis", 124, HOME, f);
   s.cal = layer_make(home, bl);
   calendar_build(s.cal, f);
   bottom_button(s.cal, ICO_BACK, "Terug", 12, BACK, f);
@@ -2846,7 +3170,7 @@ inline void lights_rebuild() {
 
 inline lv_obj_t *layer_of(int cur_screen) {
   UiState &s = st();
-  return cur_screen == S_TV ? s.tv : cur_screen == S_LIGHTS ? s.light : cur_screen == S_SETTINGS ? s.settings : cur_screen == S_AIRCO ? s.airco : cur_screen == S_TEST ? s.test : cur_screen == S_SCENES ? s.scenes : cur_screen == S_AUDIO ? s.audio : cur_screen == S_MOUSE ? s.mouse : cur_screen == S_KEYS ? s.keys : cur_screen == S_VACUUM ? s.vacuum : cur_screen == S_TVNOW ? s.tvnow : cur_screen == S_CAL ? s.cal : s.layer_obj;
+  return cur_screen == S_TV ? s.tv : cur_screen == S_LIGHTS ? s.light : cur_screen == S_SETTINGS ? s.settings : cur_screen == S_AIRCO ? s.airco : cur_screen == S_TEST ? s.test : cur_screen == S_SCENES ? s.scenes : cur_screen == S_AUDIO ? s.audio : cur_screen == S_MOUSE ? s.mouse : cur_screen == S_KEYS ? s.keys : cur_screen == S_VACUUM ? s.vacuum : cur_screen == S_TVNOW ? s.tvnow : cur_screen == S_CAL ? s.cal : cur_screen == S_MUSIC ? s.music : s.layer_obj;
 }
 
 // Show one screen (hide the others); the status bar moves along
@@ -2893,10 +3217,11 @@ inline void rebuild_all() {
     choice_close();
     const bool vis = s.visible;
     const int cur_screen = s.cur_screen;
-    lv_obj_t *gone[] = {s.layer_obj, s.tv, s.light, s.settings, s.airco, s.test, s.scenes, s.audio, s.mouse, s.keys, s.vacuum, s.tvnow, s.cal};
+    lv_obj_t *gone[] = {s.layer_obj, s.tv, s.light, s.settings, s.airco, s.test, s.scenes, s.audio, s.mouse, s.keys, s.vacuum, s.tvnow, s.cal, s.music};
     for (lv_obj_t *o : gone) if (o != nullptr) lv_obj_delete(o);   // the status bar hangs on one of them
-    s.layer_obj = s.tv = s.light = s.settings = s.airco = s.test = s.scenes = s.scenes_body = s.audio = s.audio_body = s.mouse = s.keys = s.vacuum = s.tvnow = s.tvnow_body = s.tvnow_status = s.cal = nullptr;
+    s.layer_obj = s.tv = s.light = s.settings = s.airco = s.test = s.scenes = s.scenes_body = s.audio = s.audio_body = s.mouse = s.keys = s.vacuum = s.tvnow = s.tvnow_body = s.tvnow_status = s.cal = s.music = nullptr;
     calv::ui() = calv::Ui();
+    mus::ui() = mus::Ui();
     vac::ui() = vac::Ui();
     keys::kb().wheel = keys::kb().typed = nullptr;
     audio::ui() = audio::Ui();

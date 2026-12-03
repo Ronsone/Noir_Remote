@@ -193,6 +193,8 @@
   "(optional)": "(facultatif)",
   "Lamps on Home (tap = on/off · hold = dim)": "Lampes sur Home (appui = marche/arrêt · maintenir = varier)",
   "Calendar (tap = week / month)": "Agenda (appui = semaine / mois)",
+  "Music screen (Music Assistant)": "Écran musique (Music Assistant)",
+  "Music": "Musique",
   "Add lamps on the Lights tab": "Ajoute des lampes dans l'onglet Éclairage",
   "Extra large": "Très grand",
   "No events": "Aucun événement"
@@ -327,6 +329,11 @@
   "Hele dag": "Toute la journée",
   "Sluiten": "Fermer",
   "Week": "Semaine",
-  "Maand": "Mois"
+  "Maand": "Mois",
+  "Afspeellijsten": "Playlists",
+  "Radio": "Radio",
+  "Albums": "Albums",
+  "Niets gevonden in Music Assistant": "Rien trouvé dans Music Assistant",
+  "Geen Music Assistant gevonden in Home Assistant": "Music Assistant introuvable dans Home Assistant"
  }
 }

@@ -17,6 +17,7 @@ struct Home : Module {
     if (fn == "airco") return noir::AIRCO;
     if (fn == "mouse") return noir::MOUSE;
     if (fn == "vacuum") return noir::VACUUM;
+    if (fn == "music") return noir::MUSIC;
     return -1;
   }
   static void run_item(JsonObjectConst it) {

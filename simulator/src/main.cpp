@@ -284,6 +284,43 @@ static void demo_cal() {
   calv::show();
 }
 
+// Sample music screen (in the firmware module Music asks Home Assistant / Music Assistant)
+static void demo_music() {
+  mus::Data &d = mus::d();
+  d.players = {{"media_player.woonkamer", "Woonkamer", "playing"}, {"media_player.keuken", "Keuken", "idle"},
+               {"media_player.slaapkamer", "Slaapkamer", "paused"}, {"media_player.kef", "KEF LSX", "off"}};
+  if (d.sel.empty()) d.sel = "media_player.woonkamer";
+  d.title = "Midnight City"; d.artist = "M83"; d.state = "playing"; d.pos = 83; d.dur = 243; d.at_ms = lv_tick_get();
+  d.vol = 35; d.shuffle = true; d.repeat = "all"; d.art = "c0ffee000001";
+  const char *pl[][2] = {{"Discover Weekly", "Spotify"}, {"Chill Evening", ""}, {"Daily Mix 1", "M83, Air, Phoenix"},
+                         {"Dinner Jazz", ""}, {"Top 2000", "NPO Radio 2"}, {"Focus", ""}, {"Roadtrip", ""}, {"90s Hits", ""}};
+  const char *rd[][2] = {{"NPO Radio 2", ""}, {"Radio 538", ""}, {"Qmusic", ""}, {"Sky Radio", ""}, {"BNR Nieuwsradio", ""}, {"Radio 10", ""}};
+  d.lib.clear();
+  if (d.tab == 1) for (int i = 0; i < 6; i++) d.lib.push_back({rd[i][0], rd[i][1], "c0ffee1000" + std::to_string(10 + i), "radio://" + std::to_string(i), "radio"});
+  else for (int i = 0; i < 8; i++) d.lib.push_back({pl[i][0], pl[i][1], "c0ffee2000" + std::to_string(10 + i), "playlist://" + std::to_string(i), "playlist"});
+  d.known = d.lib_known = true;
+  mus::show();
+  // the pictures "arrive" (in the firmware module Pictures fetches them from Home Assistant)
+  auto &w = pics::wants();
+  for (const pics::Want &x : w) {
+    const uint32_t seed = std::hash<std::string>()(x.id);
+    auto *buf = (uint16_t *) malloc((size_t) x.w * x.h * 2);
+    for (int yy = 0; yy < x.h; yy++)
+      for (int xx = 0; xx < x.w; xx++) {
+        const int r = ((seed & 0xFF) * (x.w - xx) / x.w + 40 * yy / x.h) & 0xFF, g = (((seed >> 8) & 0x7F) + 60 * yy / x.h) & 0xFF,
+                  b = (((seed >> 16) & 0xFF) * (xx + yy) / (x.w + x.h)) & 0xFF;
+        buf[yy * x.w + xx] = (uint16_t) (((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
+      }
+    auto *dsc = (lv_image_dsc_t *) calloc(1, sizeof(lv_image_dsc_t));
+    dsc->header.magic = LV_IMAGE_HEADER_MAGIC; dsc->header.cf = LV_COLOR_FORMAT_RGB565;
+    dsc->header.w = x.w; dsc->header.h = x.h; dsc->header.stride = x.w * 2;
+    dsc->data = (const uint8_t *) buf; dsc->data_size = (uint32_t) x.w * x.h * 2;
+    pics::have()[pics::key(x.id, x.w, x.h)] = dsc;
+  }
+  w.clear();
+  mus::art_ready();
+}
+
 // ---------------------------------------------------------------- actions (as noirapp::action in the firmware)
 static void run_tile(int i) {
   JsonArrayConst items = g_home.as<JsonArrayConst>();
@@ -298,6 +335,7 @@ static void run_tile(int i) {
   else if (fn == "alloff") action(SCENE_ALL_OFF);
   else if (fn == "mouse") action(MOUSE);
   else if (fn == "vacuum") action(VACUUM);
+  else if (fn == "music") action(MUSIC);
   else if (!fn.empty()) std::printf("[remote] tile %d: %s\n", i, fn.c_str());
   else {   // an entity tile (as module Home): scene/script run, light/switch toggle; info tiles only show
     const std::string e = items[i]["entity"] | "", t = items[i]["t"] | "";
@@ -321,6 +359,8 @@ void action(int a) {
     return;
   }
   if (calv::action(a)) return;
+  if (a == MUSIC) { show_screen(S_MUSIC); mus::fetch() = []() { demo_music(); }; mus::open(); return; }
+  if (a >= MUS_PLAY && a < MUS_ITEM + 24) { mus::action(a); return; }
   if (a >= ITEM) { run_tile(a - ITEM); return; }
   if (a >= AUDIO_SOURCE && a < AUDIO_SOURCE + audio::MAX_SOURCES) { audio::source_select(a - AUDIO_SOURCE); return; }
   if (a >= AIRCO_MODE && a < AIRCO_MODE + airco::MODES) { airco::mode(a - AIRCO_MODE); return; }
@@ -472,7 +512,7 @@ static void demo_cb(lv_timer_t *tm) {
   static const S steps[] = {{HOME, "demo-01-home.bmp"}, {TV, "demo-02-tv.bmp"}, {LIGHTS, "demo-03-lights.bmp"},
                             {SCENES, "demo-04-scenes.bmp"}, {AUDIO, "demo-05-audio.bmp"}, {-1, "demo-05b-audio-bottom.bmp"},
                             {AIRCO, "demo-06-airco.bmp"}, {SETTINGS, "demo-07-settings.bmp"}, {KEYTEST, "demo-08-buttontest.bmp"},
-                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}, {-3, "demo-11-keyboard.bmp"}, {-4, "demo-12-vacuum.bmp"}, {-5, "demo-13-own-look.bmp"}, {-6, "demo-14-skin-obsidian.bmp"}, {-7, "demo-15-skin-custom-again.bmp"}, {-8, "demo-16-tv-driving.bmp"}, {-9, "demo-17-wall-tiles.bmp"}, {-10, "demo-18-calendar-week.bmp"}, {-11, "demo-19-calendar-month.bmp"}, {-12, "demo-20-calendar-day.bmp"}, {-13, "demo-21-lamp-dimmer.bmp"}};
+                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}, {-3, "demo-11-keyboard.bmp"}, {-4, "demo-12-vacuum.bmp"}, {-5, "demo-13-own-look.bmp"}, {-6, "demo-14-skin-obsidian.bmp"}, {-7, "demo-15-skin-custom-again.bmp"}, {-8, "demo-16-tv-driving.bmp"}, {-9, "demo-17-wall-tiles.bmp"}, {-10, "demo-18-calendar-week.bmp"}, {-11, "demo-19-calendar-month.bmp"}, {-12, "demo-20-calendar-day.bmp"}, {-13, "demo-21-lamp-dimmer.bmp"}, {MUSIC, "demo-22-music.bmp"}, {MUS_TAB + 1, "demo-23-music-radio.bmp"}};
   const int n = sizeof(steps) / sizeof(steps[0]);
   if (step > 0) screenshot(steps[step - 1].file);
   if (step >= n) { lv_timer_delete(tm); std::exit(0); }

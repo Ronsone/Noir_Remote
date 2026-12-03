@@ -4,7 +4,7 @@
 - GET /api/noir_remote/config?k=<key>&d=<device>&b=<board>&w=&h=&c=<caps>   configuration for one NOIR device (JSON);
   the device says who it is, so each one gets its own home screen (firmware before 0.7.6 sends only k)
 - GET /api/noir_remote/states?k=<key>&e=a,b   states of lamps / TV for the remote; e=i:weather.x gives an info tile,
-  e=c:calendar.x~m~0 the calendar screen (a week or month)
+  e=c:calendar.x~m~0 the calendar screen (a week or month), e=m:<player>~<tab> the music screen (music.py)
   (weather, calendar, value - see info.py)
 Removing the integration never deletes your screens: they stay in .storage/noir_remote until you delete that file.
 """
@@ -29,6 +29,7 @@ from . import info as noir_info
 from . import follow, link, pointer
 from . import vacuum as noir_vacuum
 from . import images as noir_images
+from . import music as noir_music
 from .autoadd import maybe_add
 from .const import AIRCO_IR, BOARDS, CAPS, DOMAIN, LANG_PACKS, LANGUAGES, LEGACY_DEVICE, PROFILES, STORE_VERSION, UPDATE_URLS
 from .model import normalize, payload
@@ -173,7 +174,8 @@ class ImageView(HomeAssistantView):
             w, h = int(request.query.get("w", 0)), int(request.query.get("h", 0))
         except ValueError:
             return web.Response(status=400)
-        data = await noir_images.rgb565(hass, request.query.get("id", ""), w, h)
+        pid = request.query.get("id", "")
+        data = await noir_images.rgb565(hass, pid, w, h) or await noir_music.rgb565(hass, pid, w, h)   # yours, or music art
         if data is None:
             return web.Response(status=404)
         return web.Response(body=data, content_type="application/octet-stream", headers={"Cache-Control": "no-store"})
@@ -215,6 +217,9 @@ class StatesView(HomeAssistantView):
             if e.startswith("i:"):   # info tile (weather / calendar / value): a ready-made object
                 if (obj := await noir_info.info(hass, e[2:].strip(), nd.model.get("lang", "nl"))):
                     out[e] = obj
+                continue
+            if e.startswith("m:"):   # the music screen: Music Assistant's rooms, what plays, the library (music.py)
+                out[e] = await noir_music.view(hass, e[2:].strip())
                 continue
             if e.startswith("c:"):   # the calendar screen: a week or a month (info.cal_view)
                 if (obj := await noir_info.cal_view(hass, e[2:].strip(), nd.model.get("lang", "nl"))):
