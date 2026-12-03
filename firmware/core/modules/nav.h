@@ -44,7 +44,7 @@ struct Nav : Module {
     return nullptr;
   }
   bool valid() const {
-    if (focus == nullptr || !lv_obj_is_valid(focus) || !shown(focus)) return false;
+    if (focus == nullptr || !noir::alive(focus) || !shown(focus)) return false;
     lv_obj_t *r = root();   // a pop-up opened or closed: the ring belongs to what is on top now
     for (lv_obj_t *p = focus; p != nullptr; p = lv_obj_get_parent(p)) if (p == r) return true;
     return false;
@@ -81,8 +81,8 @@ struct Nav : Module {
 
   // Where the buttons are: an open pop-up (skin list, lamp dimmer) on the top layer, else the screen itself
   lv_obj_t *root() const {
-    if (noir::choice().over != nullptr && lv_obj_is_valid(noir::choice().over)) return noir::choice().over;
-    if (noir::dimmer().over != nullptr && lv_obj_is_valid(noir::dimmer().over)) return noir::dimmer().over;
+    if (noir::choice().over != nullptr && noir::alive(noir::choice().over)) return noir::choice().over;
+    if (noir::dimmer().over != nullptr && noir::alive(noir::dimmer().over)) return noir::dimmer().over;
     return noir::layer_of(noir::st().cur_screen);
   }
   void move(int k) {
@@ -153,7 +153,7 @@ struct Nav : Module {
     lv_obj_t *o = focus;
     if (longp) { lv_obj_send_event(o, LV_EVENT_LONG_PRESSED, nullptr); return; }
     lv_obj_send_event(o, LV_EVENT_SHORT_CLICKED, nullptr);   // lamp tiles listen to this one
-    if (lv_obj_is_valid(o)) lv_obj_send_event(o, LV_EVENT_CLICKED, nullptr);   // all other buttons
+    if (noir::alive(o)) lv_obj_send_event(o, LV_EVENT_CLICKED, nullptr);   // all other buttons
   }
 
   bool key(int k, bool pressed) override {
