@@ -681,6 +681,7 @@ class NoirBuilder extends HTMLElement {
     else if (a === "channel") { m.channel = b.dataset.v; this._touch(); }
     else if (a === "update_all") { this._updateAll(); return; }
     else if (a === "fw_pick") { this._fwPick(b.dataset.d); return; }
+    else if (a === "app_pick") { const l = this.s.appHist || []; this._restart(true, this.s.appSel || l[0]?.v || ""); return; }
     else if (a === "app_restart") { this._restart(false); return; }
     else if (a === "save") { this._save(); return; }
     else if (a === "add") {
@@ -774,7 +775,7 @@ class NoirBuilder extends HTMLElement {
     const ch = this.s.model.channel === "test" ? "test" : "stable";
     const busy = !!this.s.appBusy || devs.some((d) => this._fwBusy(this._fwEntity(d.name)));
     return `<div class="card"><h3>${L("Updates")}</h3>${fwLines}
-      <p><ha-icon icon="mdi:home-assistant" style="--mdc-icon-size:18px"></ha-icon> <b>${L("NOIR app in Home Assistant")}</b> · ${appLine}</p>
+      <p><ha-icon icon="mdi:home-assistant" style="--mdc-icon-size:18px"></ha-icon> <b>${L("NOIR app in Home Assistant")}</b> · ${appLine}</p>${this.s.hacs?.id ? this._appList(busy) : ""}
       <div class="bar"><button class="btn primary" data-a="update_all" ${busy ? "disabled" : ""}><ha-icon icon="mdi:update"></ha-icon>${L("Update")}</button>
       <button class="btn" data-a="app_restart" ${busy ? "disabled" : ""}><ha-icon icon="mdi:restart"></ha-icon>${L("Restart Home Assistant")}</button>
       ${this.s.appMsg ? `<span class="${this.s.appErr ? "dirty" : "ok"}">${esc(this.s.appMsg)}</span>` : ""}</div>
@@ -822,6 +823,22 @@ class NoirBuilder extends HTMLElement {
     return `<div class="bar" style="margin:-4px 0 10px 26px"><span class="note" style="margin:0">${L("Last builds")}:</span>
       <select data-fwsel="${esc(dev)}">${list.map(opt).join("")}</select>
       <button class="btn" data-a="fw_pick" data-d="${esc(dev)}" ${busy ? "disabled" : ""}><ha-icon icon="mdi:download"></ha-icon>${L("Install this version")}</button></div>`;
+  }
+  // The last 5 releases of the app: pick one - also an older one - HACS installs it, then Home Assistant restarts
+  _appList(busy) {
+    if (this.s.appHist === undefined) {
+      this.s.appHist = null;
+      this._hass.callWS({ type: "noir_remote/app_versions" })
+        .then((r) => { this.s.appHist = r?.list || []; this._render(); }).catch(() => { this.s.appHist = []; });
+    }
+    const list = this.s.appHist || [];
+    if (!list.length) return "";
+    const now = String(this.s.hacs?.installed || "");
+    const sel = this.s.appSel || list[0].v;
+    const opt = (x) => `<option value="${esc(x.v)}" ${x.v === sel ? "selected" : ""}>${esc(x.v)} · ${L(x.ch === "stable" ? "Stable" : "Test channel")}${x.date ? " · " + esc(x.date.slice(0, 10)) : ""}${x.v === now ? " · " + L("installed") : ""}</option>`;
+    return `<div class="bar" style="margin:-4px 0 10px 26px"><span class="note" style="margin:0">${L("Last builds")}:</span>
+      <select data-appsel="1">${list.map(opt).join("")}</select>
+      <button class="btn" data-a="app_pick" ${busy ? "disabled" : ""}><ha-icon icon="mdi:download"></ha-icon>${L("Install this version")}</button></div>`;
   }
   async _fwPick(dev) {
     const say = (t, err) => { this.s.appMsg = t; this.s.appErr = !!err; this._render(); };
@@ -900,7 +917,8 @@ class NoirBuilder extends HTMLElement {
   }
   // install = true: HACS downloads NOIR Remote first. Then Home Assistant restarts and this page reloads when it is
   // back, so the new Builder opens.
-  async _restart(install) {
+  async _restart(install, version) {
+    const target = version || this.s.appTarget;   // a chosen version, or the release the remotes already have
     const say = (t, err) => { this.s.appMsg = t; this.s.appErr = !!err; this._render(); };
     if (!window.confirm(L("Home Assistant restarts: lights, automations and the remote are offline for about a minute. Continue?"))) {
       this.s.appBusy = false; say(""); return;
@@ -910,7 +928,7 @@ class NoirBuilder extends HTMLElement {
       if (install) {
         say(L("Downloading the update…"));
         const h = this.s.hacs;
-        if (h?.id) await this._hass.callWS({ type: "hacs/repository/download", repository: h.id, ...(this.s.appTarget ? { version: this.s.appTarget } : {}) });   // HACS's own choice, or the release the remotes already have
+        if (h?.id) await this._hass.callWS({ type: "hacs/repository/download", repository: h.id, ...(target ? { version: target } : {}) });   // HACS's own choice, a chosen version or the release the remotes already have
         else await this._hass.callService("update", "install", { entity_id: this._appEntity() });
       }
       const conn = this._hass.connection;
@@ -927,6 +945,7 @@ class NoirBuilder extends HTMLElement {
   }
   _change(e) {
     const t = e.target, l = t.dataset.l, f = t.dataset.f;
+    if (t.dataset.appsel) { this.s.appSel = t.value; return; }   // Updates: a version of the app
     if (t.dataset.fwsel) { (this.s.fwSel = this.s.fwSel || {})[t.dataset.fwsel] = t.value; return; }   // Updates: a firmware of the list
     if (!l || !f) return;
     if (l === "pic" && t.files?.[0]) {   // an upload: store it in Home Assistant, put it on the tile / background
