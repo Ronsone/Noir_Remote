@@ -1832,13 +1832,11 @@ inline void library_(lv_obj_t *b, int x, int y, int w, int h, bool grid, const F
     }
     return;
   }
-  for (size_t i = 0; i < lib.size() && i < (size_t) MUS_MAX; i++) {   // the remote: a row each, a small cover in front
+  for (size_t i = 0; i < lib.size() && i < (size_t) MUS_MAX; i++) {   // the remote: a text row each - no covers, so it scrolls smoothly
     lv_obj_t *t = btn(list, 0, (int) i * 50, w, 44, MUS_ITEM + (int) i);
-    lv_obj_t *box = art_box_(t, 4, 4, 36, 36);
-    art_(box, lib[i].art, 36, 36, f);
-    lv_obj_t *n = label(t, lib[i].name.c_str(), 48, lib[i].sub.empty() ? 13 : 5, w - 56, f.f14 != nullptr ? f.f14 : f.f12, TEXT);
+    lv_obj_t *n = label(t, lib[i].name.c_str(), 12, lib[i].sub.empty() ? 13 : 5, w - 24, f.f14 != nullptr ? f.f14 : f.f12, TEXT);
     if (f.f14 != nullptr) lv_obj_set_height(n, lv_font_get_line_height(f.f14));
-    if (!lib[i].sub.empty()) label(t, lib[i].sub.c_str(), 48, 24, w - 56, f.f12, MUTED);
+    if (!lib[i].sub.empty()) label(t, lib[i].sub.c_str(), 12, 24, w - 24, f.f12, MUTED);
   }
 }
 // The whole screen; only when the rooms, the room or the library changed (else update())
