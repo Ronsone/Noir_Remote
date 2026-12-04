@@ -119,7 +119,14 @@ sensor:
     name: "Wi-Fi signal"
     update_interval: 30s
 
+debug:
+  update_interval: 0s   # no periodic heap log - only the reset reason below
+
 text_sensor:
+  - platform: debug   # why the device last started: power on, a brownout (power dip), a crash (panic), a watchdog ...
+    reset_reason:
+      name: "Reset reason"
+      entity_category: diagnostic
   - platform: template   # your look: skin, pictures held / wanted / failed (see modules/pictures.h)
     name: "NOIR look"
     entity_category: diagnostic

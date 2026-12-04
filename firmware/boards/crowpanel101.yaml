@@ -170,7 +170,8 @@ media_player:
   - platform: speaker
     id: noir_media
     name: Speaker
-    volume_initial: 0.6
+    volume_initial: 0.4
+    volume_max: 0.8   # full power on two speakers dips the supply (a laptop USB port restarts the board)
     announcement_pipeline:
       speaker: noir_speaker
       format: FLAC
