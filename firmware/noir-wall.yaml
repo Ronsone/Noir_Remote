@@ -8,9 +8,10 @@
 substitutions:
   device_name: noir-wall
   friendly_name: NOIR Wall
-  version: "0.1.6"
+  version: "0.2.0"
   manifest: https://ronsone.github.io/Noir_Remote/firmware/wall/manifest.json
 
 packages:
   core: !include core/noir-core.yaml
   board: !include boards/crowpanel101.yaml
+  voice: !include core/voice.yaml   # "Okay Nabu": Home Assistant Assist on the panel
