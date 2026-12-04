@@ -78,6 +78,16 @@ i2c:
 
 switch:
   - platform: gpio
+    id: speaker_amp   # NS4168 amplifier: low = on
+    internal: true
+    restore_mode: ALWAYS_OFF
+    pin: {number: GPIO30, inverted: true}
+  - platform: gpio
+    id: mic_select    # "Mic R-L": low gives the clean signal
+    internal: true
+    restore_mode: ALWAYS_OFF
+    pin: GPIO20
+  - platform: gpio
     id: panel_power   # power of the LCD panel
     internal: true
     pin: GPIO29
@@ -122,3 +132,57 @@ logger:
   hardware_uart: UART0
 
 improv_serial:
+
+# ---- Speaker and microphone (voice: core/voice.yaml) -----------------------------------------------------------
+# Straight on the P4's I2S: an NS4168 amplifier (the speakers in the box go on its connector) and a PDM MEMS mic.
+# Pins as in two community configs that agree (vespassassina/crowpanel-ha, MIT; schnoog's CrowPanel 10.1 V1.0 files):
+# speaker LRCLK 21 / BCLK 22 / DOUT 23, amplifier on GPIO30 (low = on), mic clock 24 / data 26, GPIO20 low (the
+# "Mic R-L" line: high only adds noise). GPIO24 is also the P4's own USB serial - unused here (logs go over the CH340).
+i2s_audio:
+  - id: i2s_speaker
+    i2s_lrclk_pin: GPIO21
+    i2s_bclk_pin: GPIO22
+  - id: i2s_mic
+    i2s_lrclk_pin: GPIO24   # PDM: the clock goes out on the word-select pin
+
+speaker:
+  - platform: i2s_audio
+    id: noir_speaker
+    i2s_audio_id: i2s_speaker
+    i2s_dout_pin: GPIO23
+    dac_type: external
+    channel: mono
+
+microphone:
+  - platform: i2s_audio
+    id: noir_mic
+    i2s_audio_id: i2s_mic
+    i2s_din_pin: GPIO26
+    adc_type: external
+    pdm: true
+    sample_rate: 16000
+    bits_per_sample: 16bit
+    channel: left          # one mic: the right channel is noise
+    correct_dc_offset: true
+
+# Replies of the assistant, announcements and anything Home Assistant plays here
+media_player:
+  - platform: speaker
+    id: noir_media
+    name: Speaker
+    volume_initial: 0.6
+    announcement_pipeline:
+      speaker: noir_speaker
+      format: FLAC
+      num_channels: 1
+    on_play:
+      - switch.turn_on: speaker_amp
+    on_announcement:
+      - switch.turn_on: speaker_amp
+    on_idle:   # the amplifier hisses when left on: only on while something plays
+      - delay: 500ms
+      - if:
+          condition:
+            media_player.is_idle: noir_media
+          then:
+            - switch.turn_off: speaker_amp

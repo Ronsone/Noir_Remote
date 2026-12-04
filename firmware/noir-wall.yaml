@@ -14,3 +14,4 @@ substitutions:
 packages:
   core: !include core/noir-core.yaml
   board: !include boards/crowpanel101.yaml
+  voice: !include core/voice.yaml   # "Okay Nabu": Home Assistant Assist on the panel
