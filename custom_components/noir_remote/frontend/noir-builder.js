@@ -828,8 +828,15 @@ class NoirBuilder extends HTMLElement {
   _appList(busy) {
     if (this.s.appHist === undefined) {
       this.s.appHist = null;
-      this._hass.callWS({ type: "noir_remote/app_versions" })
-        .then((r) => { this.s.appHist = r?.list || []; this._render(); }).catch(() => { this.s.appHist = []; });
+      // from GitHub (Home Assistant asks it), else from HACS itself (its own list of releases)
+      const fromHacs = async () => {
+        const r = await this._hass.callWS({ type: "hacs/repository/releases", repository_id: this.s.hacs.id });
+        return (Array.isArray(r) ? r : r?.releases || []).map((x) => ({ v: String(x.tag || x.tag_name || x.name || ""), ch: x.prerelease ? "test" : "stable",
+          date: String(x.published_at || x.published || "") })).filter((x) => x.v).slice(0, 5);
+      };
+      this._hass.callWS({ type: "noir_remote/app_versions" }).then((r) => r?.list || []).catch(() => [])
+        .then(async (l) => (l.length ? l : await fromHacs().catch((e) => { console.warn("NOIR: no app versions from HACS", e); return []; })))
+        .then((l) => { this.s.appHist = l; this._render(); });
     }
     const list = this.s.appHist || [];
     if (!list.length) return "";
