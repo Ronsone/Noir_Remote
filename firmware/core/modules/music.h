@@ -65,6 +65,7 @@ struct Music : Module {
   bool action(int a) override {
     if (a == noir::MUSIC) { noir::show_screen(noir::S_MUSIC); noir::mus::open(); return true; }
     if (a >= noir::MUS_PLAY && a < noir::MUS_ITEM + noir::mus::MUS_MAX) return noir::mus::action(a);
+    if (a == noir::BACK && on_screen()) return noir::mus::action(a);   // the remote's list page: back to Now playing
     return false;
   }
 };

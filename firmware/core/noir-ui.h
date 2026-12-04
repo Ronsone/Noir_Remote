@@ -124,7 +124,7 @@ enum Action : int { BACK = 1, HOME = 100, TV = 101, AUDIO = 102, LIGHTS = 103, S
                    AUDIO_NOW = 107 /* tap "now playing": play/pause */, AUDIO_POWER = 189,
                    CAL_PREV = 190, CAL_NEXT = 191, CAL_TODAY = 192, CAL_WEEK = 193, CAL_MONTH = 194, CAL_CLOSE = 195,
                    CAL_DAY = 4800 /* 4800+i: day i of the calendar screen (up to 42) */,
-                   MUSIC = 4900, MUS_PLAY = 4901, MUS_PREV = 4902, MUS_NEXT = 4903, MUS_SHUFFLE = 4904, MUS_REPEAT = 4905, MUS_VOL = 4906, MUS_FIND = 4907,
+                   MUSIC = 4900, MUS_PLAY = 4901, MUS_PREV = 4902, MUS_NEXT = 4903, MUS_SHUFFLE = 4904, MUS_REPEAT = 4905, MUS_VOL = 4906, MUS_FIND = 4907, MUS_LIST = 4908,
                    MUS_PLAYER = 4910 /* 4910+i: room i */, MUS_TAB = 4920 /* 4920-4923 */, MUS_ITEM = 4930 /* 4930+i: library tile i (up to MUS_MAX = 60, below TV_EXTRA) */,
                    AUDIO_SOURCE = 4600 /* 4600+i: source i of the speaker */,
                    SCENE = 3000 /* 3000+i: scene i (NOIR Builder) */,
@@ -252,7 +252,7 @@ inline const char *tr(const char *nl) {
     {"uit", "off"}, {"aan", "on"},
     {"Toetsenbord", "Keyboard"}, {"Wis", "Delete"}, {"Spatie", "Space"}, {"Typ", "Type"},
     {"Op/neer = letter \xC2\xB7 OK = typen", "Up/down = letter \xC2\xB7 OK = type"},
-    {"Weer", "Weather"}, {"Agenda", "Calendar"}, {"Vandaag", "Today"}, {"Morgen", "Tomorrow"}, {"Geen afspraken", "No events"}, {"Hele dag", "All day"}, {"Afspeellijsten", "Playlists"}, {"Lijsten", "Playlists"}, {"Luisteren\xE2\x80\xA6", "Listening\xE2\x80\xA6"}, {"Even denken\xE2\x80\xA6", "Thinking\xE2\x80\xA6"}, {"Antwoord\xE2\x80\xA6", "Answering\xE2\x80\xA6"}, {"Zoeken", "Search"}, {"Tik om te zoeken", "Tap to search"}, {"Niets gevonden", "Nothing found"}, {"Radio", "Radio"}, {"Albums", "Albums"}, {"Niets aan het afspelen", "Nothing playing"}, {"Niets gevonden in Music Assistant", "Nothing found in Music Assistant"}, {"Geen Music Assistant gevonden in Home Assistant", "No Music Assistant found in Home Assistant"}, {"Sluiten", "Close"}, {"Week", "Week"}, {"Maand", "Month"},
+    {"Weer", "Weather"}, {"Agenda", "Calendar"}, {"Vandaag", "Today"}, {"Morgen", "Tomorrow"}, {"Geen afspraken", "No events"}, {"Hele dag", "All day"}, {"Afspeellijsten", "Playlists"}, {"Lijsten", "Playlists"}, {"Zoeken", "Search"}, {"Tik om te zoeken", "Tap to search"}, {"Niets gevonden", "Nothing found"}, {"Radio", "Radio"}, {"Albums", "Albums"}, {"Niets aan het afspelen", "Nothing playing"}, {"Niets gevonden in Music Assistant", "Nothing found in Music Assistant"}, {"Geen Music Assistant gevonden in Home Assistant", "No Music Assistant found in Home Assistant"}, {"Sluiten", "Close"}, {"Week", "Week"}, {"Maand", "Month"},
   };
   for (const auto &r : T) if (strcmp(r[0], nl) == 0) return r[1];
   return nl;
@@ -926,29 +926,6 @@ inline void media_art_ready() {
   std::vector<std::string> e;
   for (const auto &kv : info::media()) if (!kv.second.art.empty()) e.push_back(kv.first);
   if (!e.empty()) info_refresh(e);
-}
-
-// Voice (core/voice.yaml): a pill at the bottom while the assistant listens, thinks or answers; phase 0 = gone
-inline void voice_show(int phase, bool muted) {
-  static lv_obj_t *pill = nullptr;
-  static lv_obj_t *text = nullptr;
-  (void) muted;
-  if (pill != nullptr && !alive(pill)) pill = text = nullptr;
-  if (phase == 0) { if (pill != nullptr) lv_obj_add_flag(pill, LV_OBJ_FLAG_HIDDEN); return; }
-  const Fonts &f = st().fonts;
-  if (pill == nullptr) {
-    const int w = 300, h = 64;
-    pill = detail(lv_layer_top(), (lay().wd - w) / 2, lay().hd - h - 28, w, h, SURF, 245, 32);
-    lv_obj_set_style_border_width(pill, 1, 0);
-    lv_obj_set_style_border_color(pill, k(0xBFC2C9), 0);
-    lv_obj_remove_flag(pill, LV_OBJ_FLAG_CLICKABLE);
-    if (f.ico != nullptr) glyph_label(pill, "\U000F036C", 24, 22, f, TEXT);   // mdi:microphone
-    text = label(pill, "", 60, 20, w - 80, f.f20 != nullptr ? f.f20 : f.f16, TEXT);
-  }
-  static const char *const say[] = {"", "Luisteren\xE2\x80\xA6", "Even denken\xE2\x80\xA6", "Antwoord\xE2\x80\xA6"};
-  lv_label_set_text(text, tr(say[phase >= 1 && phase <= 3 ? phase : 1]));
-  lv_obj_remove_flag(pill, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_move_foreground(pill);
 }
 
 // One tile from an item (JSON from NOIR Builder) at its place in the grid (dp)
@@ -1670,6 +1647,7 @@ struct Data {
   uint32_t at_ms{0};
   int vol{-1};
   bool shuffle{false}, known{false}, lib_known{false}, none{false};   // none: Music Assistant has no players
+  bool list{false};                      // the remote: the list page (tabs + list) instead of Now playing
   std::vector<Item> lib;
 };
 inline Data &d() { static Data x; return x; }
@@ -1836,8 +1814,15 @@ inline lv_obj_t *pill_(lv_obj_t *p, const char *t, int x, int y, int w, int h, i
 }
 // The library: tabs and tiles (wide) or rows (the remote), from y in a box x, w
 inline void library_(lv_obj_t *b, int x, int y, int w, int h, bool grid, const Fonts &f) {
-  const int tw = (w - (TAB_N - 1) * 6) / TAB_N;
-  for (int i = 0; i < TAB_N; i++) pill_(b, TABS[i], x + i * (tw + 6), y, tw, 30, MUS_TAB + i, d().tab == i, f);
+  if (grid) {
+    const int tw = (w - (TAB_N - 1) * 6) / TAB_N;
+    for (int i = 0; i < TAB_N; i++) pill_(b, TABS[i], x + i * (tw + 6), y, tw, 30, MUS_TAB + i, d().tab == i, f);
+  } else {   // the remote: three words and a magnifier for the search
+    const int sw = 40, tw = (w - sw - (TAB_N - 1) * 6) / (TAB_N - 1);
+    for (int i = 0; i < TAB_N - 1; i++) pill_(b, TABS[i], x + i * (tw + 6), y, tw, 30, MUS_TAB + i, d().tab == i, f);
+    lv_obj_t *s = pill_(b, "", x + w - sw, y, sw, 30, MUS_TAB + 3, d().tab == 3, f);
+    if (f.ico != nullptr) glyph_label(s, "\U000F0349", (sw - 20) / 2, 5, f, d().tab == 3 ? BG : TEXT2);   // mdi:magnify
+  }
   y += 40;
   if (d().tab == 3) {   // the search: a box - tap it for the keyboard
     lv_obj_t *s = btn(b, x, y, w, 36, MUS_FIND);
@@ -1882,7 +1867,7 @@ inline void show() {
   lv_obj_t *b = u.body;
   if (b == nullptr || !alive(b)) return;
   const Data &x = d();
-  std::string sig = x.sel + "|" + std::to_string(x.tab) + "|" + x.query + "|" + (x.known ? "k" : "") + (x.lib_known ? "l" : "") + (x.none ? "n" : "");
+  std::string sig = x.sel + "|" + std::to_string(x.tab) + "|" + x.query + "|" + (x.known ? "k" : "") + (x.lib_known ? "l" : "") + (x.none ? "n" : "") + (x.list ? "L" : "");
   for (const Player &p : x.players) sig += p.entity + "," + p.name + ";";
   for (const Item &i : x.lib) sig += i.uri + ";";
   if (sig == u.sig) { update(); return; }
@@ -1895,6 +1880,11 @@ inline void show() {
   const bool wide = W >= 420;
   if (!x.known) { label(b, "Wordt geladen\xE2\x80\xA6", 0, 10, W, f.f14, MUTED); return; }
   if (x.none) { label(b, "Geen Music Assistant gevonden in Home Assistant", 0, 10, W, f.f14, MUTED); return; }
+  lv_obj_scroll_to_y(b, 0, LV_ANIM_OFF);
+  if (!wide && x.list) {   // the remote's list page: the tabs on top, the list fills the screen (Back = Now playing)
+    library_(b, 0, 0, W, H, false, f);
+    return;
+  }
   // the rooms
   const int n = std::max<int>(1, x.players.size());
   const int pw = wide ? std::min(170, (W - (n - 1) * 8) / n) : (W - 8) / 2;
@@ -1910,14 +1900,14 @@ inline void show() {
     now_playing_(b, 0, y0, lw, cs, false, f);
     library_(b, lw + 24, y0, W - lw - 24, H, true, f);
   } else {
-    const int y1 = now_playing_(b, 0, y0, W, 72, true, f);
-    library_(b, 0, y1 + 4, W, y1 + 4 + 50 * 6, false, f);
+    now_playing_(b, 0, y0, W, 72, true, f);   // the remote: the list has its own page (bottom button Lijsten)
   }
   update();
 }
 inline void open() {
   want_lib() = true;
   d().lib_known = false;
+  d().list = false;   // always starts at Now playing
   ui().sig.clear();
   show();
   if (fetch()) fetch()();
@@ -2009,13 +1999,15 @@ inline bool action(int a) {
     keys::kb().text = x.query;
     keys::target() = [](const std::string &q) {
       Data &m = d();
-      m.query = q.substr(0, 40); m.lib.clear(); m.lib_known = false; want_lib() = true;
-      show_screen(S_MUSIC); show(); if (fetch()) fetch()();
+      m.query = q.substr(0, 40); m.tab = 3; m.list = true; m.lib.clear(); m.lib_known = false; want_lib() = true;
+      show_screen(S_MUSIC); show(); if (fetch()) fetch()();   // straight to the results
     };
     show_screen(S_KEYS);
     keys::show_();
     return true;
   }
+  if (a == MUS_LIST) { x.list = true; show(); return true; }
+  if (a == BACK && st().cur_screen == S_MUSIC && x.list && !lay().big) { x.list = false; show(); return true; }   // the list page: back to Now playing
   if (a >= MUS_TAB && a < MUS_TAB + TAB_N) {
     if (x.tab != a - MUS_TAB) { x.tab = a - MUS_TAB; x.lib.clear(); x.lib_known = false; want_lib() = true; show(); if (fetch()) fetch()(); }
     return true;
@@ -3307,7 +3299,8 @@ inline void build_all(lv_obj_t *home, const Fonts &f, const ImageSet &bl, JsonAr
   s.music = layer_make(home, bl);
   music_build(s.music, f);
   bottom_button(s.music, ICO_BACK, "Terug", 12, BACK, f);
-  bottom_button(s.music, ICO_HOME, "Thuis", 124, HOME, f);
+  if (lay().big) bottom_button(s.music, ICO_HOME, "Thuis", 124, HOME, f);
+  else bottom_button(s.music, "\U000F075A", "Lijsten", 124, MUS_LIST, f);   // the remote: the list page (playlists, radio, albums, search); Back = Home
   s.cal = layer_make(home, bl);
   calendar_build(s.cal, f);
   bottom_button(s.cal, ICO_BACK, "Terug", 12, BACK, f);

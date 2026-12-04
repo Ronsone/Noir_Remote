@@ -83,11 +83,6 @@ switch:
     restore_mode: ALWAYS_OFF
     pin: {number: GPIO30, inverted: true}
   - platform: gpio
-    id: mic_select    # "Mic R-L": low gives the clean signal
-    internal: true
-    restore_mode: ALWAYS_OFF
-    pin: GPIO20
-  - platform: gpio
     id: panel_power   # power of the LCD panel
     internal: true
     pin: GPIO29
@@ -133,17 +128,14 @@ logger:
 
 improv_serial:
 
-# ---- Speaker and microphone (voice: core/voice.yaml) -----------------------------------------------------------
-# Straight on the P4's I2S: an NS4168 amplifier (the speakers in the box go on its connector) and a PDM MEMS mic.
-# Pins as in two community configs that agree (vespassassina/crowpanel-ha, MIT; schnoog's CrowPanel 10.1 V1.0 files):
-# speaker LRCLK 21 / BCLK 22 / DOUT 23, amplifier on GPIO30 (low = on), mic clock 24 / data 26, GPIO20 low (the
-# "Mic R-L" line: high only adds noise). GPIO24 is also the P4's own USB serial - unused here (logs go over the CH340).
+# ---- Speaker --------------------------------------------------------------------------------------------------
+# Straight on the P4's I2S: an NS4168 amplifier (the speakers in the box go on its connector). Pins as in two
+# community configs that agree (vespassassina/crowpanel-ha, MIT; schnoog's CrowPanel 10.1 V1.0 files):
+# LRCLK 21 / BCLK 22 / DOUT 23, amplifier on GPIO30 (low = on). The board's PDM mic is not used.
 i2s_audio:
   - id: i2s_speaker
     i2s_lrclk_pin: GPIO21
     i2s_bclk_pin: GPIO22
-  - id: i2s_mic
-    i2s_lrclk_pin: GPIO24   # PDM: the clock goes out on the word-select pin
 
 speaker:
   - platform: i2s_audio
@@ -153,19 +145,7 @@ speaker:
     dac_type: external
     channel: mono
 
-microphone:
-  - platform: i2s_audio
-    id: noir_mic
-    i2s_audio_id: i2s_mic
-    i2s_din_pin: GPIO26
-    adc_type: external
-    pdm: true
-    sample_rate: 16000
-    bits_per_sample: 16bit
-    channel: left          # one mic: the right channel is noise
-    correct_dc_offset: true
-
-# Replies of the assistant, announcements and anything Home Assistant plays here
+# Announcements and anything Home Assistant plays here (text-to-speech, sounds, music)
 media_player:
   - platform: speaker
     id: noir_media
