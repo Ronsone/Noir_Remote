@@ -203,7 +203,8 @@
   "Music": "Musik",
   "Add lamps on the Lights tab": "Füge Lampen im Reiter Licht hinzu",
   "Extra large": "Extra groß",
-  "No events": "Keine Termine"
+  "No events": "Keine Termine",
+  "No app versions found – see the Home Assistant log (NOIR app versions).": "Keine App-Versionen gefunden – siehe das Home-Assistant-Protokoll (NOIR app versions)."
  },
  "remote": {
   "Terug": "Zurück",

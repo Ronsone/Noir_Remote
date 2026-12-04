@@ -203,7 +203,8 @@
   "Music": "Música",
   "Add lamps on the Lights tab": "Añade lámparas en la pestaña Luces",
   "Extra large": "Extra grande",
-  "No events": "Sin eventos"
+  "No events": "Sin eventos",
+  "No app versions found – see the Home Assistant log (NOIR app versions).": "No se encontraron versiones de la app – mira el registro de Home Assistant (NOIR app versions)."
  },
  "remote": {
   "Terug": "Atrás",

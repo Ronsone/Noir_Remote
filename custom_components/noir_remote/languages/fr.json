@@ -203,7 +203,8 @@
   "Music": "Musique",
   "Add lamps on the Lights tab": "Ajoute des lampes dans l'onglet Éclairage",
   "Extra large": "Très grand",
-  "No events": "Aucun événement"
+  "No events": "Aucun événement",
+  "No app versions found – see the Home Assistant log (NOIR app versions).": "Aucune version de l'app trouvée – voir le journal de Home Assistant (NOIR app versions)."
  },
  "remote": {
   "Terug": "Retour",
