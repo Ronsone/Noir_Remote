@@ -252,7 +252,7 @@ inline const char *tr(const char *nl) {
     {"uit", "off"}, {"aan", "on"},
     {"Toetsenbord", "Keyboard"}, {"Wis", "Delete"}, {"Spatie", "Space"}, {"Typ", "Type"},
     {"Op/neer = letter \xC2\xB7 OK = typen", "Up/down = letter \xC2\xB7 OK = type"},
-    {"Weer", "Weather"}, {"Agenda", "Calendar"}, {"Vandaag", "Today"}, {"Morgen", "Tomorrow"}, {"Geen afspraken", "No events"}, {"Hele dag", "All day"}, {"Afspeellijsten", "Playlists"}, {"Lijsten", "Playlists"}, {"Luisteren\xE2\x80\xA6", "Listening\xE2\x80\xA6"}, {"Even denken\xE2\x80\xA6", "Thinking\xE2\x80\xA6"}, {"Antwoord\xE2\x80\xA6", "Answering\xE2\x80\xA6"}, {"Zoeken", "Search"}, {"Tik om te zoeken", "Tap to search"}, {"Niets gevonden", "Nothing found"}, {"Radio", "Radio"}, {"Albums", "Albums"}, {"Niets aan het afspelen", "Nothing playing"}, {"Niets gevonden in Music Assistant", "Nothing found in Music Assistant"}, {"Geen Music Assistant gevonden in Home Assistant", "No Music Assistant found in Home Assistant"}, {"Sluiten", "Close"}, {"Week", "Week"}, {"Maand", "Month"},
+    {"Weer", "Weather"}, {"Agenda", "Calendar"}, {"Vandaag", "Today"}, {"Morgen", "Tomorrow"}, {"Geen afspraken", "No events"}, {"Hele dag", "All day"}, {"Afspeellijsten", "Playlists"}, {"Lijsten", "Playlists"}, {"Zoeken", "Search"}, {"Tik om te zoeken", "Tap to search"}, {"Niets gevonden", "Nothing found"}, {"Radio", "Radio"}, {"Albums", "Albums"}, {"Niets aan het afspelen", "Nothing playing"}, {"Niets gevonden in Music Assistant", "Nothing found in Music Assistant"}, {"Geen Music Assistant gevonden in Home Assistant", "No Music Assistant found in Home Assistant"}, {"Sluiten", "Close"}, {"Week", "Week"}, {"Maand", "Month"},
   };
   for (const auto &r : T) if (strcmp(r[0], nl) == 0) return r[1];
   return nl;
@@ -926,29 +926,6 @@ inline void media_art_ready() {
   std::vector<std::string> e;
   for (const auto &kv : info::media()) if (!kv.second.art.empty()) e.push_back(kv.first);
   if (!e.empty()) info_refresh(e);
-}
-
-// Voice (core/voice.yaml): a pill at the bottom while the assistant listens, thinks or answers; phase 0 = gone
-inline void voice_show(int phase, bool muted) {
-  static lv_obj_t *pill = nullptr;
-  static lv_obj_t *text = nullptr;
-  (void) muted;
-  if (pill != nullptr && !alive(pill)) pill = text = nullptr;
-  if (phase == 0) { if (pill != nullptr) lv_obj_add_flag(pill, LV_OBJ_FLAG_HIDDEN); return; }
-  const Fonts &f = st().fonts;
-  if (pill == nullptr) {
-    const int w = 300, h = 64;
-    pill = detail(lv_layer_top(), (lay().wd - w) / 2, lay().hd - h - 28, w, h, SURF, 245, 32);
-    lv_obj_set_style_border_width(pill, 1, 0);
-    lv_obj_set_style_border_color(pill, k(0xBFC2C9), 0);
-    lv_obj_remove_flag(pill, LV_OBJ_FLAG_CLICKABLE);
-    if (f.ico != nullptr) glyph_label(pill, "\U000F036C", 24, 22, f, TEXT);   // mdi:microphone
-    text = label(pill, "", 60, 20, w - 80, f.f20 != nullptr ? f.f20 : f.f16, TEXT);
-  }
-  static const char *const say[] = {"", "Luisteren\xE2\x80\xA6", "Even denken\xE2\x80\xA6", "Antwoord\xE2\x80\xA6"};
-  lv_label_set_text(text, tr(say[phase >= 1 && phase <= 3 ? phase : 1]));
-  lv_obj_remove_flag(pill, LV_OBJ_FLAG_HIDDEN);
-  lv_obj_move_foreground(pill);
 }
 
 // One tile from an item (JSON from NOIR Builder) at its place in the grid (dp)
