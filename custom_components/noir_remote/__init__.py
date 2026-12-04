@@ -32,6 +32,7 @@ from . import vacuum as noir_vacuum
 from . import images as noir_images
 from . import music as noir_music
 from . import firmware as noir_firmware
+from . import voice as noir_voice
 from .autoadd import maybe_add
 from .const import AIRCO_IR, BOARDS, CAPS, DOMAIN, LANG_PACKS, LANGUAGES, LEGACY_DEVICE, PROFILES, STORE_VERSION, UPDATE_URLS
 from .model import normalize, payload
@@ -415,6 +416,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             [StaticPathConfig(STATIC, os.path.join(os.path.dirname(__file__), "frontend"), cache_headers=False)])
     from .config_flow import ha_host
     entry.async_on_unload(follow.start(hass, lambda: hass.data[DOMAIN].names()))   # the app follows the remotes' release
+    entry.async_on_unload(noir_voice.start(hass))   # "speel <playlist>" for your favourite playlists
     entry.async_on_unload(link.start(hass, nd.device, ha_host, nd.key, lambda dev: hass.data[DOMAIN].update_url(dev)))   # the remote links itself
     if PANEL not in hass.data.get("frontend_panels", {}):
         # cache-buster follows the file itself, so a new Builder always loads after an update

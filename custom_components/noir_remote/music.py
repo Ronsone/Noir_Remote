@@ -38,6 +38,7 @@ _lib: dict[str, tuple[float, list]] = {}   # tab (or "?" + search) -> (time, row
 FIND = ("track", "album", "artist", "playlist")   # the search: these, in this order
 _art: dict[str, tuple[str, str]] = {}      # picture id -> ("url", url) | ("ent", media_player entity)
 _png: dict[tuple, bytes] = {}              # (id, w, h) -> RGB565
+last_sel = ""                              # the room last shown on a NOIR music screen (voice plays there)
 
 
 def _pid(src: str) -> str:
@@ -76,6 +77,8 @@ async def view(hass: HomeAssistant, key: str) -> dict:
         return {"pl": [], "sel": "", "np": None, "lib": []}
     if sel not in pls:   # no room chosen yet: the one that plays, else the first
         sel = next((p for p in pls if (s := hass.states.get(p)) and s.state == "playing"), pls[0])
+    global last_sel
+    last_sel = sel
     rows = []
     for p in pls[:8]:
         st = hass.states.get(p)
