@@ -1888,13 +1888,14 @@ inline void show() {
   // the rooms
   const int n = std::max<int>(1, x.players.size());
   const int pw = wide ? std::min(170, (W - (n - 1) * 8) / n) : (W - 8) / 2;
-  for (int i = 0; i < (int) x.players.size(); i++) {
+  const bool rooms = x.players.size() > 1;   // one speaker: no room chips, Now playing moves up
+  for (int i = 0; rooms && i < (int) x.players.size(); i++) {
     const Player &p = x.players[i];
     const int px = wide ? i * (pw + 8) : (i % 2) * (pw + 8), py = wide ? 0 : (i / 2) * 38;
     lv_obj_t *c = pill_(b, p.name.c_str(), px, py, pw, 32, MUS_PLAYER + i, p.entity == x.sel, f);
     if (p.state == "playing" && p.entity != x.sel) detail(c, pw - 14, 13, 6, 6, 0xBFC2C9, 255, LV_RADIUS_CIRCLE);   // plays there
   }
-  const int y0 = wide ? 46 : ((int) x.players.size() + 1) / 2 * 38 + 8;
+  const int y0 = !rooms ? 0 : wide ? 46 : ((int) x.players.size() + 1) / 2 * 38 + 8;
   if (wide) {
     const int lw = std::min(360, W * 2 / 5), cs = std::min(lw, H - y0 - 170);
     now_playing_(b, 0, y0, lw, cs, false, f);
