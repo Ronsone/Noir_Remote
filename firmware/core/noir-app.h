@@ -113,7 +113,12 @@ inline void build(lv_obj_t *home, const noir::Fonts &f, const Images &b) {
   fetch_config();
 }
 
-inline void touched() { app().last_input = millis(); app().wake = true; }
+inline void touched() { app().last_input = millis(); app().wake = true; app().dark = false; }
+// Switch Screen / action noir_screen / All off: a device without a battery switches its screen off until touched
+inline void screen_set(bool on) {
+  if (on) { touched(); return; }
+  if (!app().battery) app().dark = true;
+}
 
 // ---- key filter: the Rev6 matrix sometimes reports a key you did not press ----------------------------------
 // Seen in the logs: Home (41) "pressed" for seconds on its own, and a neighbour key coming along with a real press.
