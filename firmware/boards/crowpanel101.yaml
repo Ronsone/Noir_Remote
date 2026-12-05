@@ -120,6 +120,8 @@ touchscreen:
     reset_pin: GPIO40
     interrupt_pin: GPIO42
     update_interval: 20ms
+    on_touch:   # a touch wakes the screen (switched off, or by the night) - without it a dark panel stayed dark
+      - lambda: 'noirapp::touched();'
 
 # The USB-C port is a USB-serial chip (CH340) on UART0: logs over USB, and the installer can set the Wi-Fi right after
 # flashing (Improv) - no setup network needed.

@@ -56,9 +56,9 @@ struct App {
 inline App &app() { static App a; return a; }
 inline uint32_t idle_ms() { return millis() - app().last_input; }
 inline bool wake_flag() { bool w = app().wake; app().wake = false; return w; }
-// display timeouts per mode (seconds). A device without a battery (wall panel) ignores Eco and stays at full brightness:
-// on the CrowPanel the screen went black at the 2-minute dim and touch no longer woke it (device still online) - until
-// that is understood the wall panel neither dims nor switches off.
+// display timeouts per mode (seconds). A device without a battery (wall panel) ignores Eco and stays at full brightness
+// (its screen goes off only by the switch Screen, All off or the night - see night()). Its touchscreen had no on_touch,
+// so a dark panel never woke up: every board's touchscreen must call noirapp::touched().
 inline uint32_t dim_s() { return !app().battery ? 1000000 : app().eco ? 10 : 30; }
 inline uint32_t off_s() { return !app().battery ? 1000000 : app().eco ? 20 : 60; }
 inline bool screen_on() { return idle_ms() < off_s() * 1000 && !app().dark && !app().night_off; }
