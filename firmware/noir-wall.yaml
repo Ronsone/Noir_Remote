@@ -8,9 +8,22 @@
 substitutions:
   device_name: noir-wall
   friendly_name: NOIR Wall
-  version: "0.2.1"
+  version: "0.2.2"
   manifest: https://ronsone.github.io/Noir_Remote/firmware/wall/manifest.json
 
 packages:
   core: !include core/noir-core.yaml
   board: !include boards/crowpanel101.yaml
+
+# The screen (no battery: it stays on). In Home Assistant: switch Screen - off until you touch it (also with All off
+# on any NOIR device). At night (23:00-07:00) it goes off by itself 2 minutes after the last touch.
+switch:
+  - platform: template
+    id: screen_switch
+    name: Screen
+    icon: mdi:monitor
+    lambda: 'return !noirapp::app().dark && !noirapp::app().night_off;'
+    turn_on_action:
+      - lambda: 'noirapp::screen_set(true);'
+    turn_off_action:
+      - lambda: 'noirapp::screen_set(false);'

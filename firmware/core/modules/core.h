@@ -50,6 +50,8 @@ struct App {
   bool built{false};           // screens exist
   bool eco{false};             // mode: false = Full (always ready), true = Eco (longer battery)
   bool battery{true};          // the device runs on a battery (Rev6); a wall panel does not: its screen stays on
+  bool dark{false};            // a device without a battery: screen switched off (switch Screen, All off) until touched
+  bool night_off{false};       // ... or off by the night: 23:00-07:00, 2 minutes after the last touch
 };
 inline App &app() { static App a; return a; }
 inline uint32_t idle_ms() { return millis() - app().last_input; }
@@ -59,7 +61,12 @@ inline bool wake_flag() { bool w = app().wake; app().wake = false; return w; }
 // that is understood the wall panel neither dims nor switches off.
 inline uint32_t dim_s() { return !app().battery ? 1000000 : app().eco ? 10 : 30; }
 inline uint32_t off_s() { return !app().battery ? 1000000 : app().eco ? 20 : 60; }
-inline bool screen_on() { return idle_ms() < off_s() * 1000; }
+inline bool screen_on() { return idle_ms() < off_s() * 1000 && !app().dark && !app().night_off; }
+// The night of a device without a battery: from 23:00 to 07:00 its screen goes off 2 minutes after the last touch
+constexpr int NIGHT_FROM = 23, NIGHT_TO = 7;
+constexpr uint32_t NIGHT_OFF_S = 120;
+inline bool night(int hour) { return hour >= NIGHT_FROM || hour < NIGHT_TO; }
+inline void screen_set(bool on);   // noir-app.h
 inline JsonArrayConst list_of(const char *name) { return app().cfg[name].as<JsonArrayConst>(); }
 
 // ---- extra states in the lamp poll (/states): every module can add its entities --------------------------------
@@ -147,6 +154,7 @@ inline void action(int a) {
 inline void all_off() {
   for (Module *m : modules()) m->all_off();
   noir::toast("All off");
+  ha("noir_remote.screens_off", {});   // NOIR Remote: the screens of the wall panels go off too (action noir_screen)
 }
 
 // ---- mode: Full (always ready) or Eco (longer battery) ----------------------------------------------------------

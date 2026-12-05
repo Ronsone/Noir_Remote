@@ -396,6 +396,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await noir_vacuum.clean_room(hass, call.data.get("entity_id") or cur.model.get("vacuum", {}).get("entity", ""),
                                      call.data["segment"])
 
+    async def screens_off(call) -> None:   # All off on a NOIR device: the wall panels' screens go off until touched
+        await hass.data[DOMAIN].tell_all("screen", {"lit": False})
+
+    hass.services.async_register(DOMAIN, "screens_off", screens_off)
     hass.services.async_register(DOMAIN, "vacuum_room", vacuum_room, schema=vol.Schema({
         vol.Required("segment"): vol.Coerce(int), vol.Optional("entity_id"): str}))
     if first:   # views and paths can't be unregistered - only once per HA start

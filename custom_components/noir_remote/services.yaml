@@ -37,3 +37,5 @@ vacuum_room:
       required: true
       selector:
         number: {min: 0, max: 100}
+
+screens_off:

@@ -72,6 +72,11 @@ api:
             id(noir_update_url) = url;
             id(firmware_update)->set_source_url(url.empty() ? std::string("${manifest}") : url);
             id(firmware_update)->update();
+    # NOIR Remote (All off on any NOIR device): the screen of a wall panel off until touched; lit true = back on
+    - action: noir_screen
+      variables: {lit: bool}
+      then:
+        - lambda: 'noirapp::screen_set(lit);'
     # Home Assistant (NOIR Builder) calls this after "Save": fetch the new configuration
     - action: noir_reload
       then:
@@ -186,7 +191,10 @@ interval:
           noirapp::power::tick(millis(), ${noir_battery}, ${noir_battery_v}, ${noir_charging});   // flat battery: sleep
           const uint32_t idle = noirapp::idle_ms() / 1000;
           auto *bl = id(display_backlight);
-          if (idle >= noirapp::off_s()) { if (bl->current_values.is_on()) { auto c = bl->turn_off(); c.perform(); } }
+          auto t = id(ha_time).now();   // a device without a battery: off by the switch Screen, or by the night
+          noirapp::app().night_off = !noirapp::app().battery && t.is_valid() && noirapp::night(t.hour) && idle >= noirapp::NIGHT_OFF_S;
+          if (noirapp::app().dark || noirapp::app().night_off) { if (bl->current_values.is_on()) { auto c = bl->turn_off(); c.perform(); } }
+          else if (idle >= noirapp::off_s()) { if (bl->current_values.is_on()) { auto c = bl->turn_off(); c.perform(); } }
           else if (idle >= noirapp::dim_s()) { if (bl->current_values.get_brightness() > 0.2f) { auto c = bl->turn_on(); c.set_brightness(0.15f); c.perform(); } }
 
 lvgl:
