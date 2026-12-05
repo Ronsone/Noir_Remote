@@ -331,6 +331,7 @@ static void run_tile(int i) {
   if (i < 0 || i >= (int) items.size()) return;
   const std::string fn = items[i]["fn"] | "";
   extern void action(int a);
+  if (std::string(items[i]["t"] | "") == "media") { mus::d().sel = items[i]["entity"] | ""; action(MUSIC); return; }   // Now playing: the music screen
   if (fn == "tv") action(TV);
   else if (fn == "audio") action(AUDIO);
   else if (fn == "lights") action(LIGHTS);
@@ -390,7 +391,7 @@ void action(int a) {
       break;
     case AUDIO: if (g_web) { toast("Audio: op de remote"); break; } show_screen(S_AUDIO); break;
     case AUDIO_POWER: audio::toggle_power(); break;
-    case AUDIO_NOW: ha_print("media_player.media_play_pause", {{"entity_id", audio::d().muziek}}); break;
+    case AUDIO_NOW: if (!audio::d().muziek.empty()) mus::d().sel = audio::d().muziek; action(MUSIC); break;   // tap "now playing": the music screen
     case LIGHTS: show_screen(S_LIGHTS); break;
     case SCENES: show_screen(S_SCENES); break;
     case SCENE_ALL_OFF:
@@ -443,7 +444,7 @@ static void key(int k) {
     if (k == 13) action(BACK);
     else if (k == 41 || k == 3) action(HOME);
     else if (st().cur_screen == S_AIRCO && (k == 14 || k == 35)) airco::temp_stap(k == 14 ? 1 : -1);
-    else if (k == 2) action(AUDIO_NOW);
+    else if (k == 2) ha_print("media_player.media_play_pause", {{"entity_id", audio::d().muziek}});
     else std::printf("[remote] key %d (D-pad: see the firmware's module Nav)\n", k);
   }
 }

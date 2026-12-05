@@ -59,7 +59,12 @@ struct Audio : Module {
     }
     if (a >= noir::AUDIO_SOURCE && a < noir::AUDIO_SOURCE + noir::audio::MAX_SOURCES) { noir::audio::source_select(a - noir::AUDIO_SOURCE); return true; }
     if (a == noir::AUDIO_POWER) { noir::audio::toggle_power(); return true; }
-    if (a == noir::AUDIO_NOW) { media("media_player.media_play_pause"); return true; }   // tap "now playing"
+    if (a == noir::AUDIO_NOW) {   // tap "now playing": the music screen, on this speaker's music player (play/pause: the key)
+      const std::string &m = noir::audio::d().muziek;
+      if (!m.empty()) noir::mus::d().sel = m;
+      noirapp::action(noir::MUSIC);
+      return true;
+    }
     return false;
   }
 

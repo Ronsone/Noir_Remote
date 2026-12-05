@@ -121,7 +121,7 @@ enum Action : int { BACK = 1, HOME = 100, TV = 101, AUDIO = 102, LIGHTS = 103, S
                    VAC_ROOM = 4700 /* 4700+i: room i of the vacuum */,
                    SET_WIFI = 131, SET_FULL = 132, SET_ECO = 133, DIM_DONE = 128,
                    AIRCO_POWER = 140, AIRCO_MIN = 141, AIRCO_PLUS = 142, AIRCO_FAN = 143, AIRCO_SWING = 144, AIRCO_UNIT = 147, KEYTEST = 160, TEST_RESET = 161, SCENE_ALL_OFF = 170,
-                   AUDIO_NOW = 107 /* tap "now playing": play/pause */, AUDIO_POWER = 189,
+                   AUDIO_NOW = 107 /* tap "now playing": the music screen */, AUDIO_POWER = 189,
                    CAL_PREV = 190, CAL_NEXT = 191, CAL_TODAY = 192, CAL_WEEK = 193, CAL_MONTH = 194, CAL_CLOSE = 195,
                    CAL_DAY = 4800 /* 4800+i: day i of the calendar screen (up to 42) */,
                    MUSIC = 4900, MUS_PLAY = 4901, MUS_PREV = 4902, MUS_NEXT = 4903, MUS_SHUFFLE = 4904, MUS_REPEAT = 4905, MUS_VOL = 4906, MUS_FIND = 4907, MUS_LIST = 4908,
@@ -1888,13 +1888,14 @@ inline void show() {
   // the rooms
   const int n = std::max<int>(1, x.players.size());
   const int pw = wide ? std::min(170, (W - (n - 1) * 8) / n) : (W - 8) / 2;
-  for (int i = 0; i < (int) x.players.size(); i++) {
+  const bool rooms = x.players.size() > 1;   // one speaker: no room chips, Now playing moves up
+  for (int i = 0; rooms && i < (int) x.players.size(); i++) {
     const Player &p = x.players[i];
     const int px = wide ? i * (pw + 8) : (i % 2) * (pw + 8), py = wide ? 0 : (i / 2) * 38;
     lv_obj_t *c = pill_(b, p.name.c_str(), px, py, pw, 32, MUS_PLAYER + i, p.entity == x.sel, f);
     if (p.state == "playing" && p.entity != x.sel) detail(c, pw - 14, 13, 6, 6, 0xBFC2C9, 255, LV_RADIUS_CIRCLE);   // plays there
   }
-  const int y0 = wide ? 46 : ((int) x.players.size() + 1) / 2 * 38 + 8;
+  const int y0 = !rooms ? 0 : wide ? 46 : ((int) x.players.size() + 1) / 2 * 38 + 8;
   if (wide) {
     const int lw = std::min(360, W * 2 / 5), cs = std::min(lw, H - y0 - 170);
     now_playing_(b, 0, y0, lw, cs, false, f);
