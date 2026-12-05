@@ -121,7 +121,7 @@ enum Action : int { BACK = 1, HOME = 100, TV = 101, AUDIO = 102, LIGHTS = 103, S
                    VAC_ROOM = 4700 /* 4700+i: room i of the vacuum */,
                    SET_WIFI = 131, SET_FULL = 132, SET_ECO = 133, DIM_DONE = 128,
                    AIRCO_POWER = 140, AIRCO_MIN = 141, AIRCO_PLUS = 142, AIRCO_FAN = 143, AIRCO_SWING = 144, AIRCO_UNIT = 147, KEYTEST = 160, TEST_RESET = 161, SCENE_ALL_OFF = 170,
-                   AUDIO_NOW = 107 /* tap "now playing": play/pause */, AUDIO_POWER = 189,
+                   AUDIO_NOW = 107 /* tap "now playing": the music screen */, AUDIO_POWER = 189,
                    CAL_PREV = 190, CAL_NEXT = 191, CAL_TODAY = 192, CAL_WEEK = 193, CAL_MONTH = 194, CAL_CLOSE = 195,
                    CAL_DAY = 4800 /* 4800+i: day i of the calendar screen (up to 42) */,
                    MUSIC = 4900, MUS_PLAY = 4901, MUS_PREV = 4902, MUS_NEXT = 4903, MUS_SHUFFLE = 4904, MUS_REPEAT = 4905, MUS_VOL = 4906, MUS_FIND = 4907, MUS_LIST = 4908,

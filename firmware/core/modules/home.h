@@ -29,6 +29,11 @@ struct Home : Module {
       noir::calv::open(e);
       return;
     }
+    if (t == "media") {   // Now playing: tap = the music screen, on that player (module Music)
+      if (!e.empty()) noir::mus::d().sel = e;
+      noirapp::action(noir::MUSIC);
+      return;
+    }
     if (noir::info_tile(t)) return;   // info tiles only show (module Info)
     if (!fn.empty()) {
       const int a = fn_action(fn);
