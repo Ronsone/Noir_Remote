@@ -53,10 +53,12 @@ def _remember(kind: str, src: str, key: str) -> str:
 
 
 def players(hass: HomeAssistant) -> list[str]:
-    """The media players Music Assistant made, in Home Assistant's order."""
+    """The media players Music Assistant made, in Home Assistant's order - not the ones disabled or hidden in Home
+    Assistant, nor the unavailable ones (a player disabled in Music Assistant stays in Home Assistant as unavailable)."""
     reg = er.async_get(hass)
     return sorted(e.entity_id for e in reg.entities.values()
-                  if e.platform == MA and e.domain == "media_player" and not e.disabled_by)
+                  if e.platform == MA and e.domain == "media_player" and not e.disabled_by and not e.hidden_by
+                  and (st := hass.states.get(e.entity_id)) is not None and st.state != "unavailable")
 
 
 def art_id(st) -> str:
