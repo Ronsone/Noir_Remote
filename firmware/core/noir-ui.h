@@ -983,6 +983,22 @@ inline void item_tile(lv_obj_t *body, JsonObjectConst it, int index, const Fonts
   }
   const void *img_src = noir_beeld(icon, bl);
   const std::string glyph = img_src == nullptr ? mdi_teken(icon) : std::string();
+  if (std::string(it["size"] | "") == "Q") {   // a quarter tile: the icon, the name small under it
+    lv_obj_t *b = btn(body, px, py, pw, ph, ITEM + index);
+    lv_obj_set_style_radius(b, rnd(12), 0);
+    const bool word = ph >= 44 && *label_t;
+    lv_obj_t *i = nullptr;
+    if (img_src != nullptr) { i = lv_image_create(b); lv_image_set_src(i, img_src); if (img_transform_ok()) lv_image_set_scale(i, (uint32_t) lroundf(160 * lay().u)); }
+    else if (!glyph.empty() && f.ico != nullptr) { i = lv_label_create(b); lv_label_set_text(i, glyph.c_str()); lv_obj_set_style_text_font(i, f.ico, 0); lv_obj_set_style_text_color(i, k(TEXT2), 0); }
+    if (i != nullptr) { lv_obj_remove_flag(i, LV_OBJ_FLAG_CLICKABLE); lv_obj_align(i, LV_ALIGN_CENTER, 0, word ? -sc(8) : 0); }
+    if (word || i == nullptr) {
+      lv_obj_t *l = label(b, label_t, 0, 0, pw - 8, f.f12, TEXT2);
+      lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_DOTS);
+      lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
+      lv_obj_align(l, LV_ALIGN_CENTER, 0, i != nullptr ? sc(12) : 0);
+    }
+    return;
+  }
   if (ph >= 46) {   // large: icon top left, name bottom left (like the simulator)
     lv_obj_t *b = tile(body, label_t, px, py, ITEM + index, img_src, f, pw, ph, glyph.empty() ? nullptr : glyph.c_str());
     if (std::string(it["fn"] | "") == "airco") airco_tile_make(b, pw, ph, f);
@@ -1030,12 +1046,25 @@ struct Grid {
     h = sr * rh + (sr - 1) * ROW_GAP;
     c += sc_;
     if (c >= cols) { c = 0; r++; }
+    qn = 0;   // a normal tile closes an open quarter cell
+  }
+  // Q = a quarter: up to four in a row share one cell (2 x 2: top left, top right, bottom left, bottom right)
+  int qn{0}, qx{0}, qy{0}, qw{0}, qh{0};
+  void place_item(int sc_, int sr, bool quarter, int &x, int &y, int &w, int &h) {
+    if (!quarter) { place(sc_, sr, x, y, w, h); return; }
+    if (qn == 0 || qn >= 4) { place(1, 1, qx, qy, qw, qh); qn = 0; }
+    const int hw = (qw - COL_GAP) / 2, hh = (qh - ROW_GAP) / 2;
+    x = qx + (qn % 2) * (hw + COL_GAP);
+    y = qy + (qn / 2) * (hh + ROW_GAP);
+    w = hw;
+    h = hh;
+    qn++;
   }
 };
 inline void item_span(JsonObjectConst it, int cols, int &sc_, int &sr) {
   const std::string z = it["size"] | "";
   const std::string t = it["t"] | "";
-  char s = z == "S" || z == "W" || z == "L" || z == "X" ? z[0] : (it["w"] | 6) >= 6 ? ((it["h"] | 2) >= 4 ? 'L' : 'W') : 'S';
+  char s = z == "S" || z == "W" || z == "L" || z == "X" || z == "Q" ? (z[0] == 'Q' ? 'S' : z[0]) : (it["w"] | 6) >= 6 ? ((it["h"] | 2) >= 4 ? 'L' : 'W') : 'S';
   if (t == "text") { sc_ = cols; sr = 1; return; }
   sc_ = s == 'S' ? 1 : s == 'X' ? std::min(3, cols) : 2;   // X = extra large: 3 columns (a wall panel's calendar)
   sr = s == 'L' || s == 'X' ? 2 : 1;
@@ -1101,7 +1130,7 @@ inline void home_build(lv_obj_t *layer_obj, const Fonts &f, const ImageSet &bl, 
         if (i++ >= 40) break;
         int cs, rs;
         item_span(it, L.cols, cs, rs);
-        dry.place(cs, rs, x, y, w, h);
+        dry.place_item(cs, rs, std::string(it["size"] | "") == "Q", x, y, w, h);
         rows = std::max(rows, (y + h + ROW_GAP) / (dry.rh + ROW_GAP));
       }
       const int room = L.hd - foot - top - 6;
@@ -1113,7 +1142,7 @@ inline void home_build(lv_obj_t *layer_obj, const Fonts &f, const ImageSet &bl, 
       if (i >= 40) break;
       int cs, rs;
       item_span(it, L.cols, cs, rs);
-      g.place(cs, rs, x, y, w, h);
+      g.place_item(cs, rs, std::string(it["size"] | "") == "Q", x, y, w, h);
       item_tile(grid_obj, it, i, f, bl, x, y, w, h);
       i++;
     }
@@ -2290,18 +2319,27 @@ inline void lamps_tile(lv_obj_t *body, const char *title, int px, int py, int pw
   lv_obj_set_style_border_color(b, k(BORDER), 0);
   lv_obj_set_style_border_opa(b, 115, 0);
   caption(b, *title ? title : "Verlichting", 16, 12, pw - 32, f);
-  const int rh = std::max(24, std::min(40, (ph - 34 - 6) / std::max<int>(1, (int) lamps().size())));   // all lamps in view
-  int y = 34;
-  for (size_t i = 0; i < lamps().size() && y + rh <= ph - 4; i++, y += rh) {
+  // all lamps in view: one column, or two when the tile is wide but low (e.g. a "full" tile on the wall panel)
+  const int n = std::max<int>(1, (int) lamps().size());
+  const int top = ph < 100 ? 30 : 34;
+  const int cols = n > std::max(1, (ph - top - 4) / 22) && pw >= 180 ? 2 : 1, per = (n + cols - 1) / cols;
+  const int rh = std::max(22, std::min(40, (ph - top - 4) / per)), cw = (pw - 16) / cols, sw = cols > 1 ? 0 : 64;   // two columns: the dot shows on / off
+  for (size_t i = 0; i < lamps().size(); i++) {
+    const int col = (int) i / per, y = top + ((int) i % per) * rh, x = 8 + col * cw;
+    if (y + rh > ph - 4) continue;
     Lamp &l = lamps()[i];
-    lv_obj_t *r = btn(b, 8, y, pw - 16, rh - 4, LAMP + (int) i, LV_EVENT_SHORT_CLICKED);
+    lv_obj_t *r = btn(b, x, y, cw, rh - 4, LAMP + (int) i, LV_EVENT_SHORT_CLICKED);
     if (l.dim) lv_obj_add_event_cb(r, lang_, LV_EVENT_LONG_PRESSED, (void *) (intptr_t) (LAMP + (int) i));
     lv_obj_set_style_bg_opa(r, LV_OPA_TRANSP, 0);
     lv_obj_set_style_border_width(r, 0, 0);
-    if (i > 0) detail(b, 16, y - 2, pw - 32, 1, 0xFFFFFF, 18, 0);
+    if (i % per > 0) detail(b, x + 8, y - 2, cw - 16, 1, 0xFFFFFF, 18, 0);
     l.home_dot = detail(r, 8, (rh - 4) / 2 - 5, 10, 10, 0x383C43, 255, 5);
-    label(r, l.name_s.c_str(), 26, (rh - 4) / 2 - 9, pw - 110, f.f14 != nullptr ? f.f14 : f.f12, TEXT);
-    l.home_state = label(r, "", pw - 16 - 76, (rh - 4) / 2 - 8, 64, f.f12, MUTED);
+    const lv_font_t *nf = f.f14 != nullptr ? f.f14 : f.f12;
+    lv_obj_t *nm = label(r, l.name_s.c_str(), 26, (rh - 4) / 2 - 9, cw - 34 - sw - 4, nf, TEXT);
+    if (nf != nullptr) lv_obj_set_height(nm, lv_font_get_line_height(nf));
+    lv_label_set_long_mode(nm, LV_LABEL_LONG_MODE_DOTS);
+    l.home_state = label(r, "", cw - sw - 8, (rh - 4) / 2 - 8, std::max(1, sw), f.f12, MUTED);
+    if (sw == 0) lv_obj_add_flag(l.home_state, LV_OBJ_FLAG_HIDDEN);
     lv_obj_set_style_text_align(l.home_state, LV_TEXT_ALIGN_RIGHT, 0);
     lamp_text((int) i);
   }
@@ -3025,14 +3063,15 @@ inline void tile(lv_obj_t *b, const std::string &e, const char *name, int w, int
     lv_obj_align(v, LV_ALIGN_RIGHT_MID, -sc(12), 0);
     return;
   }
-  caption(b, nm, 16, 16, w - 70, f);
-  const lv_font_t *big = f.large != nullptr && h >= 110 ? f.f20 : f.f16;
-  label(b, t.c_str(), 16, 36, w - 70, big != nullptr ? big : f.f16, TEXT);
-  std::string sub = tr(status(n));
-  if (n.current > -999) sub += std::string(" \xC2\xB7 ") + tr("nu") + " " + num(n.current, true) + "\xC2\xB0";
-  label(b, sub.c_str(), 16, h - 28, w - 32, f.f12, x == FX_NONE ? MUTED : tint(n));
-  const int bs = 38;
-  lv_obj_t *badge = detail(b, w - bs - 12, 12, bs, bs, x == FX_FLAME ? 0x3A1C0A : x == FX_SNOW ? 0x102A38 : SURF2, 255, bs / 2);
+  const bool small = w < 150, low = h < 100;   // one cell / one row on the wall panel: tighter
+  const int bs = small || low ? 30 : 38, pad = small ? 12 : 16;
+  caption(b, nm, pad, small || low ? 12 : 16, w - bs - pad - 16, f);
+  const lv_font_t *big = f.f20 != nullptr ? f.f20 : f.f16;
+  label(b, t.c_str(), pad, small ? h / 2 - 12 : low ? 28 : 36, w - pad * 2, big, TEXT);
+  std::string sub = small ? std::string() : std::string(tr(status(n)));
+  if (n.current > -999) sub += (sub.empty() ? std::string() : std::string(" \xC2\xB7 ")) + tr(small ? "Nu" : "nu") + " " + num(n.current, true) + "\xC2\xB0";
+  if (!sub.empty()) label(b, sub.c_str(), pad, h - (small || low ? 22 : 28), w - pad * 2, f.f12, x == FX_NONE ? MUTED : tint(n));
+  lv_obj_t *badge = detail(b, w - bs - 10, 10, bs, bs, x == FX_FLAME ? 0x3A1C0A : x == FX_SNOW ? 0x102A38 : SURF2, 255, bs / 2);
   lv_obj_set_style_radius(badge, LV_RADIUS_CIRCLE, 0);
   lv_obj_set_style_border_width(badge, 1, 0);
   lv_obj_set_style_border_color(badge, k(x == FX_NONE ? BORDER : tint(n)), 0);

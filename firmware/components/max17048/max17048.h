@@ -3,6 +3,7 @@
 #include "esphome/core/component.h"
 #include "esphome/components/i2c/i2c.h"
 #include "esphome/components/sensor/sensor.h"
+#include "battery_level.h"
 
 namespace esphome {
 namespace max17048 {
@@ -21,6 +22,7 @@ class MAX17048Component : public PollingComponent, public i2c::I2CDevice {
   void set_charge_rate_sensor(sensor::Sensor *s) { this->charge_rate_sensor_ = s; }
   void set_resets_sensor(sensor::Sensor *s) { this->resets_sensor_ = s; }
   void set_misses_sensor(sensor::Sensor *s) { this->misses_sensor_ = s; }
+  void set_level_from_voltage(bool on) { this->level_from_voltage_ = on; }
 
   void setup() override;
   void update() override;
@@ -29,9 +31,12 @@ class MAX17048Component : public PollingComponent, public i2c::I2CDevice {
 
  protected:
   bool read_word_(uint8_t reg, uint16_t &value);
-  void count_();   // gauge resets (STATUS.RI: its supply dipped) and missed reads, for the diagnostics
+  void count_();
+  void miss_(const char *why);   // a reading not used: counted in misses, logged with the reason   // gauge resets (STATUS.RI: its supply dipped) and missed reads, for the diagnostics
 
   uint32_t resets_{0}, misses_{0};
+  bool level_from_voltage_{false};   // battery % from the voltage (battery_level.h) instead of the gauge's estimate
+  Level level_;
   sensor::Sensor *resets_sensor_{nullptr};
   sensor::Sensor *misses_sensor_{nullptr};
 

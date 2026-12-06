@@ -527,7 +527,7 @@ static void demo_cb(lv_timer_t *tm) {
   static const S steps[] = {{HOME, "demo-01-home.bmp"}, {TV, "demo-02-tv.bmp"}, {LIGHTS, "demo-03-lights.bmp"},
                             {SCENES, "demo-04-scenes.bmp"}, {AUDIO, "demo-05-audio.bmp"}, {-1, "demo-05b-audio-bottom.bmp"},
                             {AIRCO, "demo-06-airco.bmp"}, {SETTINGS, "demo-07-settings.bmp"}, {KEYTEST, "demo-08-buttontest.bmp"},
-                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}, {-3, "demo-11-keyboard.bmp"}, {-4, "demo-12-vacuum.bmp"}, {-5, "demo-13-own-look.bmp"}, {-6, "demo-14-skin-obsidian.bmp"}, {-7, "demo-15-skin-custom-again.bmp"}, {-8, "demo-16-tv-driving.bmp"}, {-9, "demo-17-wall-tiles.bmp"}, {-10, "demo-18-calendar-week.bmp"}, {-11, "demo-19-calendar-month.bmp"}, {-12, "demo-20-calendar-day.bmp"}, {-13, "demo-21-lamp-dimmer.bmp"}, {MUSIC, "demo-22-music.bmp"}, {MUS_LIST, "demo-22b-music-list.bmp"}, {MUS_ITEM + 0, "demo-22c-music-songs.bmp"}, {MUS_CLOSE, "demo-22d-music-back.bmp"}, {MUS_TAB + 1, "demo-23-music-radio.bmp"}, {MUS_TAB + 3, "demo-24-music-search.bmp"}, {-14, "demo-25-music-keyboard.bmp"}, {-15, "demo-26-music-found.bmp"}, {-16, "demo-27-thermostat-tile.bmp"}, {-17, "demo-28-thermostat-heat.bmp"}, {CV_PLUS, "demo-29-thermostat-plus.bmp"}, {-18, "demo-30-thermostat-cool.bmp"}};
+                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}, {-3, "demo-11-keyboard.bmp"}, {-4, "demo-12-vacuum.bmp"}, {-5, "demo-13-own-look.bmp"}, {-6, "demo-14-skin-obsidian.bmp"}, {-7, "demo-15-skin-custom-again.bmp"}, {-8, "demo-16-tv-driving.bmp"}, {-9, "demo-17-wall-tiles.bmp"}, {-10, "demo-18-calendar-week.bmp"}, {-11, "demo-19-calendar-month.bmp"}, {-12, "demo-20-calendar-day.bmp"}, {-13, "demo-21-lamp-dimmer.bmp"}, {MUSIC, "demo-22-music.bmp"}, {MUS_LIST, "demo-22b-music-list.bmp"}, {MUS_ITEM + 0, "demo-22c-music-songs.bmp"}, {MUS_CLOSE, "demo-22d-music-back.bmp"}, {MUS_TAB + 1, "demo-23-music-radio.bmp"}, {MUS_TAB + 3, "demo-24-music-search.bmp"}, {-14, "demo-25-music-keyboard.bmp"}, {-15, "demo-26-music-found.bmp"}, {-16, "demo-27-thermostat-tile.bmp"}, {-17, "demo-28-thermostat-heat.bmp"}, {CV_PLUS, "demo-29-thermostat-plus.bmp"}, {-18, "demo-30-thermostat-cool.bmp"}, {-19, "demo-31-wall-thermostat-a.bmp"}, {-20, "demo-32-wall-thermostat-b.bmp"}};
   const int n = sizeof(steps) / sizeof(steps[0]);
   if (step > 0) screenshot(steps[step - 1].file);
   if (step >= n) { lv_timer_delete(tm); std::exit(0); }
@@ -584,6 +584,22 @@ static void demo_cb(lv_timer_t *tm) {
       cv::Unit &n = cv::units()["climate.woonkamer"];
       n.state = "cool"; n.action = "cooling"; n.target = 22.0f; n.current = 25.3f; n.changed = 0;
       cv::show();
+    }
+    else if (steps[step].action == -19 || steps[step].action == -20) {   // the wall with a thermostat: lamps half, TV / All off a quarter
+      static JsonDocument h;
+      const bool a = steps[step].action == -19;
+      std::string j = R"([{"t":"ticker","label":"Koersen","size":"L","ents":["sensor.btc","sensor.eth","sensor.aex","sensor.sp500"]},
+        {"t":"clock","size":"L","entity":"weather.home"},{"t":"media","label":"Spotify","size":"L","entity":"media_player.spotify"},
+        {"t":"calendar","label":"Agenda","size":"X","entity":"calendar.home"},{"t":"lamps","label":"Verlichting","size":"W"},)";
+      const std::string th = R"({"t":"thermostat","label":"Woonkamer","size":"W","entity":"climate.woonkamer"})";
+      const std::string q = R"({"t":"action","label":"TV","icon":"noir:tv","fn":"tv","size":"Q"},{"t":"action","label":"Alles uit","icon":"mdi:power","fn":"alloff","size":"Q"})";
+      j += a ? q + "," + th + "]" : th + "," + q + "]";
+      deserializeJson(h, j);
+      cv::Unit &n = cv::units()["climate.woonkamer"];
+      n.known = true; n.state = "heat"; n.action = "heating"; n.target = 20.5f; n.current = 19.6f; n.changed = 0;
+      g_home.set(h.as<JsonArrayConst>());
+      show_screen(S_HOME);
+      rebuild_all();
     }
     else if (steps[step].action == -10) action(ITEM + 3);          // tap the calendar tile: this week
     else if (steps[step].action == -11) action(CAL_MONTH);         // the month

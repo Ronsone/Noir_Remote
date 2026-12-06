@@ -1,6 +1,7 @@
 #include "max17048.h"
 
 #include "esphome/core/log.h"
+#include "battery_level.h"
 
 namespace esphome {
 namespace max17048 {
@@ -16,7 +17,12 @@ static const uint8_t REG_STATUS = 0x1A;  // high byte bit 0 = RI: the gauge (re)
 
 bool MAX17048Component::read_word_(uint8_t reg, uint16_t &value) {
   uint8_t buf[2];
-  if (!this->read_bytes(reg, buf, 2)) return false;
+  const i2c::ErrorCode err = this->read_register(reg, buf, 2);
+  if (err != i2c::ERROR_OK) {
+    // the kind of failure tells a loose wire / busy bus (no ack, timeout) from noise - see i2c::ErrorCode
+    ESP_LOGW(TAG, "I2C read of register 0x%02X failed (error %d)", reg, (int) err);
+    return false;
+  }
   value = (static_cast<uint16_t>(buf[0]) << 8) | buf[1];
   return true;
 }
@@ -46,36 +52,43 @@ void MAX17048Component::count_() {
   if (this->misses_sensor_ != nullptr) this->misses_sensor_->publish_state(this->misses_);
 }
 
+void MAX17048Component::miss_(const char *why) {
+  ESP_LOGW(TAG, "Battery reading not used: %s", why);
+  this->misses_++;
+  if (this->misses_sensor_ != nullptr) this->misses_sensor_->publish_state(this->misses_);
+  this->status_set_warning();
+}
+
 void MAX17048Component::update() {
-  uint16_t vcell_raw = 0;
-  if (this->read_word_(REG_VCELL, vcell_raw)) {
-    // Full 16-bit value, 78.125 uV per LSB (625/8 uV) - do not reuse the
-    // MAX17043 shift-by-4 / 1.25mV-per-LSB scaling here, it is wrong for
-    // this chip.
-    const float voltage = vcell_raw * 0.000078125f;
-    if (this->voltage_sensor_ != nullptr) this->voltage_sensor_->publish_state(voltage);
+  // VCELL: full 16 bits, 78.125 uV per LSB (not the MAX17043's 12-bit 1.25 mV scaling). Read twice: both reads must
+  // answer, be possible for a cell and agree - one odd reading (0 V, 2.4 V seen in Dec 2026) is dropped.
+  uint16_t a = 0, b = 0;
+  if (!this->read_word_(REG_VCELL, a) || !this->read_word_(REG_VCELL, b)) return this->miss_("no answer");
+  const float va = a * 0.000078125f, vb = b * 0.000078125f;
+  if (!agree(va, vb)) {
+    char why[48];
+    snprintf(why, sizeof why, "odd voltage %.3f / %.3f V", va, vb);
+    return this->miss_(why);
+  }
+  this->status_clear_warning();
+  const float v = (va + vb) / 2.0f;
+
+  if (this->level_from_voltage_) {
+    this->level_.add(v);
+    if (this->voltage_sensor_ != nullptr) this->voltage_sensor_->publish_state(this->level_.volt);
+    if (this->battery_level_sensor_ != nullptr) this->battery_level_sensor_->publish_state(this->level_.pct);
   } else {
-    ESP_LOGW(TAG, "No answer from MAX17048");
-    this->misses_++;
-    if (this->misses_sensor_ != nullptr) this->misses_sensor_->publish_state(this->misses_);
-    this->status_set_warning();
-    return;
+    if (this->voltage_sensor_ != nullptr) this->voltage_sensor_->publish_state(v);
+    uint16_t soc_raw = 0;   // upper byte = whole percent, lower byte = 1/256ths
+    if (this->battery_level_sensor_ != nullptr && this->read_word_(REG_SOC, soc_raw))
+      this->battery_level_sensor_->publish_state(std::min(100.0f, soc_raw / 256.0f));
   }
 
-  uint16_t soc_raw = 0;
-  if (this->read_word_(REG_SOC, soc_raw)) {
-    // Upper byte = integer percent, lower byte = 1/256ths of a percent.
-    float percent = soc_raw / 256.0f;
-    if (percent > 100.0f) percent = 100.0f;
-    if (this->battery_level_sensor_ != nullptr) this->battery_level_sensor_->publish_state(percent);
-    this->status_clear_warning();
-  } else {
-    this->status_set_warning();
+  uint16_t crate_raw = 0;   // %/hour, > 0 = charging; a real charger gives well under 200 %/h
+  if (this->charge_rate_sensor_ != nullptr && this->read_word_(REG_CRATE, crate_raw)) {
+    const float rate = static_cast<int16_t>(crate_raw) * 0.208f;
+    if (std::abs(rate) < 200.0f) this->charge_rate_sensor_->publish_state(rate);
   }
-
-  uint16_t crate_raw = 0;
-  if (this->charge_rate_sensor_ != nullptr && this->read_word_(REG_CRATE, crate_raw))
-    this->charge_rate_sensor_->publish_state(static_cast<int16_t>(crate_raw) * 0.208f);
   this->count_();
 }
 
@@ -87,6 +100,7 @@ void MAX17048Component::dump_config() {
   }
   LOG_SENSOR("  ", "Voltage", this->voltage_sensor_);
   LOG_SENSOR("  ", "Battery Level", this->battery_level_sensor_);
+  ESP_LOGCONFIG(TAG, "  Battery level from: %s", this->level_from_voltage_ ? "the voltage" : "the gauge's estimate");
 }
 
 }  // namespace max17048

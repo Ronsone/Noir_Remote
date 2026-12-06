@@ -107,7 +107,7 @@ def tiles_of(m: dict, device: str, primary: str) -> list:
     return own["tiles"] if device != primary and own else m["tiles"]
 
 
-SIZES = {"half": "S", "full": "W", "large": "L", "xlarge": "X"}   # X: 3 columns x 2 rows (wall panel)
+SIZES = {"quarter": "Q", "half": "S", "full": "W", "large": "L", "xlarge": "X"}   # X: 3 columns x 2 rows (wall panel); Q: 4 in one cell
 
 
 def payload(model: dict, version: str, device: str = "", primary: str = "", info: dict | None = None) -> dict:

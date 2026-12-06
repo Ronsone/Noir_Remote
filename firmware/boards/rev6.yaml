@@ -131,6 +131,7 @@ sensor:
   - platform: max17048
     address: 0x36
     update_interval: 10s   # also tells within ~10 s that the charger went in (charging screen)
+    level_from_voltage: true   # the gauge's own % proved unreliable on this remote (8 % at 3.65 V) - see battery_level.h
     battery_level:
       id: battery_pct
       name: "Battery"
@@ -145,7 +146,7 @@ sensor:
       name: "Battery gauge restarts"
       entity_category: diagnostic
     misses:
-      name: "Battery gauge no answer"
+      name: "Battery gauge no answer"   # also odd readings that were dropped (the log says which)
       entity_category: diagnostic
 
 # ---- Test the battery sleep (Home Assistant > noir-remote > Diagnostics): sleeps as with a flat battery; the power
