@@ -73,6 +73,8 @@ jobs:
           restore-keys: esphome-build-
       - name: Power rules test   # the flat-battery guard's decisions (firmware/tests)
         run: g++ -std=c++17 -I firmware/core/modules firmware/tests/power_rules_test.cpp -o power_test && ./power_test
+      - name: Battery level test   # battery % from the voltage (firmware/components/max17048/battery_level.h)
+        run: g++ -std=c++17 -I firmware/components/max17048 firmware/tests/battery_level_test.cpp -o level_test && ./level_test
       - name: Plan - which devices to build
         # per device: its version, and whether to build it. Stable: when its version differs from the published
         # stable one. Test: when its files changed since the published test build (its manifest says which commit).

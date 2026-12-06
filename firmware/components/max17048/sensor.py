@@ -36,6 +36,8 @@ CONFIG_SCHEMA = (
             ),
             # diagnostics: how often the gauge restarted (its supply dipped) / did not answer since boot
             cv.Optional("resets"): sensor.sensor_schema(accuracy_decimals=0, state_class=STATE_CLASS_MEASUREMENT),
+            # battery % from the cell voltage (battery_level.h) instead of the gauge's own estimate
+            cv.Optional("level_from_voltage", default=False): cv.boolean,
             cv.Optional("misses"): sensor.sensor_schema(accuracy_decimals=0, state_class=STATE_CLASS_MEASUREMENT),
             cv.Optional(CONF_BATTERY_LEVEL): sensor.sensor_schema(
                 unit_of_measurement=UNIT_PERCENT,
@@ -54,6 +56,8 @@ async def to_code(config):
     var = cg.new_Pvariable(config[CONF_ID])
     await cg.register_component(var, config)
     await i2c.register_i2c_device(var, config)
+
+    cg.add(var.set_level_from_voltage(config["level_from_voltage"]))
 
     if CONF_VOLTAGE in config:
         sens = await sensor.new_sensor(config[CONF_VOLTAGE])
