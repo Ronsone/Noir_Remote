@@ -19,7 +19,6 @@ import asyncio
 import hashlib
 import io
 import logging
-import random
 import time
 
 from PIL import Image
@@ -253,17 +252,13 @@ async def _tracks(hass: HomeAssistant, uri: str) -> list[tuple[str, str, str]]:
     return out
 
 
-async def play(hass: HomeAssistant, entity: str, uri: str, index: int = 0, shuffle: bool = False) -> None:
-    """Play a playlist / album from its song number index - or all its songs shuffled by NOIR itself (a new order
-    every time; Music Assistant's own shuffle goes off)."""
+async def play(hass: HomeAssistant, entity: str, uri: str, index: int = 0) -> None:
+    """Play a playlist / album from its song number index on (in order: Music Assistant's shuffle goes off)."""
     songs = [u for _n, _s, u in await _tracks(hass, uri)]
     if not songs:
         _LOGGER.warning("NOIR music: %s has no songs to play", uri)
         return
-    if shuffle:
-        random.shuffle(songs)
-    else:
-        songs = songs[max(0, min(index, len(songs) - 1)):]
+    songs = songs[max(0, min(index, len(songs) - 1)):]
     try:
         await hass.services.async_call("media_player", "shuffle_set", {"entity_id": entity, "shuffle": False}, blocking=True)
     except Exception as err:  # noqa: BLE001 - a player without shuffle: play anyway

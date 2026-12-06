@@ -125,7 +125,7 @@ enum Action : int { BACK = 1, HOME = 100, TV = 101, AUDIO = 102, LIGHTS = 103, S
                    CAL_PREV = 190, CAL_NEXT = 191, CAL_TODAY = 192, CAL_WEEK = 193, CAL_MONTH = 194, CAL_CLOSE = 195,
                    CAL_DAY = 4800 /* 4800+i: day i of the calendar screen (up to 42) */,
                    MUSIC = 4900, MUS_PLAY = 4901, MUS_PREV = 4902, MUS_NEXT = 4903, MUS_SHUFFLE = 4904, MUS_REPEAT = 4905, MUS_VOL = 4906, MUS_FIND = 4907, MUS_LIST = 4908,
-                   MUS_PLAYER = 4910 /* 4910+i: room i */, MUS_TAB = 4920 /* 4920-4923 */, MUS_CLOSE = 4924 /* an opened playlist: back */, MUS_ALL = 4925 /* play all */, MUS_SHUF = 4926 /* shuffle (NOIR) */, MUS_ITEM = 4930 /* 4930+i: library tile i (up to MUS_MAX = 60, below TV_EXTRA) */,
+                   MUS_PLAYER = 4910 /* 4910+i: room i */, MUS_TAB = 4920 /* 4920-4923 */, MUS_CLOSE = 4924 /* an opened playlist: back */, MUS_ALL = 4925 /* play all */, MUS_SHUF = 4926 /* shuffle and play */, MUS_ITEM = 4930 /* 4930+i: library tile i (up to MUS_MAX = 60, below TV_EXTRA) */,
                    AUDIO_SOURCE = 4600 /* 4600+i: source i of the speaker */,
                    SCENE = 3000 /* 3000+i: scene i (NOIR Builder) */,
                    AIRCO_MODE = 150 /* 150-154 */,
@@ -1845,8 +1845,11 @@ inline void songs_(lv_obj_t *b, int x, int y, int w, int h, const Fonts &f) {
   const char *glyphs[] = {"\U000F040A", "\U000F049D"}, *names[] = {"Speel alles", "Shuffle"};   // mdi play, shuffle
   for (int i = 0; i < 2; i++) {
     lv_obj_t *bt = btn(b, x + i * (hw + 8), y, hw, 36, i == 0 ? MUS_ALL : MUS_SHUF);
-    if (f.ico != nullptr) glyph_label(bt, glyphs[i], 10, 7, f, TEXT2);
-    label(bt, names[i], 38, 10, hw - 44, f.f14 != nullptr ? f.f14 : f.f12, TEXT);
+    const bool narrow = hw < 140;   // the remote: smaller text, so "Speel alles" stays on one line
+    if (f.ico != nullptr) glyph_label(bt, glyphs[i], narrow ? 6 : 10, 7, f, TEXT2);
+    lv_obj_t *t = label(bt, names[i], narrow ? 32 : 38, narrow ? 11 : 10, hw - (narrow ? 36 : 44),
+                        narrow || f.f14 == nullptr ? f.f12 : f.f14, TEXT);
+    lv_label_set_long_mode(t, LV_LABEL_LONG_MODE_DOTS);
   }
   y += 46;
   if (!d().lib_known) { label(b, "Wordt geladen\xE2\x80\xA6", x, y + 6, w, f.f14, MUTED); return; }
@@ -2049,8 +2052,9 @@ inline bool action(int a) {
     toast(x.open_name.c_str(), 1500);
     return true;
   }
-  if (a == MUS_SHUF && !x.open_uri.empty()) {   // NOIR shuffles itself: a new order every time (music.py play)
-    call("noir_remote.music_play", {{"uri", x.open_uri}, {"shuffle", "1"}});
+  if (a == MUS_SHUF && !x.open_uri.empty()) {   // Music Assistant's shuffle on, then the playlist / album
+    call("media_player.shuffle_set", {{"shuffle", "true"}});
+    call("music_assistant.play_media", {{"media_id", x.open_uri}, {"media_type", x.open_type}, {"enqueue", "replace"}});
     toast(tr("Shuffle"), 1500);
     return true;
   }
