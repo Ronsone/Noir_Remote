@@ -1,7 +1,8 @@
 """Music Assistant on a NOIR device: the rooms (its players), what plays there and your library as tiles.
 
 The device asks for "m:<player>~<tab>~<lib>" in its /states request (player "" = let NOIR pick, tab 0 playlists,
-1 radio, 2 albums, 3 search, lib 1 = with the library; tab 3 adds "~<search text, hex>") and gets a ready-made object - no Music Assistant formats on the device:
+1 radio, 2 albums, 3 search, lib 1 = with the library; tab 3 adds "~<search text, hex>"; an opened playlist or album
+adds "~<search, hex>~<its uri, hex>": "lib" is then its songs) and gets a ready-made object - no Music Assistant formats on the device:
 
     {"sel": "media_player.kitchen",                       the room shown
      "pl": [["media_player.kitchen", "Kitchen", "playing"], ...],
@@ -68,7 +69,7 @@ def art_id(st) -> str:
 
 
 async def view(hass: HomeAssistant, key: str) -> dict:
-    sel, tab, with_lib, find = (key.split("~") + ["", "0", "1", ""])[:4]
+    sel, tab, with_lib, find, opened = (key.split("~") + ["", "0", "1", "", ""])[:5]
     try:
         tab_i = max(0, min(len(TABS), int(tab)))
     except ValueError:
@@ -84,18 +85,26 @@ async def view(hass: HomeAssistant, key: str) -> dict:
         rows.append([p, str(st.attributes.get("friendly_name") or p)[:24] if st else p, st.state if st else "unavailable"])
     out = {"sel": sel, "pl": rows, "np": _now_playing(hass, sel)}
     if with_lib != "0":   # the device asks for the library only when it needs it (a new tab, every 5 minutes)
-        if tab_i < len(TABS):
+        uri = _unhex(opened)
+        if uri:   # an opened playlist / album: its songs (None: still fetching - the device asks again)
+            if (songs := await _soon(hass, "#" + uri, lambda: _tracks(hass, uri))) is not None:
+                out["lib"] = [[n, sub, "", u, "track"] for n, sub, u in songs[:LIB_N]]
+        elif tab_i < len(TABS):
             out["lib"] = await _library(hass, TABS[tab_i])
         else:
-            try:
-                q = bytes.fromhex(find).decode("utf-8", "ignore").strip()[:40]
-            except ValueError:
-                q = ""
+            q = _unhex(find)[:40]
             if not q:
                 out["lib"] = []
-            elif (found := await _search_soon(hass, q)) is not None:   # None: still searching - the device asks again
+            elif (found := await _soon(hass, "?" + q.lower(), lambda: _search(hass, q))) is not None:   # None: still searching
                 out["lib"] = found
     return out
+
+
+def _unhex(h: str) -> str:
+    try:
+        return bytes.fromhex(h).decode("utf-8", "ignore").strip()
+    except ValueError:
+        return ""
 
 
 def _now_playing(hass: HomeAssistant, entity: str) -> dict | None:
@@ -155,15 +164,14 @@ def _add(rows: list, seen: set, it: dict, kind: str) -> None:
     rows.append([name[:40], sub, pid, uri, str(it.get("media_type") or kind)])
 
 
-_finding: dict[str, asyncio.Task] = {}   # searches that run (the device asks every 2 s and waits only 3 s)
+_finding: dict[str, asyncio.Task] = {}   # searches / song lists that run (the device asks every 2 s and waits only 3 s)
 
 
-async def _search_soon(hass: HomeAssistant, q: str) -> list | None:
-    """The search result, or None when it takes longer than 2 s (it goes on; the next request gets it)."""
-    key = q.lower()
+async def _soon(hass: HomeAssistant, key: str, work) -> list | None:
+    """The result of work(), or None when it takes longer than 2 s (it goes on; the next request gets it)."""
     task = _finding.get(key)
     if task is None or (task.done() and task.exception() is not None):
-        task = _finding[key] = hass.async_create_task(_search(hass, q))
+        task = _finding[key] = hass.async_create_task(work())
         task.add_done_callback(lambda _t: _finding.pop(key, None))
     try:
         return await asyncio.wait_for(asyncio.shield(task), 2.0)
@@ -195,6 +203,68 @@ async def _search(hass: HomeAssistant, q: str) -> list:
             _lib.pop(k, None)
     _lib["?" + q.lower()] = (time.monotonic(), rows)
     return rows
+
+
+MAX_SONGS = 1000   # of one playlist (pages of Music Assistant)
+
+
+def _mass(hass: HomeAssistant):
+    """Music Assistant's own client (the songs of a playlist are not in Home Assistant's actions), or None."""
+    for e in hass.config_entries.async_entries(MA):
+        if e.state is ConfigEntryState.LOADED and (rd := getattr(e, "runtime_data", None)) is not None:
+            return getattr(rd, "mass", None)
+    return None
+
+
+async def _tracks(hass: HomeAssistant, uri: str) -> list[tuple[str, str, str]]:
+    """The songs of a playlist or album: [(name, artists, uri)] - kept 5 minutes; [] when it can't be read."""
+    hit = _lib.get("#" + uri)
+    if hit and time.monotonic() - hit[0] < LIB_TTL:
+        return hit[1]
+    mass = _mass(hass)
+    out: list[tuple[str, str, str]] = []
+    if mass is None:
+        return out
+    try:
+        item = await mass.music.get_item_by_uri(uri)
+        kind = str(getattr(item.media_type, "value", item.media_type))
+        if kind == "album":
+            songs = await mass.music.get_album_tracks(item.item_id, item.provider)
+        else:
+            songs, page = [], 0
+            while len(songs) < MAX_SONGS:
+                got = await mass.music.get_playlist_tracks(item.item_id, item.provider, page=page)
+                if not got:
+                    break
+                songs += got
+                page += 1
+        for t in songs:
+            if getattr(t, "available", True) and t.uri:
+                arts = ", ".join(a.name for a in (getattr(t, "artists", None) or []) if getattr(a, "name", None))
+                out.append((str(t.name)[:40], arts[:40], t.uri))
+    except Exception as err:  # noqa: BLE001
+        _LOGGER.warning("NOIR music: songs of %s failed: %s", uri, err)
+        return out   # not kept: try again next time
+    if len(_lib) > 30:
+        for k in [k for k in _lib if k[:1] in "?#"]:
+            _lib.pop(k, None)
+    _lib["#" + uri] = (time.monotonic(), out)
+    return out
+
+
+async def play(hass: HomeAssistant, entity: str, uri: str, index: int = 0) -> None:
+    """Play a playlist / album from its song number index on (in order: Music Assistant's shuffle goes off)."""
+    songs = [u for _n, _s, u in await _tracks(hass, uri)]
+    if not songs:
+        _LOGGER.warning("NOIR music: %s has no songs to play", uri)
+        return
+    songs = songs[max(0, min(index, len(songs) - 1)):]
+    try:
+        await hass.services.async_call("media_player", "shuffle_set", {"entity_id": entity, "shuffle": False}, blocking=True)
+    except Exception as err:  # noqa: BLE001 - a player without shuffle: play anyway
+        _LOGGER.debug("NOIR music: shuffle off failed: %s", err)
+    await hass.services.async_call(MA, "play_media", {"entity_id": entity, "media_id": songs, "enqueue": "replace"},
+                                   blocking=False)
 
 
 async def rgb565(hass: HomeAssistant, pid: str, w: int, h: int) -> bytes | None:

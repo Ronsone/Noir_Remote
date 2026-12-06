@@ -114,6 +114,15 @@ inline void build(lv_obj_t *home, const noir::Fonts &f, const Images &b) {
 }
 
 inline void touched() { app().last_input = millis(); app().wake = true; app().dark = false; }
+// A finger on the touchscreen (the boards' on_touch): on a dark screen it only wakes it - LVGL ignores this touch until
+// the finger lifts, so the tile under it does not open (like the first key press on a dark remote)
+inline void touch_down() {
+  const bool was_dark = !screen_on();
+  touched();
+  if (!was_dark) return;
+  for (lv_indev_t *i = lv_indev_get_next(nullptr); i != nullptr; i = lv_indev_get_next(i))
+    if (lv_indev_get_type(i) == LV_INDEV_TYPE_POINTER) lv_indev_wait_release(i);
+}
 // Switch Screen / action noir_screen / All off: a device without a battery switches its screen off until touched
 inline void screen_set(bool on) {
   if (on) { touched(); return; }

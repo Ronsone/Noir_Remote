@@ -396,6 +396,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await noir_vacuum.clean_room(hass, call.data.get("entity_id") or cur.model.get("vacuum", {}).get("entity", ""),
                                      call.data["segment"])
 
+    async def music_play(call) -> None:   # a song of a playlist / album on the music screen: play from there (music.py)
+        await noir_music.play(hass, call.data["entity_id"], call.data["uri"], call.data.get("index", 0))
+
+    hass.services.async_register(DOMAIN, "music_play", music_play, schema=vol.Schema({
+        vol.Required("entity_id"): str, vol.Required("uri"): str,
+        vol.Optional("index", default=0): vol.Coerce(int)}))
+
     async def screens_off(call) -> None:   # All off on a NOIR device: the wall panels' screens go off until touched
         await hass.data[DOMAIN].tell_all("screen", {"lit": False})
 

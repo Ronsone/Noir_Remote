@@ -125,7 +125,7 @@ enum Action : int { BACK = 1, HOME = 100, TV = 101, AUDIO = 102, LIGHTS = 103, S
                    CAL_PREV = 190, CAL_NEXT = 191, CAL_TODAY = 192, CAL_WEEK = 193, CAL_MONTH = 194, CAL_CLOSE = 195,
                    CAL_DAY = 4800 /* 4800+i: day i of the calendar screen (up to 42) */,
                    MUSIC = 4900, MUS_PLAY = 4901, MUS_PREV = 4902, MUS_NEXT = 4903, MUS_SHUFFLE = 4904, MUS_REPEAT = 4905, MUS_VOL = 4906, MUS_FIND = 4907, MUS_LIST = 4908,
-                   MUS_PLAYER = 4910 /* 4910+i: room i */, MUS_TAB = 4920 /* 4920-4923 */, MUS_ITEM = 4930 /* 4930+i: library tile i (up to MUS_MAX = 60, below TV_EXTRA) */,
+                   MUS_PLAYER = 4910 /* 4910+i: room i */, MUS_TAB = 4920 /* 4920-4923 */, MUS_CLOSE = 4924 /* an opened playlist: back */, MUS_ALL = 4925 /* play all */, MUS_SHUF = 4926 /* shuffle and play */, MUS_ITEM = 4930 /* 4930+i: library tile i (up to MUS_MAX = 60, below TV_EXTRA) */,
                    AUDIO_SOURCE = 4600 /* 4600+i: source i of the speaker */,
                    SCENE = 3000 /* 3000+i: scene i (NOIR Builder) */,
                    AIRCO_MODE = 150 /* 150-154 */,
@@ -252,7 +252,7 @@ inline const char *tr(const char *nl) {
     {"uit", "off"}, {"aan", "on"},
     {"Toetsenbord", "Keyboard"}, {"Wis", "Delete"}, {"Spatie", "Space"}, {"Typ", "Type"},
     {"Op/neer = letter \xC2\xB7 OK = typen", "Up/down = letter \xC2\xB7 OK = type"},
-    {"Weer", "Weather"}, {"Agenda", "Calendar"}, {"Vandaag", "Today"}, {"Morgen", "Tomorrow"}, {"Geen afspraken", "No events"}, {"Hele dag", "All day"}, {"Afspeellijsten", "Playlists"}, {"Lijsten", "Playlists"}, {"Zoeken", "Search"}, {"Tik om te zoeken", "Tap to search"}, {"Niets gevonden", "Nothing found"}, {"Radio", "Radio"}, {"Albums", "Albums"}, {"Niets aan het afspelen", "Nothing playing"}, {"Niets gevonden in Music Assistant", "Nothing found in Music Assistant"}, {"Geen Music Assistant gevonden in Home Assistant", "No Music Assistant found in Home Assistant"}, {"Sluiten", "Close"}, {"Week", "Week"}, {"Maand", "Month"},
+    {"Weer", "Weather"}, {"Agenda", "Calendar"}, {"Vandaag", "Today"}, {"Morgen", "Tomorrow"}, {"Geen afspraken", "No events"}, {"Hele dag", "All day"}, {"Afspeellijsten", "Playlists"}, {"Lijsten", "Playlists"}, {"Zoeken", "Search"}, {"Tik om te zoeken", "Tap to search"}, {"Niets gevonden", "Nothing found"}, {"Radio", "Radio"}, {"Albums", "Albums"}, {"Niets aan het afspelen", "Nothing playing"}, {"Niets gevonden in Music Assistant", "Nothing found in Music Assistant"}, {"Geen Music Assistant gevonden in Home Assistant", "No Music Assistant found in Home Assistant"}, {"Sluiten", "Close"}, {"Speel alles", "Play all"}, {"Shuffle", "Shuffle"}, {"Week", "Week"}, {"Maand", "Month"},
   };
   for (const auto &r : T) if (strcmp(r[0], nl) == 0) return r[1];
   return nl;
@@ -1642,6 +1642,7 @@ struct Data {
   std::string sel;                       // the room shown ("" = let Home Assistant pick)
   int tab{0};                            // 0 playlists, 1 radio, 2 albums, 3 search
   std::string query;                     // the search (tab 3)
+  std::string open_uri, open_name, open_type;   // an opened playlist / album: lib = its songs
   std::string title, artist, state, art, repeat{"off"};
   float pos{-1}, dur{-1};                // seconds; pos counted on from at_ms while playing
   uint32_t at_ms{0};
@@ -1666,11 +1667,13 @@ inline bool &want_lib() { static bool w = true; return w; }
 // What module Music asks Home Assistant for: "<player>~<tab>~<1 = with the library>[~<search, hex>]"
 inline std::string key() {
   std::string k = d().sel + "~" + std::to_string(d().tab) + "~" + (want_lib() ? "1" : "0");
-  if (d().tab == 3) {   // hex: any letter is safe in the URL and between the ~ and ,
+  auto hex = [&k](const std::string &t) {   // hex: any letter is safe in the URL and between the ~ and ,
     k += "~";
     char h[3];
-    for (unsigned char c : d().query) { snprintf(h, sizeof h, "%02x", c); k += h; }
-  }
+    for (unsigned char c : t) { snprintf(h, sizeof h, "%02x", c); k += h; }
+  };
+  if (d().tab == 3 || !d().open_uri.empty()) hex(d().tab == 3 ? d().query : "");
+  if (!d().open_uri.empty()) hex(d().open_uri);   // an opened playlist / album: its songs
   return k;
 }
 constexpr int TAB_N = 4;
@@ -1812,8 +1815,50 @@ inline lv_obj_t *pill_(lv_obj_t *p, const char *t, int x, int y, int w, int h, i
   lv_obj_set_style_text_align(l, LV_TEXT_ALIGN_CENTER, 0);
   return b;
 }
+// Text rows (the remote's library, the songs of a playlist): one row each - no covers, so it scrolls smoothly
+inline void rows_(lv_obj_t *list, int w, const Fonts &f) {
+  const auto &lib = d().lib;
+  for (size_t i = 0; i < lib.size() && i < (size_t) MUS_MAX; i++) {
+    lv_obj_t *t = btn(list, 0, (int) i * 50, w, 44, MUS_ITEM + (int) i);
+    lv_obj_t *n = label(t, lib[i].name.c_str(), 12, lib[i].sub.empty() ? 13 : 5, w - 24, f.f14 != nullptr ? f.f14 : f.f12, TEXT);
+    if (f.f14 != nullptr) lv_obj_set_height(n, lv_font_get_line_height(f.f14));
+    if (!lib[i].sub.empty()) label(t, lib[i].sub.c_str(), 12, 24, w - 24, f.f12, MUTED);
+  }
+}
+inline lv_obj_t *list_box_(lv_obj_t *b, int x, int y, int w, int h) {   // its own scroll: Now playing stays where it is
+  lv_obj_t *list = lv_obj_create(b);
+  lv_obj_remove_style_all(list);
+  lv_obj_set_pos(list, sc(x), sc(y));
+  lv_obj_set_size(list, sc(w), sc(std::max(60, h - y)));
+  lv_obj_set_scroll_dir(list, LV_DIR_VER);
+  lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
+  return list;
+}
+// An opened playlist / album: Back + its name, Play all | Shuffle, its songs (tap = play from that song)
+inline void songs_(lv_obj_t *b, int x, int y, int w, int h, const Fonts &f) {
+  lv_obj_t *back = pill_(b, "", x, y, 40, 30, MUS_CLOSE, false, f);
+  if (f.ico != nullptr) glyph_label(back, "\U000F004D", 10, 5, f, TEXT2);   // mdi:arrow-left
+  lv_obj_t *n = label(b, d().open_name.c_str(), x + 50, y + 6, w - 50, f.f14 != nullptr ? f.f14 : f.f12, TEXT);
+  lv_label_set_long_mode(n, LV_LABEL_LONG_MODE_DOTS);
+  y += 40;
+  const int hw = (w - 8) / 2;
+  const char *glyphs[] = {"\U000F040A", "\U000F049D"}, *names[] = {"Speel alles", "Shuffle"};   // mdi play, shuffle
+  for (int i = 0; i < 2; i++) {
+    lv_obj_t *bt = btn(b, x + i * (hw + 8), y, hw, 36, i == 0 ? MUS_ALL : MUS_SHUF);
+    const bool narrow = hw < 140;   // the remote: smaller text, so "Speel alles" stays on one line
+    if (f.ico != nullptr) glyph_label(bt, glyphs[i], narrow ? 6 : 10, 7, f, TEXT2);
+    lv_obj_t *t = label(bt, names[i], narrow ? 32 : 38, narrow ? 11 : 10, hw - (narrow ? 36 : 44),
+                        narrow || f.f14 == nullptr ? f.f12 : f.f14, TEXT);
+    lv_label_set_long_mode(t, LV_LABEL_LONG_MODE_DOTS);
+  }
+  y += 46;
+  if (!d().lib_known) { label(b, "Wordt geladen\xE2\x80\xA6", x, y + 6, w, f.f14, MUTED); return; }
+  if (d().lib.empty()) { label(b, "Niets gevonden", x, y + 6, w, f.f14, MUTED); return; }
+  rows_(list_box_(b, x, y, w, h), w, f);
+}
 // The library: tabs and tiles (wide) or rows (the remote), from y in a box x, w
 inline void library_(lv_obj_t *b, int x, int y, int w, int h, bool grid, const Fonts &f) {
+  if (!d().open_uri.empty()) { songs_(b, x, y, w, h, f); return; }
   if (grid) {
     const int tw = (w - (TAB_N - 1) * 6) / TAB_N;
     for (int i = 0; i < TAB_N; i++) pill_(b, TABS[i], x + i * (tw + 6), y, tw, 30, MUS_TAB + i, d().tab == i, f);
@@ -1835,12 +1880,7 @@ inline void library_(lv_obj_t *b, int x, int y, int w, int h, bool grid, const F
   const auto &lib = d().lib;
   if (!d().lib_known) { label(b, "Wordt geladen\xE2\x80\xA6", x, y + 6, w, f.f14, MUTED); return; }
   if (lib.empty()) { label(b, d().tab == 3 ? "Niets gevonden" : "Niets gevonden in Music Assistant", x, y + 6, w, f.f14, MUTED); return; }
-  lv_obj_t *list = lv_obj_create(b);   // its own scroll: Now playing stays where it is
-  lv_obj_remove_style_all(list);
-  lv_obj_set_pos(list, sc(x), sc(y));
-  lv_obj_set_size(list, sc(w), sc(std::max(60, h - y)));
-  lv_obj_set_scroll_dir(list, LV_DIR_VER);
-  lv_obj_set_scrollbar_mode(list, LV_SCROLLBAR_MODE_OFF);
+  lv_obj_t *list = list_box_(b, x, y, w, h);
   if (grid) {
     const int gap = 10, cols = std::max(2, (w + gap) / (100 + gap)), cw = (w - (cols - 1) * gap) / cols;
     for (size_t i = 0; i < lib.size() && i < (size_t) MUS_MAX; i++) {
@@ -1854,12 +1894,7 @@ inline void library_(lv_obj_t *b, int x, int y, int w, int h, bool grid, const F
     }
     return;
   }
-  for (size_t i = 0; i < lib.size() && i < (size_t) MUS_MAX; i++) {   // the remote: a text row each - no covers, so it scrolls smoothly
-    lv_obj_t *t = btn(list, 0, (int) i * 50, w, 44, MUS_ITEM + (int) i);
-    lv_obj_t *n = label(t, lib[i].name.c_str(), 12, lib[i].sub.empty() ? 13 : 5, w - 24, f.f14 != nullptr ? f.f14 : f.f12, TEXT);
-    if (f.f14 != nullptr) lv_obj_set_height(n, lv_font_get_line_height(f.f14));
-    if (!lib[i].sub.empty()) label(t, lib[i].sub.c_str(), 12, 24, w - 24, f.f12, MUTED);
-  }
+  rows_(list, w, f);   // the remote
 }
 // The whole screen; only when the rooms, the room or the library changed (else update())
 inline void show() {
@@ -1867,7 +1902,7 @@ inline void show() {
   lv_obj_t *b = u.body;
   if (b == nullptr || !alive(b)) return;
   const Data &x = d();
-  std::string sig = x.sel + "|" + std::to_string(x.tab) + "|" + x.query + "|" + (x.known ? "k" : "") + (x.lib_known ? "l" : "") + (x.none ? "n" : "") + (x.list ? "L" : "");
+  std::string sig = x.sel + "|" + std::to_string(x.tab) + "|" + x.query + "|" + (x.known ? "k" : "") + (x.lib_known ? "l" : "") + (x.none ? "n" : "") + (x.list ? "L" : "") + "|" + x.open_uri;
   for (const Player &p : x.players) sig += p.entity + "," + p.name + ";";
   for (const Item &i : x.lib) sig += i.uri + ";";
   if (sig == u.sig) { update(); return; }
@@ -1909,6 +1944,7 @@ inline void open() {
   want_lib() = true;
   d().lib_known = false;
   d().list = false;   // always starts at Now playing
+  d().open_uri.clear();
   ui().sig.clear();
   show();
   if (fetch()) fetch()();
@@ -2000,24 +2036,46 @@ inline bool action(int a) {
     keys::kb().text = x.query;
     keys::target() = [](const std::string &q) {
       Data &m = d();
-      m.query = q.substr(0, 40); m.tab = 3; m.list = true; m.lib.clear(); m.lib_known = false; want_lib() = true;
+      m.query = q.substr(0, 40); m.tab = 3; m.list = true; m.open_uri.clear(); m.lib.clear(); m.lib_known = false; want_lib() = true;
       show_screen(S_MUSIC); show(); if (fetch()) fetch()();   // straight to the results
     };
     show_screen(S_KEYS);
     keys::show_();
     return true;
   }
+  auto reload = [&x]() { x.lib.clear(); x.lib_known = false; want_lib() = true; show(); if (fetch()) fetch()(); };
   if (a == MUS_LIST) { x.list = true; show(); return true; }
+  if ((a == MUS_CLOSE || a == BACK) && st().cur_screen == S_MUSIC && !x.open_uri.empty()) { x.open_uri.clear(); reload(); return true; }   // back to the playlists
+  if (a == MUS_ALL && !x.open_uri.empty()) {   // in order, from the first song
+    call("media_player.shuffle_set", {{"shuffle", "false"}});
+    call("music_assistant.play_media", {{"media_id", x.open_uri}, {"media_type", x.open_type}, {"enqueue", "replace"}});
+    toast(x.open_name.c_str(), 1500);
+    return true;
+  }
+  if (a == MUS_SHUF && !x.open_uri.empty()) {   // Music Assistant's shuffle on, then the playlist / album
+    call("media_player.shuffle_set", {{"shuffle", "true"}});
+    call("music_assistant.play_media", {{"media_id", x.open_uri}, {"media_type", x.open_type}, {"enqueue", "replace"}});
+    toast(tr("Shuffle"), 1500);
+    return true;
+  }
   if (a == BACK && st().cur_screen == S_MUSIC && x.list && !lay().big) { x.list = false; show(); return true; }   // the list page: back to Now playing
   if (a >= MUS_TAB && a < MUS_TAB + TAB_N) {
-    if (x.tab != a - MUS_TAB) { x.tab = a - MUS_TAB; x.lib.clear(); x.lib_known = false; want_lib() = true; show(); if (fetch()) fetch()(); }
+    if (x.tab != a - MUS_TAB || !x.open_uri.empty()) { x.tab = a - MUS_TAB; x.open_uri.clear(); x.lib.clear(); x.lib_known = false; want_lib() = true; show(); if (fetch()) fetch()(); }
     return true;
   }
   if (a >= MUS_ITEM && a < MUS_ITEM + MUS_MAX) {
     const int i = a - MUS_ITEM;
-    if (i < (int) x.lib.size()) {
-      call("music_assistant.play_media", {{"media_id", x.lib[i].uri}, {"media_type", x.lib[i].type}, {"enqueue", "replace"}});
-      toast(x.lib[i].name.c_str(), 1500);
+    if (i >= (int) x.lib.size()) return true;
+    const Item it = x.lib[i];
+    if (!x.open_uri.empty()) {   // a song of the opened playlist / album: play from there on
+      call("noir_remote.music_play", {{"uri", x.open_uri}, {"index", std::to_string(i)}});
+      toast(it.name.c_str(), 1500);
+    } else if (it.type == "playlist" || it.type == "album") {   // open it: its songs
+      x.open_uri = it.uri; x.open_name = it.name; x.open_type = it.type;
+      reload();
+    } else {
+      call("music_assistant.play_media", {{"media_id", it.uri}, {"media_type", it.type}, {"enqueue", "replace"}});
+      toast(it.name.c_str(), 1500);
     }
     return true;
   }
