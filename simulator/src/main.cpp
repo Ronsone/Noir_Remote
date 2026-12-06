@@ -296,7 +296,11 @@ static void demo_music() {
                          {"Dinner Jazz", ""}, {"Top 2000", "NPO Radio 2"}, {"Focus", ""}, {"Roadtrip", ""}, {"90s Hits", ""}};
   const char *rd[][2] = {{"NPO Radio 2", ""}, {"Radio 538", ""}, {"Qmusic", ""}, {"Sky Radio", ""}, {"BNR Nieuwsradio", ""}, {"Radio 10", ""}};
   d.lib.clear();
-  if (d.tab == 3) {   // the search: the demo types "m83"
+  if (!d.open_uri.empty()) {   // an opened playlist: its songs (in the firmware: music.py _tracks)
+    const char *sg[][2] = {{"Midnight City", "M83"}, {"Kids", "MGMT"}, {"Lisztomania", "Phoenix"}, {"Sexy Boy", "Air"},
+                           {"Young Folks", "Peter Bjorn and John"}, {"Electric Feel", "MGMT"}, {"1901", "Phoenix"}, {"Wait", "M83"}};
+    for (int i = 0; i < 8; i++) d.lib.push_back({sg[i][0], sg[i][1], "", "track://s" + std::to_string(i), "track"});
+  } else if (d.tab == 3) {   // the search: the demo types "m83"
     if (d.query.empty()) d.query = "m83";
     const char *tr[][2] = {{"Midnight City", "M83"}, {"Wait", "M83"}, {"Outro", "M83"}, {"Hurry Up, We're Dreaming", "M83"}, {"M83", ""}};
     for (int i = 0; i < 5; i++) d.lib.push_back({tr[i][0], tr[i][1], "c0ffee3000" + std::to_string(10 + i), "track://" + std::to_string(i), i == 4 ? "artist" : "track"});
@@ -518,7 +522,7 @@ static void demo_cb(lv_timer_t *tm) {
   static const S steps[] = {{HOME, "demo-01-home.bmp"}, {TV, "demo-02-tv.bmp"}, {LIGHTS, "demo-03-lights.bmp"},
                             {SCENES, "demo-04-scenes.bmp"}, {AUDIO, "demo-05-audio.bmp"}, {-1, "demo-05b-audio-bottom.bmp"},
                             {AIRCO, "demo-06-airco.bmp"}, {SETTINGS, "demo-07-settings.bmp"}, {KEYTEST, "demo-08-buttontest.bmp"},
-                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}, {-3, "demo-11-keyboard.bmp"}, {-4, "demo-12-vacuum.bmp"}, {-5, "demo-13-own-look.bmp"}, {-6, "demo-14-skin-obsidian.bmp"}, {-7, "demo-15-skin-custom-again.bmp"}, {-8, "demo-16-tv-driving.bmp"}, {-9, "demo-17-wall-tiles.bmp"}, {-10, "demo-18-calendar-week.bmp"}, {-11, "demo-19-calendar-month.bmp"}, {-12, "demo-20-calendar-day.bmp"}, {-13, "demo-21-lamp-dimmer.bmp"}, {MUSIC, "demo-22-music.bmp"}, {MUS_LIST, "demo-22b-music-list.bmp"}, {MUS_TAB + 1, "demo-23-music-radio.bmp"}, {MUS_TAB + 3, "demo-24-music-search.bmp"}, {-14, "demo-25-music-keyboard.bmp"}, {-15, "demo-26-music-found.bmp"}};
+                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}, {-3, "demo-11-keyboard.bmp"}, {-4, "demo-12-vacuum.bmp"}, {-5, "demo-13-own-look.bmp"}, {-6, "demo-14-skin-obsidian.bmp"}, {-7, "demo-15-skin-custom-again.bmp"}, {-8, "demo-16-tv-driving.bmp"}, {-9, "demo-17-wall-tiles.bmp"}, {-10, "demo-18-calendar-week.bmp"}, {-11, "demo-19-calendar-month.bmp"}, {-12, "demo-20-calendar-day.bmp"}, {-13, "demo-21-lamp-dimmer.bmp"}, {MUSIC, "demo-22-music.bmp"}, {MUS_LIST, "demo-22b-music-list.bmp"}, {MUS_ITEM + 0, "demo-22c-music-songs.bmp"}, {MUS_CLOSE, "demo-22d-music-back.bmp"}, {MUS_TAB + 1, "demo-23-music-radio.bmp"}, {MUS_TAB + 3, "demo-24-music-search.bmp"}, {-14, "demo-25-music-keyboard.bmp"}, {-15, "demo-26-music-found.bmp"}};
   const int n = sizeof(steps) / sizeof(steps[0]);
   if (step > 0) screenshot(steps[step - 1].file);
   if (step >= n) { lv_timer_delete(tm); std::exit(0); }

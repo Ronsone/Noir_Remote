@@ -39,3 +39,21 @@ vacuum_room:
         number: {min: 0, max: 100}
 
 screens_off:
+
+music_play:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          domain: media_player
+    uri:
+      required: true
+      selector:
+        text:
+    index:
+      selector:
+        number: {min: 0, max: 1000}
+    shuffle:
+      selector:
+        number: {min: 0, max: 1}
