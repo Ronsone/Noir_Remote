@@ -335,6 +335,9 @@ static void run_tile(int i) {
   if (i < 0 || i >= (int) items.size()) return;
   const std::string fn = items[i]["fn"] | "";
   extern void action(int a);
+  if (std::string(items[i]["t"] | "") == "thermostat") {   // the thermostat screen for this climate entity
+    cv::cur() = items[i]["entity"] | ""; cv::title() = items[i]["label"] | ""; show_screen(S_CV); cv::show(); return;
+  }
   if (std::string(items[i]["t"] | "") == "media") { mus::d().sel = items[i]["entity"] | ""; action(MUSIC); return; }   // Now playing: the music screen
   if (fn == "tv") action(TV);
   else if (fn == "audio") action(AUDIO);
@@ -368,6 +371,7 @@ void action(int a) {
     return;
   }
   if (calv::action(a)) return;
+  if (a == CV_MIN || a == CV_PLUS) { cv::step(a == CV_PLUS ? 1 : -1); return; }
   if (a == MUSIC) { show_screen(S_MUSIC); mus::fetch() = []() { demo_music(); }; mus::open(); return; }
   if (a >= MUS_PLAY && a < MUS_ITEM + mus::MUS_MAX) { mus::action(a); return; }
   if (a == BACK && mus::action(a)) return;   // the remote's music list page: back to Now playing
@@ -448,6 +452,7 @@ static void key(int k) {
     if (k == 13) action(BACK);
     else if (k == 41 || k == 3) action(HOME);
     else if (st().cur_screen == S_AIRCO && (k == 14 || k == 35)) airco::temp_stap(k == 14 ? 1 : -1);
+    else if (st().cur_screen == S_CV && (k == 14 || k == 35)) cv::step(k == 14 ? 1 : -1);
     else if (k == 2) ha_print("media_player.media_play_pause", {{"entity_id", audio::d().muziek}});
     else std::printf("[remote] key %d (D-pad: see the firmware's module Nav)\n", k);
   }
@@ -522,7 +527,7 @@ static void demo_cb(lv_timer_t *tm) {
   static const S steps[] = {{HOME, "demo-01-home.bmp"}, {TV, "demo-02-tv.bmp"}, {LIGHTS, "demo-03-lights.bmp"},
                             {SCENES, "demo-04-scenes.bmp"}, {AUDIO, "demo-05-audio.bmp"}, {-1, "demo-05b-audio-bottom.bmp"},
                             {AIRCO, "demo-06-airco.bmp"}, {SETTINGS, "demo-07-settings.bmp"}, {KEYTEST, "demo-08-buttontest.bmp"},
-                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}, {-3, "demo-11-keyboard.bmp"}, {-4, "demo-12-vacuum.bmp"}, {-5, "demo-13-own-look.bmp"}, {-6, "demo-14-skin-obsidian.bmp"}, {-7, "demo-15-skin-custom-again.bmp"}, {-8, "demo-16-tv-driving.bmp"}, {-9, "demo-17-wall-tiles.bmp"}, {-10, "demo-18-calendar-week.bmp"}, {-11, "demo-19-calendar-month.bmp"}, {-12, "demo-20-calendar-day.bmp"}, {-13, "demo-21-lamp-dimmer.bmp"}, {MUSIC, "demo-22-music.bmp"}, {MUS_LIST, "demo-22b-music-list.bmp"}, {MUS_ITEM + 0, "demo-22c-music-songs.bmp"}, {MUS_CLOSE, "demo-22d-music-back.bmp"}, {MUS_TAB + 1, "demo-23-music-radio.bmp"}, {MUS_TAB + 3, "demo-24-music-search.bmp"}, {-14, "demo-25-music-keyboard.bmp"}, {-15, "demo-26-music-found.bmp"}};
+                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}, {-3, "demo-11-keyboard.bmp"}, {-4, "demo-12-vacuum.bmp"}, {-5, "demo-13-own-look.bmp"}, {-6, "demo-14-skin-obsidian.bmp"}, {-7, "demo-15-skin-custom-again.bmp"}, {-8, "demo-16-tv-driving.bmp"}, {-9, "demo-17-wall-tiles.bmp"}, {-10, "demo-18-calendar-week.bmp"}, {-11, "demo-19-calendar-month.bmp"}, {-12, "demo-20-calendar-day.bmp"}, {-13, "demo-21-lamp-dimmer.bmp"}, {MUSIC, "demo-22-music.bmp"}, {MUS_LIST, "demo-22b-music-list.bmp"}, {MUS_ITEM + 0, "demo-22c-music-songs.bmp"}, {MUS_CLOSE, "demo-22d-music-back.bmp"}, {MUS_TAB + 1, "demo-23-music-radio.bmp"}, {MUS_TAB + 3, "demo-24-music-search.bmp"}, {-14, "demo-25-music-keyboard.bmp"}, {-15, "demo-26-music-found.bmp"}, {-16, "demo-27-thermostat-tile.bmp"}, {-17, "demo-28-thermostat-heat.bmp"}, {CV_PLUS, "demo-29-thermostat-plus.bmp"}, {-18, "demo-30-thermostat-cool.bmp"}};
   const int n = sizeof(steps) / sizeof(steps[0]);
   if (step > 0) screenshot(steps[step - 1].file);
   if (step >= n) { lv_timer_delete(tm); std::exit(0); }
@@ -560,6 +565,25 @@ static void demo_cb(lv_timer_t *tm) {
       g_home.set(wall.as<JsonArrayConst>());
       skin_choose(0);
       show_screen(S_HOME);
+    }
+    else if (steps[step].action == -16) {   // the thermostat tile on Home (heating), next to the clock
+      static JsonDocument h;
+      deserializeJson(h, R"([{"t":"clock","size":"L","entity":"weather.home"},{"t":"thermostat","label":"Woonkamer","size":"L","entity":"climate.woonkamer"},
+        {"t":"media","label":"Spotify","size":"L","entity":"media_player.spotify"},{"t":"action","label":"TV","icon":"noir:tv","fn":"tv","size":"S"},
+        {"t":"action","label":"Alles uit","icon":"mdi:power","fn":"alloff","size":"S"}])");
+      cv::Unit &n = cv::units()["climate.woonkamer"];
+      n.known = true; n.state = "heat"; n.action = "heating"; n.target = 20.5f; n.current = 19.6f; n.step = 0.5f; n.tmin = 5; n.tmax = 30;
+      cv::sender() = [](const std::string &e, float v) { char b[16]; std::snprintf(b, sizeof b, "%.1f", v); ha_print("climate.set_temperature", {{"entity_id", e}, {"temperature", b}}); };
+      mus::d().open_uri.clear();
+      g_home.set(h.as<JsonArrayConst>());
+      show_screen(S_HOME);
+      rebuild_all();
+    }
+    else if (steps[step].action == -17) action(ITEM + 1);   // tap it: the thermostat screen, the flame
+    else if (steps[step].action == -18) {   // summer: the airco cools - snow
+      cv::Unit &n = cv::units()["climate.woonkamer"];
+      n.state = "cool"; n.action = "cooling"; n.target = 22.0f; n.current = 25.3f; n.changed = 0;
+      cv::show();
     }
     else if (steps[step].action == -10) action(ITEM + 3);          // tap the calendar tile: this week
     else if (steps[step].action == -11) action(CAL_MONTH);         // the month

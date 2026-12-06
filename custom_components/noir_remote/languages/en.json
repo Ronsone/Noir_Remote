@@ -204,7 +204,9 @@
   "Add lamps on the Lights tab": "Add lamps on the Lights tab",
   "Extra large": "Extra large",
   "No events": "No events",
-  "No app versions found – see the Home Assistant log (NOIR app versions).": "No app versions found – see the Home Assistant log (NOIR app versions)."
+  "No app versions found – see the Home Assistant log (NOIR app versions).": "No app versions found – see the Home Assistant log (NOIR app versions).",
+  "Thermostat (heating / cooling)": "Thermostat (heating / cooling)",
+  "Thermostat": "Thermostat"
  },
  "remote": {
   "Terug": "Back",
@@ -344,8 +346,14 @@
   "Lijsten": "Playlists",
   "Zoeken": "Search",
   "Tik om te zoeken": "Tap to search",
-  "Niets gevonden": "Nothing found"
- },
+  "Niets gevonden": "Nothing found",
   "Speel alles": "Play all",
-  "Shuffle": "Shuffle"
+  "Shuffle": "Shuffle",
+  "Thermostaat": "Thermostat",
+  "Verwarmt": "Heating",
+  "Koelt": "Cooling",
+  "Op temperatuur": "At temperature",
+  "Nu": "Now",
+  "nu": "now"
+ }
 }

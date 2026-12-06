@@ -246,7 +246,9 @@ class StatesView(HomeAssistantView):
                         num(a.get("min_temp")), num(a.get("max_temp")),
                         "|".join(str(x) for x in (a.get("hvac_modes") or []))[:120],
                         "|".join(str(x) for x in (a.get("fan_modes") or [])[:8])[:120],
-                        "|".join(str(x) for x in (a.get("swing_modes") or [])[:6])[:120]]
+                        "|".join(str(x) for x in (a.get("swing_modes") or [])[:6])[:120],
+                        str(a.get("hvac_action") or ""),   # 13: what it does now - the thermostat's flame / snow
+                        num(a.get("target_temp_step")) if isinstance(a.get("target_temp_step"), (int, float)) else 0.5]
             elif st.entity_id.startswith("vacuum."):   # NOIR Vacuum: battery, fan speed and its choices
                 row += [noir_vacuum.battery(hass, st), str(a.get("fan_speed") or ""),
                         "|".join(str(x) for x in (a.get("fan_speed_list") or [])[:10])[:160]]
