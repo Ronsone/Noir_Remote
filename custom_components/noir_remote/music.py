@@ -293,18 +293,37 @@ async def _browse_tracks(hass: HomeAssistant, player: str, uri: str) -> list[tup
 
 
 async def play(hass: HomeAssistant, entity: str, uri: str, index: int = 0) -> None:
-    """Play a playlist / album from its song number index on (in order: Music Assistant's shuffle goes off)."""
-    songs = [u for _n, _s, u in await _tracks(hass, uri, entity)]
-    if not songs:
+    """Play a playlist / album from its song number index on, in order (Music Assistant's shuffle goes off).
+    Like Music Assistant's own "play from here": the playlist itself on the player's queue, starting at that song.
+    When that can't be done: the songs from there on as a list (at most 100)."""
+    tracks = await _tracks(hass, uri, entity)
+    if not tracks:
         _LOGGER.warning("NOIR music: %s has no songs to play", uri)
         return
-    songs = songs[max(0, min(index, len(songs) - 1)):]
+    index = max(0, min(index, len(tracks) - 1))
     try:
         await hass.services.async_call("media_player", "shuffle_set", {"entity_id": entity, "shuffle": False}, blocking=True)
     except Exception as err:  # noqa: BLE001 - a player without shuffle: play anyway
         _LOGGER.debug("NOIR music: shuffle off failed: %s", err)
+    mass, queue = _mass(hass), _queue_id(hass, entity)
+    if mass is not None and queue:
+        try:
+            await mass.player_queues.play_media(queue, media=uri, option="replace", start_item=tracks[index][2])
+            return
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("NOIR music: play %s from song %d failed (%s) - playing the songs as a list", uri, index, err)
+    songs = [u for _n, _s, u in tracks[index:index + 100]]
     await hass.services.async_call(MA, "play_media", {"entity_id": entity, "media_id": songs, "enqueue": "replace"},
                                    blocking=False)
+
+
+def _queue_id(hass: HomeAssistant, entity: str) -> str:
+    """Music Assistant's queue of a player entity: its active queue, else the player's own (its unique id)."""
+    st = hass.states.get(entity)
+    if st is not None and st.attributes.get("active_queue"):
+        return str(st.attributes["active_queue"])
+    reg = er.async_get(hass).async_get(entity)
+    return reg.unique_id if reg is not None and reg.platform == MA else ""
 
 
 async def rgb565(hass: HomeAssistant, pid: str, w: int, h: int) -> bytes | None:
