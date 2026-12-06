@@ -207,7 +207,9 @@
   "No app versions found – see the Home Assistant log (NOIR app versions).": "Aucune version de l'app trouvée – voir le journal de Home Assistant (NOIR app versions).",
   "Thermostat (heating / cooling)": "Thermostat (chauffage / clim)",
   "Thermostat": "Thermostat",
-  "Quarter": "Quart"
+  "Quarter": "Quart",
+  "Drag": "Glisser",
+  "Tap a tile to edit it – drag it onto another to swap them": "Touchez une tuile pour la modifier – faites-la glisser sur une autre pour les échanger"
  },
  "remote": {
   "Terug": "Retour",
