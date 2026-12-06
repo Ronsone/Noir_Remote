@@ -206,7 +206,8 @@
   "No events": "Keine Termine",
   "No app versions found – see the Home Assistant log (NOIR app versions).": "Keine App-Versionen gefunden – siehe das Home-Assistant-Protokoll (NOIR app versions).",
   "Thermostat (heating / cooling)": "Thermostat (heizen / kühlen)",
-  "Thermostat": "Thermostat"
+  "Thermostat": "Thermostat",
+  "Quarter": "Viertel"
  },
  "remote": {
   "Terug": "Zurück",
