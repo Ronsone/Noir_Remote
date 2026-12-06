@@ -87,7 +87,7 @@ async def view(hass: HomeAssistant, key: str) -> dict:
     if with_lib != "0":   # the device asks for the library only when it needs it (a new tab, every 5 minutes)
         uri = _unhex(opened)
         if uri:   # an opened playlist / album: its songs (None: still fetching - the device asks again)
-            if (songs := await _soon(hass, "#" + uri, lambda: _tracks(hass, uri))) is not None:
+            if (songs := await _soon(hass, "#" + uri, lambda: _tracks(hass, uri, sel))) is not None:
                 out["lib"] = [[n, sub, "", u, "track"] for n, sub, u in songs[:LIB_N]]
         elif tab_i < len(TABS):
             out["lib"] = await _library(hass, TABS[tab_i])
@@ -216,34 +216,30 @@ def _mass(hass: HomeAssistant):
     return None
 
 
-async def _tracks(hass: HomeAssistant, uri: str) -> list[tuple[str, str, str]]:
-    """The songs of a playlist or album: [(name, artists, uri)] - kept 5 minutes; [] when it can't be read."""
+async def _tracks(hass: HomeAssistant, uri: str, player: str = "") -> list[tuple[str, str, str]]:
+    """The songs of a playlist or album: [(name, artists, uri)] - kept 5 minutes; [] when it can't be read.
+    First Music Assistant's own client (all pages); when that gives nothing, Home Assistant's media browser on the
+    player (the route of HA's own Media panel - the first page of a playlist)."""
     hit = _lib.get("#" + uri)
     if hit and time.monotonic() - hit[0] < LIB_TTL:
         return hit[1]
-    mass = _mass(hass)
     out: list[tuple[str, str, str]] = []
-    if mass is None:
-        return out
-    try:
-        item = await mass.music.get_item_by_uri(uri)
-        kind = str(getattr(item.media_type, "value", item.media_type))
-        if kind == "album":
-            songs = await mass.music.get_album_tracks(item.item_id, item.provider)
-        else:
-            songs, page = [], 0
-            while len(songs) < MAX_SONGS:
-                got = await mass.music.get_playlist_tracks(item.item_id, item.provider, page=page)
-                if not got:
-                    break
-                songs += got
-                page += 1
-        for t in songs:
-            if getattr(t, "available", True) and t.uri:
-                arts = ", ".join(a.name for a in (getattr(t, "artists", None) or []) if getattr(a, "name", None))
-                out.append((str(t.name)[:40], arts[:40], t.uri))
-    except Exception as err:  # noqa: BLE001
-        _LOGGER.warning("NOIR music: songs of %s failed: %s", uri, err)
+    why = ""
+    if (mass := _mass(hass)) is None:
+        why = "no Music Assistant client"
+    else:
+        try:
+            out = await _client_tracks(mass, uri)
+            why = "" if out else "Music Assistant gave no songs"
+        except Exception as err:  # noqa: BLE001
+            why = f"Music Assistant: {type(err).__name__}: {err}"
+    if not out and player:
+        try:
+            out = await _browse_tracks(hass, player, uri)
+        except Exception as err:  # noqa: BLE001
+            why += f"; media browser: {type(err).__name__}: {err}"
+    if not out:
+        _LOGGER.warning("NOIR music: no songs for %s (%s)", uri, why or "empty")
         return out   # not kept: try again next time
     if len(_lib) > 30:
         for k in [k for k in _lib if k[:1] in "?#"]:
@@ -252,9 +248,53 @@ async def _tracks(hass: HomeAssistant, uri: str) -> list[tuple[str, str, str]]:
     return out
 
 
+async def _client_tracks(mass, uri: str) -> list[tuple[str, str, str]]:
+    item = await mass.music.get_item_by_uri(uri)
+    kind = str(getattr(item.media_type, "value", item.media_type))
+    if kind == "album":
+        songs = list(await mass.music.get_album_tracks(item.item_id, item.provider))
+    else:
+        songs, page = [], 0
+        while len(songs) < MAX_SONGS:
+            try:
+                got = await mass.music.get_playlist_tracks(item.item_id, item.provider, page=page)
+            except TypeError:   # a client without pages: what it gives in one go
+                songs = list(await mass.music.get_playlist_tracks(item.item_id, item.provider))
+                break
+            if not got or (songs and got[0].uri == songs[0].uri):   # the end (or a provider that ignores the page)
+                break
+            songs += got
+            page += 1
+    out = []
+    for t in songs:
+        if getattr(t, "available", True) is not False and getattr(t, "uri", None):
+            arts = ", ".join(a.name for a in (getattr(t, "artists", None) or []) if getattr(a, "name", None))
+            out.append((str(t.name)[:40], arts[:40], t.uri))
+    return out
+
+
+async def _browse_tracks(hass: HomeAssistant, player: str, uri: str) -> list[tuple[str, str, str]]:
+    r = await hass.services.async_call("media_player", "browse_media",
+                                       {"entity_id": player, "media_content_id": uri, "media_content_type": "music"},
+                                       blocking=True, return_response=True)
+    res = (r or {}).get(player)
+    if hasattr(res, "as_dict"):
+        res = res.as_dict()
+    out = []
+    for c in (res or {}).get("children") or []:
+        if hasattr(c, "as_dict"):
+            c = c.as_dict(parent=False)
+        title, u = str(c.get("title") or ""), str(c.get("media_content_id") or "")
+        if not u:
+            continue
+        art, _, name = title.partition(" - ") if " - " in title else ("", "", title)   # "Artist - Song"
+        out.append((name[:40], art[:40], u))
+    return out
+
+
 async def play(hass: HomeAssistant, entity: str, uri: str, index: int = 0) -> None:
     """Play a playlist / album from its song number index on (in order: Music Assistant's shuffle goes off)."""
-    songs = [u for _n, _s, u in await _tracks(hass, uri)]
+    songs = [u for _n, _s, u in await _tracks(hass, uri, entity)]
     if not songs:
         _LOGGER.warning("NOIR music: %s has no songs to play", uri)
         return

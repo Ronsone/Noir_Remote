@@ -29,6 +29,13 @@ struct Home : Module {
       noir::calv::open(e);
       return;
     }
+    if (t == "thermostat" && !e.empty()) {   // the thermostat screen for this climate entity (module Thermostat)
+      noir::cv::cur() = e;
+      noir::cv::title() = it["label"] | "";
+      noir::show_screen(noir::S_CV);
+      noir::cv::show();
+      return;
+    }
     if (t == "media") {   // Now playing: tap = the music screen, on that player (module Music)
       if (!e.empty()) noir::mus::d().sel = e;
       noirapp::action(noir::MUSIC);

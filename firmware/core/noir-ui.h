@@ -124,6 +124,7 @@ enum Action : int { BACK = 1, HOME = 100, TV = 101, AUDIO = 102, LIGHTS = 103, S
                    AUDIO_NOW = 107 /* tap "now playing": the music screen */, AUDIO_POWER = 189,
                    CAL_PREV = 190, CAL_NEXT = 191, CAL_TODAY = 192, CAL_WEEK = 193, CAL_MONTH = 194, CAL_CLOSE = 195,
                    CAL_DAY = 4800 /* 4800+i: day i of the calendar screen (up to 42) */,
+                   CV_MIN = 196, CV_PLUS = 197 /* the thermostat screen: - and + */,
                    MUSIC = 4900, MUS_PLAY = 4901, MUS_PREV = 4902, MUS_NEXT = 4903, MUS_SHUFFLE = 4904, MUS_REPEAT = 4905, MUS_VOL = 4906, MUS_FIND = 4907, MUS_LIST = 4908,
                    MUS_PLAYER = 4910 /* 4910+i: room i */, MUS_TAB = 4920 /* 4920-4923 */, MUS_CLOSE = 4924 /* an opened playlist: back */, MUS_ALL = 4925 /* play all */, MUS_SHUF = 4926 /* shuffle and play */, MUS_ITEM = 4930 /* 4930+i: library tile i (up to MUS_MAX = 60, below TV_EXTRA) */,
                    AUDIO_SOURCE = 4600 /* 4600+i: source i of the speaker */,
@@ -146,7 +147,7 @@ struct ImageSet {
   const void *wall{nullptr}, *tv{nullptr}, *audio{nullptr}, *light{nullptr}, *scenes{nullptr};
 };
 
-enum Screen : int { S_HOME = 0, S_TV = 1, S_LIGHTS = 2, S_SETTINGS = 3, S_AIRCO = 4, S_TEST = 5, S_SCENES = 6, S_AUDIO = 7, S_MOUSE = 8, S_KEYS = 9, S_VACUUM = 10, S_TVNOW = 11, S_CAL = 12, S_MUSIC = 13, S_COUNT = 14 };
+enum Screen : int { S_HOME = 0, S_TV = 1, S_LIGHTS = 2, S_SETTINGS = 3, S_AIRCO = 4, S_TEST = 5, S_SCENES = 6, S_AUDIO = 7, S_MOUSE = 8, S_KEYS = 9, S_VACUUM = 10, S_TVNOW = 11, S_CAL = 12, S_MUSIC = 13, S_CV = 14, S_COUNT = 15 };
 
 struct UiState {
   lv_obj_t *layer_obj{nullptr};                  // NOIR Thuis
@@ -176,6 +177,7 @@ struct UiState {
   lv_obj_t *vacuum{nullptr};                // robot vacuum
   lv_obj_t *cal{nullptr};                   // the calendar screen (week / month)
   lv_obj_t *music{nullptr};                 // the music screen (Music Assistant)
+  lv_obj_t *cv{nullptr};                    // the thermostat screen
   lv_obj_t *home{nullptr};
   lv_obj_t *big_clock{nullptr};             // large clock on Home (big screens) or in a clock tile
   lv_obj_t *clock_date{nullptr};            // the date in a clock tile
@@ -252,7 +254,7 @@ inline const char *tr(const char *nl) {
     {"uit", "off"}, {"aan", "on"},
     {"Toetsenbord", "Keyboard"}, {"Wis", "Delete"}, {"Spatie", "Space"}, {"Typ", "Type"},
     {"Op/neer = letter \xC2\xB7 OK = typen", "Up/down = letter \xC2\xB7 OK = type"},
-    {"Weer", "Weather"}, {"Agenda", "Calendar"}, {"Vandaag", "Today"}, {"Morgen", "Tomorrow"}, {"Geen afspraken", "No events"}, {"Hele dag", "All day"}, {"Afspeellijsten", "Playlists"}, {"Lijsten", "Playlists"}, {"Zoeken", "Search"}, {"Tik om te zoeken", "Tap to search"}, {"Niets gevonden", "Nothing found"}, {"Radio", "Radio"}, {"Albums", "Albums"}, {"Niets aan het afspelen", "Nothing playing"}, {"Niets gevonden in Music Assistant", "Nothing found in Music Assistant"}, {"Geen Music Assistant gevonden in Home Assistant", "No Music Assistant found in Home Assistant"}, {"Sluiten", "Close"}, {"Speel alles", "Play all"}, {"Shuffle", "Shuffle"}, {"Week", "Week"}, {"Maand", "Month"},
+    {"Weer", "Weather"}, {"Agenda", "Calendar"}, {"Vandaag", "Today"}, {"Morgen", "Tomorrow"}, {"Geen afspraken", "No events"}, {"Hele dag", "All day"}, {"Afspeellijsten", "Playlists"}, {"Lijsten", "Playlists"}, {"Zoeken", "Search"}, {"Tik om te zoeken", "Tap to search"}, {"Niets gevonden", "Nothing found"}, {"Radio", "Radio"}, {"Albums", "Albums"}, {"Niets aan het afspelen", "Nothing playing"}, {"Niets gevonden in Music Assistant", "Nothing found in Music Assistant"}, {"Geen Music Assistant gevonden in Home Assistant", "No Music Assistant found in Home Assistant"}, {"Sluiten", "Close"}, {"Speel alles", "Play all"}, {"Thermostaat", "Thermostat"}, {"Verwarmt", "Heating"}, {"Koelt", "Cooling"}, {"Op temperatuur", "At temperature"}, {"Nu", "Now"}, {"nu", "now"}, {"Shuffle", "Shuffle"}, {"Week", "Week"}, {"Maand", "Month"},
   };
   for (const auto &r : T) if (strcmp(r[0], nl) == 0) return r[1];
   return nl;
@@ -777,7 +779,7 @@ inline void value_tile(lv_obj_t *b, const std::string &e, const char *name, int 
 
 // Tiles that show information instead of doing something (module Info fills them)
 inline bool info_tile(const std::string &t) {
-  return t == "weather" || t == "calendar" || t == "value" || t == "clock" || t == "ticker" || t == "media" || t == "lamps";
+  return t == "weather" || t == "calendar" || t == "value" || t == "clock" || t == "ticker" || t == "media" || t == "lamps" || t == "thermostat";
 }
 // The date for clock tiles, from the firmware every minute: weekday 1 = Sunday (ESPHome), month 1-12
 inline void date_set(int wday, int mday, int month) {
@@ -928,6 +930,7 @@ inline void media_art_ready() {
   if (!e.empty()) info_refresh(e);
 }
 
+namespace cv { inline void tile(lv_obj_t *b, const std::string &e, const char *name, int w, int h, const Fonts &f); }   // below
 // One tile from an item (JSON from NOIR Builder) at its place in the grid (dp)
 inline void item_tile(lv_obj_t *body, JsonObjectConst it, int index, const Fonts &f, const ImageSet &bl, int px, int py, int pw, int ph) {
   const char *label_t = it["label"] | "";
@@ -956,6 +959,7 @@ inline void item_tile(lv_obj_t *body, JsonObjectConst it, int index, const Fonts
       return;
     }
     if (t == "media") info_slot(b, e, [e, title, index, pw, ph, f](lv_obj_t *o) { media_tile(o, e, title.c_str(), index, pw, ph, f); });
+    else if (t == "thermostat") info_slot(b, e, [e, title, pw, ph, f](lv_obj_t *o) { cv::tile(o, e, title.c_str(), pw, ph, f); });
     else if (t == "weather") info_slot(b, e, [e, pw, ph, f](lv_obj_t *o) { weather_tile(o, e, pw, ph, f); });
     else if (t == "calendar") info_slot(b, e, [e, pw, ph, f](lv_obj_t *o) { calendar_tile(o, e, pw, ph, f); });
     else info_slot(b, e, [e, title, pw, ph, f](lv_obj_t *o) { value_tile(o, e, title.c_str(), pw, ph, f); });
@@ -2810,6 +2814,306 @@ inline void airco_build(lv_obj_t *layer_obj, const Fonts &f) {
   airco::show();
 }
 
+// ---- NOIR Thermostat (CV): a climate entity as one big dial - the set temperature, the room temperature, - and +.
+// While it heats a small flame flickers in the dial, while it cools snow falls. A Home tile "thermostat" (NOIR Builder:
+// "Thermostat") shows it and opens it; module Thermostat (modules/thermostat.h) fetches the state and sends the change.
+namespace cv {
+struct Unit {
+  bool known{false};
+  std::string state, action;            // hvac mode ("heat", "off", ...) and what it does now ("heating", "cooling", "idle")
+  float target{-1000}, current{-1000}, step{0.5f}, tmin{5}, tmax{30};
+  uint32_t changed{0};                  // last change here (ms): a poll waits a moment before overwriting it
+};
+inline std::map<std::string, Unit> &units() { static std::map<std::string, Unit> m; return m; }
+inline std::string &cur() { static std::string e; return e; }       // the entity on the screen
+inline std::string &title() { static std::string t; return t; }     // the name of its tile
+inline Unit &u() { return units()[cur()]; }
+// module Thermostat sends the new set temperature (debounced); the simulator prints it
+inline std::function<void(const std::string &, float)> &sender() { static std::function<void(const std::string &, float)> f; return f; }
+
+enum Fx { FX_NONE, FX_FLAME, FX_SNOW };
+inline Fx fx_of(const Unit &n) {
+  if (!n.known || n.state == "off") return FX_NONE;
+  if (n.action == "heating" || n.action == "preheating") return FX_FLAME;
+  if (n.action == "cooling") return FX_SNOW;
+  if (!n.action.empty() || n.current < -999 || n.target < -999) return FX_NONE;
+  // this thermostat reports no hvac_action: judge by its mode and the temperatures
+  const bool heat = n.state == "heat" || n.state == "heat_cool" || n.state == "auto";
+  const bool cool = n.state == "cool" || n.state == "heat_cool" || n.state == "auto";
+  return heat && n.current < n.target - 0.05f ? FX_FLAME : cool && n.current > n.target + 0.05f ? FX_SNOW : FX_NONE;
+}
+static const uint32_t FLAME = 0xFF8A3D, ICE_C = 0x9FD8F0, IDLE = 0x8A8F98;
+inline const char *status(const Unit &n) {
+  if (!n.known) return "Niet bereikbaar";
+  if (n.state == "off") return "Uit";
+  const Fx x = fx_of(n);
+  return x == FX_FLAME ? "Verwarmt" : x == FX_SNOW ? "Koelt" : "Op temperatuur";
+}
+inline uint32_t tint(const Unit &n) { const Fx x = fx_of(n); return x == FX_FLAME ? FLAME : x == FX_SNOW ? ICE_C : IDLE; }
+inline bool halves(const Unit &n) { return n.step < 0.99f; }
+inline char sep() { return english() && texts().empty() ? '.' : ','; }   // 20,5 (nl, de, fr, es) - 20.5 (en)
+inline std::string num(float v, bool decimals) {
+  char b[16];
+  if (decimals) snprintf(b, sizeof b, "%.1f", v); else snprintf(b, sizeof b, "%d", (int) lroundf(v));
+  for (char &c : b) if (c == '.') c = sep();
+  return b;
+}
+
+// ---- the effects: plain shapes with soft gradients that move (no images, no transforms: cheap on both screens) ----
+inline void a_h_(void *o, int32_t v) { lv_obj_set_height((lv_obj_t *) o, v); }
+inline void a_x_(void *o, int32_t v) { lv_obj_set_style_translate_x((lv_obj_t *) o, v, 0); }
+inline void a_y_(void *o, int32_t v) { lv_obj_set_style_translate_y((lv_obj_t *) o, v, 0); }
+inline void a_opa_(void *o, int32_t v) { lv_obj_set_style_bg_opa((lv_obj_t *) o, (lv_opa_t) v, 0); }
+inline void a_topa_(void *o, int32_t v) { lv_obj_set_style_text_opa((lv_obj_t *) o, (lv_opa_t) v, 0); }
+inline void anim_(lv_obj_t *o, lv_anim_exec_xcb_t cb, int32_t a, int32_t b, uint32_t ms, uint32_t phase, bool back,
+                  lv_anim_path_cb_t path = lv_anim_path_ease_in_out) {
+  lv_anim_t an;
+  lv_anim_init(&an);
+  lv_anim_set_var(&an, o);
+  lv_anim_set_exec_cb(&an, cb);
+  lv_anim_set_values(&an, a, b);
+  lv_anim_set_duration(&an, ms);
+  if (back) lv_anim_set_reverse_duration(&an, ms);
+  lv_anim_set_repeat_count(&an, LV_ANIM_REPEAT_INFINITE);
+  lv_anim_set_path_cb(&an, path);
+  an.act_time = (int32_t) (phase % ms);   // start part-way: the flakes are spread out from the first frame on
+  lv_anim_start(&an);
+}
+// a soft rounded shape standing on its bottom edge: colour top -> bottom, each with its own opacity; solid from
+// `solid` (0-255 of its height, from the top) down
+inline lv_obj_t *blob_(lv_obj_t *p, int w, int h, int x, int bottom, uint32_t top_c, uint32_t bot_c, int top_opa, int bot_opa, int solid = 255) {
+  lv_obj_t *o = lv_obj_create(p);
+  lv_obj_remove_style_all(o);
+  lv_obj_remove_flag(o, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_size(o, sc(w), sc(h));
+  lv_obj_set_style_radius(o, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_bg_opa(o, 255, 0);
+  lv_obj_set_style_bg_color(o, k(top_c), 0);
+  lv_obj_set_style_bg_grad_color(o, k(bot_c), 0);
+  lv_obj_set_style_bg_grad_dir(o, LV_GRAD_DIR_VER, 0);
+  lv_obj_set_style_bg_main_opa(o, (lv_opa_t) top_opa, 0);
+  lv_obj_set_style_bg_grad_opa(o, (lv_opa_t) bot_opa, 0);
+  lv_obj_set_style_bg_grad_stop(o, (lv_opa_t) solid, 0);
+  lv_obj_align(o, LV_ALIGN_BOTTOM_MID, sc(x), -sc(bottom));   // grows upwards when its height changes
+  return o;
+}
+// The flame: a warm glow on the floor and three layers (red-orange, orange, a white-yellow core). Each layer is a
+// round belly with a tongue and a thin tip above it that fade out upwards - together a drop shape. The tongues
+// and tips flicker in their own rhythm and sway a little; a few sparks rise and fade. d = the dial's inside (dp).
+inline void flame_(lv_obj_t *p, int d) {
+  const int fh = std::max(26, d * (lay().big ? 30 : 24) / 100), b = d * 8 / 100;
+  const int bw = fh * 52 / 100;
+  lv_obj_t *glow = blob_(p, bw * 5 / 2, bw, 0, b - bw / 4, 0xFF6A10, 0xFF4A00, 0, 70, 220);
+  anim_(glow, a_opa_, 120, 255, 900, 0, true);
+  struct Layer { int pct; uint32_t c0, c1; int opa; uint32_t ms; int sway; };
+  const Layer layers[] = {{100, 0xFF3D00, 0xFF6418, 235, 420, 2}, {68, 0xFF8A1E, 0xFFB040, 250, 330, -2}, {38, 0xFFE9B8, 0xFFFFFF, 255, 260, 1}};
+  for (const Layer &l : layers) {
+    const int w = std::max(4, bw * l.pct / 100), h = fh * l.pct / 100, lift = b + w * 30 / 100;
+    blob_(p, w, w, 0, b, l.c1, l.c1, l.opa, l.opa);                                                // the belly
+    lv_obj_t *tongue = blob_(p, w * 70 / 100, h * 78 / 100, 0, lift, l.c0, l.c1, 0, l.opa, 150);    // the body
+    lv_obj_t *tip = blob_(p, std::max(3, w * 34 / 100), h, 0, lift, l.c0, l.c1, 0, l.opa, 110);     // the thin top
+    anim_(tongue, a_h_, sc(h * 78 / 100 * 85 / 100), sc(h * 78 / 100 * 108 / 100), l.ms, 0, true);
+    anim_(tip, a_h_, sc(h * 80 / 100), sc(h * 115 / 100), l.ms * 7 / 10, l.ms / 3, true);
+    anim_(tip, a_x_, -sc(l.sway), sc(l.sway), l.ms * 3, 0, true);
+    anim_(tongue, a_x_, sc(l.sway) / 2, -sc(l.sway) / 2, l.ms * 4, 0, true);
+  }
+  for (int i = 0; i < 3; i++) {   // sparks
+    lv_obj_t *s = blob_(p, 3, 3, (i - 1) * bw / 3, b + fh * 85 / 100, 0xFFD27A, 0xFFB347, 255, 255);
+    anim_(s, a_y_, 0, -sc(d * 9 / 100), 1200, i * 400, false, lv_anim_path_ease_out);
+    anim_(s, a_opa_, 255, 0, 1200, i * 400, false, lv_anim_path_linear);
+  }
+}
+// Snow: flakes of different sizes fall at their own speed and drift sideways; a few real snowflake icons in between.
+inline void snow_(lv_obj_t *p, int d, const Fonts &f) {
+  const int n = lay().big ? 30 : 22;
+  for (int i = 0; i < n; i++) {
+    const int sz = 2 + (i * 7) % 4 + d / 140, x = 6 + (i * 37) % 88 * d / 100;
+    lv_obj_t *s = lv_obj_create(p);
+    lv_obj_remove_style_all(s);
+    lv_obj_remove_flag(s, LV_OBJ_FLAG_CLICKABLE);
+    lv_obj_set_size(s, sc(sz), sc(sz));
+    lv_obj_set_pos(s, sc(x), -sc(8));
+    lv_obj_set_style_radius(s, LV_RADIUS_CIRCLE, 0);
+    lv_obj_set_style_bg_color(s, k(0xEAF6FF), 0);
+    lv_obj_set_style_bg_opa(s, (lv_opa_t) (130 + (i * 53) % 120), 0);
+    const uint32_t fall = 3200 + (i * 613) % 3000;
+    anim_(s, a_y_, 0, sc(d + 16), fall, (i * 1777) % fall, false, lv_anim_path_linear);
+    anim_(s, a_x_, -sc(4), sc(4), 1100 + (i * 131) % 900, i * 97, true);
+  }
+  if (f.ico == nullptr) return;
+  for (int i = 0; i < 4; i++) {
+    lv_obj_t *g = glyph_label(p, "\U000F0717", d * (14 + i * 22) / 100, -24, f, 0xCFEAF8);   // mdi:snowflake
+    lv_obj_set_style_text_opa(g, 95, 0);
+    const uint32_t fall = 7000 + i * 900;
+    anim_(g, a_y_, 0, sc(d + 40), fall, i * fall / 4 + 1500, false, lv_anim_path_linear);
+    anim_(g, a_x_, -sc(6), sc(6), 1700 + i * 300, i * 400, true);
+  }
+}
+
+struct Ui {
+  lv_obj_t *title{nullptr}, *status{nullptr}, *ring{nullptr}, *disc{nullptr}, *fx{nullptr}, *whole{nullptr}, *frac{nullptr}, *now{nullptr};
+  int fx_on{-1}, d{0};   // the effect that runs (-1: none built yet), size of the dial's inside (dp)
+};
+inline Ui &ui() { static Ui x; return x; }
+inline bool on_screen() { return st().cur_screen == S_CV && st().visible; }
+inline void effect_(Fx want) {
+  Ui &x = ui();
+  if (x.fx == nullptr || x.fx_on == (int) want) return;
+  x.fx_on = want;
+  lv_obj_clean(x.fx);   // deleting the shapes also ends their animations
+  if (want == FX_FLAME) flame_(x.fx, x.d);
+  else if (want == FX_SNOW) snow_(x.fx, x.d, st().fonts);
+  // the inside of the dial: warm from below while heating, cold from above while cooling
+  lv_obj_set_style_bg_color(x.disc, k(want == FX_SNOW ? 0x0F2533 : SURF), 0);
+  lv_obj_set_style_bg_grad_color(x.disc, k(want == FX_FLAME ? 0x2E1608 : SURF2), 0);
+}
+inline void show() {
+  Ui &x = ui();
+  if (x.whole == nullptr) return;
+  const Unit &n = u();
+  lv_label_set_text(x.title, title().empty() ? tr("Thermostaat") : title().c_str());
+  lv_label_set_text(x.status, tr(status(n)));
+  lv_obj_set_style_text_color(x.status, k(fx_of(n) == FX_NONE ? MUTED : tint(n)), 0);
+  std::string w = "--", fr = "\xC2\xB0";
+  if (n.target > -999) {
+    const std::string s = num(n.target, halves(n));
+    const size_t p = s.find(sep());
+    w = s.substr(0, p);
+    if (p != std::string::npos) fr = s.substr(p) + fr;
+  }
+  lv_label_set_text(x.whole, w.c_str());
+  lv_label_set_text(x.frac, fr.c_str());
+  const lv_opa_t opa = n.known && n.state != "off" ? 255 : 110;
+  lv_obj_set_style_text_opa(x.whole, opa, 0);
+  lv_obj_set_style_text_opa(x.frac, opa, 0);
+  lv_label_set_text(x.now, n.current > -999 ? (std::string(tr("Nu")) + " " + num(n.current, true) + "\xC2\xB0").c_str() : "");
+  const float span = std::max(0.5f, n.tmax - n.tmin);
+  lv_arc_set_value(x.ring, n.target > -999 ? std::max(0, std::min(1000, (int) lroundf((n.target - n.tmin) * 1000 / span))) : 0);
+  lv_obj_set_style_arc_color(x.ring, k(tint(n)), LV_PART_INDICATOR);
+  lv_obj_set_style_arc_opa(x.ring, opa, LV_PART_INDICATOR);
+  effect_(on_screen() ? fx_of(n) : FX_NONE);   // only while you look at it
+}
+
+// - and + : one step of the thermostat (0.5 or 1 degree); sent when you stop tapping
+inline lv_timer_t *&timer_() { static lv_timer_t *t = nullptr; return t; }
+inline void step(int dir) {
+  Unit &n = u();
+  if (!n.known || n.target < -999) return;
+  const float s = std::max(0.1f, n.step);
+  n.target = std::max(n.tmin, std::min(n.tmax, roundf(n.target / s + dir) * s));
+  n.changed = lv_tick_get();
+  show();
+  info_refresh({cur()});
+  if (timer_() != nullptr) { lv_timer_reset(timer_()); return; }
+  timer_() = lv_timer_create([](lv_timer_t *) { timer_() = nullptr; if (sender()) sender()(cur(), u().target); }, 700, nullptr);
+  lv_timer_set_repeat_count(timer_(), 1);
+}
+
+// The Home tile: name, set temperature, what it does and the room temperature; a small round badge with a flame
+// (heating) or a snowflake (cooling). No animation on Home.
+inline void tile(lv_obj_t *b, const std::string &e, const char *name, int w, int h, const Fonts &f) {
+  auto it = units().find(e);
+  const Unit n = it == units().end() ? Unit{} : it->second;
+  const Fx x = fx_of(n);
+  const char *nm = *name ? name : "Thermostaat";
+  const std::string t = n.target > -999 ? num(n.target, halves(n)) + "\xC2\xB0" : "--";
+  if (h < 60) {   // one row: name and temperature
+    lv_obj_t *l = label(b, nm, 14, 0, w - 90, f.f12, TEXT2);
+    lv_obj_align(l, LV_ALIGN_LEFT_MID, sc(14), 0);
+    lv_obj_t *v = label(b, t.c_str(), 0, 0, 70, f.f16, x == FX_NONE ? TEXT : tint(n));
+    lv_obj_set_style_text_align(v, LV_TEXT_ALIGN_RIGHT, 0);
+    lv_obj_align(v, LV_ALIGN_RIGHT_MID, -sc(12), 0);
+    return;
+  }
+  caption(b, nm, 16, 16, w - 70, f);
+  const lv_font_t *big = f.large != nullptr && h >= 110 ? f.f20 : f.f16;
+  label(b, t.c_str(), 16, 36, w - 70, big != nullptr ? big : f.f16, TEXT);
+  std::string sub = tr(status(n));
+  if (n.current > -999) sub += std::string(" \xC2\xB7 ") + tr("nu") + " " + num(n.current, true) + "\xC2\xB0";
+  label(b, sub.c_str(), 16, h - 28, w - 32, f.f12, x == FX_NONE ? MUTED : tint(n));
+  const int bs = 38;
+  lv_obj_t *badge = detail(b, w - bs - 12, 12, bs, bs, x == FX_FLAME ? 0x3A1C0A : x == FX_SNOW ? 0x102A38 : SURF2, 255, bs / 2);
+  lv_obj_set_style_radius(badge, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_border_width(badge, 1, 0);
+  lv_obj_set_style_border_color(badge, k(x == FX_NONE ? BORDER : tint(n)), 0);
+  lv_obj_set_style_border_opa(badge, x == FX_NONE ? 150 : 200, 0);
+  if (f.ico != nullptr) {
+    lv_obj_t *g = glyph_label(badge, x == FX_SNOW ? "\U000F0717" : "\U000F0238", 0, 0, f, x == FX_NONE ? MUTED : tint(n));   // mdi snowflake / fire
+    lv_obj_center(g);
+  }
+}
+}  // namespace cv
+
+// The thermostat screen: name and status on top, the dial in the middle (an arc for where the set temperature is
+// between min and max, inside it the number, the room temperature and the flame / snow), - and + next to it.
+inline void cv_build(lv_obj_t *layer_obj, const Fonts &f) {
+  cv::Ui &x = cv::ui();
+  const Layout &L = lay();
+  const bool big = L.big;
+  const int cx = L.wd / 2, D = big ? std::min(250, L.hd - 150) : 150, top = big ? 92 : 78;
+  x.title = label(layer_obj, "", cx - 140, top - (big ? 54 : 46), 280, f.f20 != nullptr ? f.f20 : f.f16, TEXT);
+  lv_obj_set_style_text_align(x.title, LV_TEXT_ALIGN_CENTER, 0);
+  x.status = label(layer_obj, "", cx - 140, top - (big ? 28 : 22), 280, f.f14 != nullptr ? f.f14 : f.f12, MUTED);
+  lv_obj_set_style_text_align(x.status, LV_TEXT_ALIGN_CENTER, 0);
+  // the arc: 270 degrees, open at the bottom
+  const int rw = big ? 8 : 6;
+  x.ring = lv_arc_create(layer_obj);
+  lv_obj_set_size(x.ring, sc(D), sc(D));
+  lv_obj_set_pos(x.ring, sc(cx - D / 2), sc(top));
+  lv_arc_set_bg_angles(x.ring, 135, 45);
+  lv_arc_set_range(x.ring, 0, 1000);
+  lv_obj_remove_style(x.ring, nullptr, LV_PART_KNOB);
+  lv_obj_remove_flag(x.ring, LV_OBJ_FLAG_CLICKABLE);
+  lv_obj_set_style_arc_width(x.ring, sc(rw), LV_PART_MAIN);
+  lv_obj_set_style_arc_color(x.ring, k(BORDER), LV_PART_MAIN);
+  lv_obj_set_style_arc_opa(x.ring, 170, LV_PART_MAIN);
+  lv_obj_set_style_arc_width(x.ring, sc(rw), LV_PART_INDICATOR);
+  lv_obj_set_style_arc_rounded(x.ring, true, LV_PART_INDICATOR);
+  // the inside: a round disc that clips the flame / snow
+  x.d = D - 2 * (rw + (big ? 12 : 9));
+  x.disc = detail(layer_obj, cx - x.d / 2, top + (D - x.d) / 2, x.d, x.d, SURF, 255, 0);
+  lv_obj_set_style_radius(x.disc, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_clip_corner(x.disc, true, 0);
+  lv_obj_set_style_bg_grad_color(x.disc, k(SURF2), 0);
+  lv_obj_set_style_bg_grad_dir(x.disc, LV_GRAD_DIR_VER, 0);
+  lv_obj_set_style_border_width(x.disc, 1, 0);
+  lv_obj_set_style_border_color(x.disc, k(BORDER), 0);
+  lv_obj_set_style_border_opa(x.disc, 140, 0);
+  lv_obj_remove_flag(x.disc, LV_OBJ_FLAG_SCROLLABLE);
+  x.fx = detail(x.disc, 0, 0, x.d, x.d, BG, 0, 0);   // the effects, below the text
+  lv_obj_remove_flag(x.fx, LV_OBJ_FLAG_SCROLLABLE);
+  x.fx_on = -1;
+  // the number: whole degrees large, ",5°" small next to it at the top
+  lv_obj_t *row = lv_obj_create(x.disc);
+  lv_obj_remove_style_all(row);
+  lv_obj_set_size(row, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(row, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(row, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+  lv_obj_align(row, LV_ALIGN_CENTER, 0, -sc(x.d * 15 / 100));
+  lv_obj_remove_flag(row, LV_OBJ_FLAG_CLICKABLE);
+  const lv_font_t *num_f = big && f.huge != nullptr ? f.huge : f.large != nullptr ? f.large : f.f20;
+  const lv_font_t *frac_f = big && f.huge != nullptr && f.large != nullptr ? f.large : f.f20 != nullptr ? f.f20 : f.f16;
+  x.whole = lv_label_create(row);
+  lv_obj_set_style_text_font(x.whole, num_f, 0);
+  lv_obj_set_style_text_color(x.whole, k(TEXT), 0);
+  x.frac = lv_label_create(row);
+  lv_obj_set_style_text_font(x.frac, frac_f, 0);
+  lv_obj_set_style_text_color(x.frac, k(TEXT2), 0);
+  lv_obj_set_style_pad_top(x.frac, sc(big ? 10 : 6), 0);
+  x.now = lv_label_create(x.disc);
+  lv_obj_set_style_text_font(x.now, big && f.f20 != nullptr ? f.f20 : f.f14 != nullptr ? f.f14 : f.f12, 0);
+  lv_obj_set_style_text_color(x.now, k(MUTED), 0);
+  lv_obj_align(x.now, LV_ALIGN_CENTER, 0, sc(x.d * (big ? 9 : 12) / 100));
+  // - and +: next to the dial (wall), in its lower corners beside the arc's opening (remote)
+  const int bs = big ? 64 : 44;
+  const int bx = big ? D / 2 + 28 : 62, by = big ? top + D / 2 - bs / 2 : top + D / 2 + 52 - bs / 2;   // remote: beside the open bottom of the arc
+  lv_obj_t *mn = icon_button_(layer_obj, cx - bx - bs, by, bs, bs, CV_MIN, ICO_MIN, f);
+  lv_obj_t *pl = icon_button_(layer_obj, cx + bx, by, bs, bs, CV_PLUS, ICO_PLUS, f);
+  lv_obj_set_style_radius(mn, LV_RADIUS_CIRCLE, 0);
+  lv_obj_set_style_radius(pl, LV_RADIUS_CIRCLE, 0);
+  cv::show();
+}
+
 // ---- NOIR key test: try the D-pad and OK without TV / HA ------------------------------------------------------
 // The same path as normal use (on_key -> driver with debounce -> here), but nothing goes out.
 // Grid 3 x 3: the arrows move the cursor, OK counts on the tile. "Suspect" = the same key pressed again
@@ -3360,6 +3664,10 @@ inline void build_all(lv_obj_t *home, const Fonts &f, const ImageSet &bl, JsonAr
   bottom_button(s.music, ICO_BACK, "Terug", 12, BACK, f);
   if (lay().big) bottom_button(s.music, ICO_HOME, "Thuis", 124, HOME, f);
   else bottom_button(s.music, "\U000F075A", "Lijsten", 124, MUS_LIST, f);   // the remote: the list page (playlists, radio, albums, search); Back = Home
+  s.cv = layer_make(home, bl);
+  cv_build(s.cv, f);
+  bottom_button(s.cv, ICO_BACK, "Terug", 12, BACK, f);
+  bottom_button(s.cv, ICO_HOME, "Thuis", 124, HOME, f);
   s.cal = layer_make(home, bl);
   calendar_build(s.cal, f);
   bottom_button(s.cal, ICO_BACK, "Terug", 12, BACK, f);
@@ -3405,7 +3713,7 @@ inline void lights_rebuild() {
 
 inline lv_obj_t *layer_of(int cur_screen) {
   UiState &s = st();
-  return cur_screen == S_TV ? s.tv : cur_screen == S_LIGHTS ? s.light : cur_screen == S_SETTINGS ? s.settings : cur_screen == S_AIRCO ? s.airco : cur_screen == S_TEST ? s.test : cur_screen == S_SCENES ? s.scenes : cur_screen == S_AUDIO ? s.audio : cur_screen == S_MOUSE ? s.mouse : cur_screen == S_KEYS ? s.keys : cur_screen == S_VACUUM ? s.vacuum : cur_screen == S_TVNOW ? s.tvnow : cur_screen == S_CAL ? s.cal : cur_screen == S_MUSIC ? s.music : s.layer_obj;
+  return cur_screen == S_TV ? s.tv : cur_screen == S_LIGHTS ? s.light : cur_screen == S_SETTINGS ? s.settings : cur_screen == S_AIRCO ? s.airco : cur_screen == S_TEST ? s.test : cur_screen == S_SCENES ? s.scenes : cur_screen == S_AUDIO ? s.audio : cur_screen == S_MOUSE ? s.mouse : cur_screen == S_KEYS ? s.keys : cur_screen == S_VACUUM ? s.vacuum : cur_screen == S_TVNOW ? s.tvnow : cur_screen == S_CAL ? s.cal : cur_screen == S_MUSIC ? s.music : cur_screen == S_CV ? s.cv : s.layer_obj;
 }
 
 // Show one screen (hide the others); the status bar moves along
@@ -3452,11 +3760,12 @@ inline void rebuild_all() {
     choice_close();
     const bool vis = s.visible;
     const int cur_screen = s.cur_screen;
-    lv_obj_t *gone[] = {s.layer_obj, s.tv, s.light, s.settings, s.airco, s.test, s.scenes, s.audio, s.mouse, s.keys, s.vacuum, s.tvnow, s.cal, s.music};
+    lv_obj_t *gone[] = {s.layer_obj, s.tv, s.light, s.settings, s.airco, s.test, s.scenes, s.audio, s.mouse, s.keys, s.vacuum, s.tvnow, s.cal, s.music, s.cv};
     for (lv_obj_t *o : gone) if (o != nullptr) lv_obj_delete(o);   // the status bar hangs on one of them
-    s.layer_obj = s.tv = s.light = s.settings = s.airco = s.test = s.scenes = s.scenes_body = s.audio = s.audio_body = s.mouse = s.keys = s.vacuum = s.tvnow = s.tvnow_body = s.tvnow_status = s.cal = s.music = nullptr;
+    s.layer_obj = s.tv = s.light = s.settings = s.airco = s.test = s.scenes = s.scenes_body = s.audio = s.audio_body = s.mouse = s.keys = s.vacuum = s.tvnow = s.tvnow_body = s.tvnow_status = s.cal = s.music = s.cv = nullptr;
     calv::ui() = calv::Ui();
     mus::ui() = mus::Ui();
+    cv::ui() = cv::Ui();
     vac::ui() = vac::Ui();
     keys::kb().wheel = keys::kb().typed = nullptr;
     audio::ui() = audio::Ui();
