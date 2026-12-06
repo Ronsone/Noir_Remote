@@ -209,7 +209,7 @@
   "Thermostat": "Thermostat",
   "Quarter": "Quart",
   "Drag": "Glisser",
-  "Tap a tile to edit it – drag it to move it": "Touchez une tuile pour la modifier – faites-la glisser pour la déplacer"
+  "Tap a tile to edit it – drag it onto another to swap them": "Touchez une tuile pour la modifier – faites-la glisser sur une autre pour les échanger"
  },
  "remote": {
   "Terug": "Retour",
