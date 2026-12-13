@@ -1,5 +1,5 @@
 {
-  "_doc": "Logos for TV sources. 'match' = words in the source name that pick this logo (lower case). Brand marks: Simple Icons (CC0). Generic marks: Lucide (ISC). Trademarks belong to their owners and are only used to show which source a tile opens.",
+  "_doc": "Logos for TV sources. 'match' = words in the source name that pick this logo (lower case). Brand marks: Simple Icons (CC0). Generic marks: Lucide (ISC); 'handheld' is NOIR's own drawing. Trademarks belong to their owners and are only used to show which source a tile opens.",
   "brands": {
     "playstation": {"name": "PlayStation", "match": ["playstation", "ps5", "ps4", "ps3"]},
     "steam": {"name": "Steam", "match": ["steam"]},
@@ -22,7 +22,8 @@
     "ziggo": {"name": "Ziggo", "match": ["ziggo"]}
   },
   "generic": {
-    "game": {"name": "Game console", "icon": "gamepad-2", "match": ["xbox", "switch", "nintendo", "console", "game", "wii", "steam deck"]},
+    "handheld": {"name": "Handheld console", "icon": "handheld", "match": ["switch", "nintendo", "steam deck", "handheld"]},
+    "game": {"name": "Game console", "icon": "gamepad-2", "match": ["xbox", "console", "game", "wii"]},
     "tv": {"name": "Live TV", "icon": "tv", "match": ["live", "tv", "antenna", "tuner", "iptv", "kpn", "canal", "dvb"]},
     "hdmi": {"name": "HDMI / PC", "icon": "monitor", "match": ["hdmi", "pc", "computer", "av", "component", "scart"]},
     "stream": {"name": "Streaming", "icon": "clapperboard", "match": ["disney", "prime", "video", "movie", "film", "videoland", "skyshowtime", "npo"]},
