@@ -1,8 +1,9 @@
 #pragma once
 // Spat - the face of the voice assistant on the wall panel: a little ink drop that listens, thinks, talks, is happy
 // when it has answered and sad when something went wrong. Tap it and it giggles.
-// Drawn by hand (signed distances, soft edges, glow) into one RGB565 picture, about 25 frames a second while it is on
-// screen; LVGL only shows the picture and a caption under it. Nothing runs while it is hidden.
+// Drawn by hand (signed distances, soft edges, glow) at half size into a small RGB565 picture, then doubled (smoothly)
+// into the picture LVGL shows, with a caption under it. On the device the drawing runs in its own task (the other core):
+// the main loop also sends the microphone to Home Assistant, and must never wait for Spat. Nothing runs while hidden.
 // Shared by the firmware (core/voice.yaml -> noir::voice_show) and the simulator (--spat).
 #include <cmath>
 #include <cstdint>
@@ -10,7 +11,12 @@
 #include <cstring>
 #include <string>
 #ifdef ESP_PLATFORM
+#include <atomic>
 #include "esp_heap_caps.h"
+#include "esp_log.h"
+#include "esp_timer.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
 #endif
 
 namespace noir {
@@ -24,10 +30,17 @@ struct Rect { int x0, y0, x1, y1; };
 struct State {
   lv_obj_t *ov{nullptr}, *cv{nullptr}, *cap{nullptr};
   lv_timer_t *tm{nullptr};
-  uint16_t *buf{nullptr};
-  lv_image_dsc_t dsc{};                // the buffer as an image (ESPHome's LVGL has no canvas)
+  uint16_t *buf{nullptr}, *out{nullptr};   // drawn at half size (W x H), shown at full size (2W x 2H)
+  lv_image_dsc_t dsc{};                // out as an image (ESPHome's LVGL has no canvas)
   int W{0}, H{0};
-  float R{118}, k{1}, gx{0}, gy{0};   // body radius, scale (1 = the 600 px high panel), the spot on the floor
+  float R{118}, k{1}, gx{0}, gy{0};   // body radius, scale (1 = the 600 px high panel; drawing is half that), floor spot
+  float tap_x{-1}, tap_y{-1};          // a tap, handled between two frames
+#ifdef ESP_PLATFORM
+  TaskHandle_t task{nullptr};
+  std::atomic<int> job{0};             // 0 free, 1 the task draws, 2 a frame is ready
+  int64_t draw_us{0}, last_log{0};
+  int frames{0};
+#endif
   int mood{HIDDEN};
   float st{0}, t{0}, idle{0};          // time in this mood, total time, time since the assistant last said something
   float end_at{-1};                    // the face goes away at this st (after happy / sad)
@@ -441,41 +454,11 @@ inline void hide() {
   if (z.ov != nullptr) lv_obj_add_flag(z.ov, LV_OBJ_FLAG_HIDDEN);
 }
 
-// time passes: move, draw, show only the part that changed
-inline void step(float dt) {
+inline void apply_tap() {
   State &z = s();
-  if (z.ov == nullptr || z.mood == HIDDEN) return;
-  update(dt);
-  if (z.mood == HIDDEN) { hide(); return; }
-  render();
-  caption();
-  Rect a = z.prev, b = z.cur;
-  if (a.x1 <= a.x0) a = b;
-  if (b.x1 > b.x0) { a.x0 = a.x0 < b.x0 ? a.x0 : b.x0; a.y0 = a.y0 < b.y0 ? a.y0 : b.y0; a.x1 = a.x1 > b.x1 ? a.x1 : b.x1; a.y1 = a.y1 > b.y1 ? a.y1 : b.y1; }
-  z.prev = z.cur;
-  lv_area_t o;
-  lv_obj_get_coords(z.cv, &o);
-  lv_area_t ar = {(int32_t) (o.x1 + a.x0), (int32_t) (o.y1 + a.y0), (int32_t) (o.x1 + a.x1 - 1), (int32_t) (o.y1 + a.y1 - 1)};
-  lv_obj_invalidate_area(z.cv, &ar);
-}
-
-inline void tick_cb(lv_timer_t *) {
-  static uint32_t last = 0;
-  const uint32_t now = lv_tick_get();
-  float dt = last == 0 ? .04f : lv_tick_diff(now, last) / 1000.0f;
-  last = now;
-  if (dt > .1f) dt = .1f;
-  if (!s().manual) step(dt);
-}
-
-inline void tapped(lv_event_t *e) {
-  State &z = s();
-  if (z.mood == HAPPY || z.mood == SAD) { hide(); return; }   // done talking: a tap closes it
-  lv_point_t p;
-  lv_indev_get_point(lv_indev_active(), &p);
-  lv_area_t o;
-  lv_obj_get_coords(z.cv, &o);
-  const float x = p.x - o.x1, y = p.y - o.y1;
+  if (z.tap_x < 0) return;
+  const float x = z.tap_x, y = z.tap_y;
+  z.tap_x = z.tap_y = -1;
   add(2, x, y, 0, 0, 4 * z.k, 1);
   add(2, x, y, 0, 0, -30 * z.k, 1);
   z.look_hold = 1.6f;
@@ -483,12 +466,119 @@ inline void tapped(lv_event_t *e) {
   z.tly = clampf((y - (z.gy - z.R)) / (250 * z.k), -1, 1);
   z.jig = 1;
   if (hypotf(x - z.gx, y - (z.gy - z.R)) < z.R * 1.25f) z.blush = 1;   // tickled
+}
+inline void tapped(lv_event_t *e) {
+  State &z = s();
+  if (z.mood == HAPPY || z.mood == SAD) { hide(); return; }   // done talking: a tap closes it
+  lv_point_t p;
+  lv_indev_get_point(lv_indev_active(), &p);
+  lv_area_t o;
+  lv_obj_get_coords(z.cv, &o);
+  z.tap_x = (p.x - o.x1) / 2.0f;   // in drawing pixels
+  z.tap_y = (p.y - o.y1) / 2.0f;
   (void) e;
+}
+
+// the drawing, doubled into the picture on screen: a new pixel between two is their average (RGB565, per channel)
+inline uint16_t avg565(uint16_t a, uint16_t b) { return (uint16_t) (((a & 0xF7DE) >> 1) + ((b & 0xF7DE) >> 1) + (a & b & 0x0821)); }
+inline void present(Rect a) {
+  State &z = s();
+  a.x0 = a.x0 > 0 ? a.x0 - 1 : 0; a.y0 = a.y0 > 0 ? a.y0 - 1 : 0;   // the pixels in between change too
+  if (a.x1 > z.W) a.x1 = z.W;
+  if (a.y1 > z.H) a.y1 = z.H;
+  if (a.x1 <= a.x0 || a.y1 <= a.y0) return;
+  const int OW = z.W * 2;
+  for (int y = a.y0; y < a.y1; y++) {
+    const uint16_t *r0 = z.buf + y * z.W, *r1 = y + 1 < z.H ? r0 + z.W : r0;
+    uint16_t *o0 = z.out + 2 * y * OW, *o1 = o0 + OW;
+    for (int x = a.x0; x < a.x1; x++) {
+      const int xr = x + 1 < z.W ? x + 1 : x;
+      const uint16_t p = r0[x], pr = r0[xr], pd = r1[x], pdr = r1[xr];
+      const uint16_t h = avg565(p, pr), v = avg565(p, pd);
+      o0[2 * x] = p; o0[2 * x + 1] = h;
+      o1[2 * x] = v; o1[2 * x + 1] = avg565(h, avg565(pd, pdr));
+    }
+  }
+  lv_area_t o;
+  lv_obj_get_coords(z.cv, &o);
+  lv_area_t ar = {(int32_t) (o.x1 + 2 * a.x0), (int32_t) (o.y1 + 2 * a.y0), (int32_t) (o.x1 + 2 * a.x1 - 1), (int32_t) (o.y1 + 2 * a.y1 - 1)};
+  lv_obj_invalidate_area(z.cv, &ar);
+}
+// what changed since the last frame shown: where the last one was drawn and where this one is
+inline void show_frame() {
+  State &z = s();
+  Rect a = z.prev, b = z.cur;
+  if (a.x1 <= a.x0) a = b;
+  if (b.x1 > b.x0) { a.x0 = a.x0 < b.x0 ? a.x0 : b.x0; a.y0 = a.y0 < b.y0 ? a.y0 : b.y0; a.x1 = a.x1 > b.x1 ? a.x1 : b.x1; a.y1 = a.y1 > b.y1 ? a.y1 : b.y1; }
+  z.prev = z.cur;
+  present(a);
+  caption();
+}
+
+// time passes: move, draw, show (the simulator, step by step)
+inline void step(float dt) {
+  State &z = s();
+  if (z.ov == nullptr || z.mood == HIDDEN) return;
+  apply_tap();
+  update(dt);
+  if (z.mood == HIDDEN) { hide(); return; }
+  render();
+  show_frame();
+}
+
+#ifdef ESP_PLATFORM
+// the drawing task: waits for a job, draws one frame, says it is ready
+inline void draw_task(void *) {
+  State &z = s();
+  for (;;) {
+    ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+    const int64_t t0 = esp_timer_get_time();
+    render();
+    z.draw_us += esp_timer_get_time() - t0;
+    z.job.store(2);
+  }
+}
+#endif
+
+inline void tick_cb(lv_timer_t *) {
+  State &z = s();
+  static uint32_t last = 0;
+  const uint32_t now = lv_tick_get();
+  float dt = last == 0 ? .04f : lv_tick_diff(now, last) / 1000.0f;
+  if (z.manual) return;
+#ifdef ESP_PLATFORM
+  if (z.task == nullptr) { step(dt); last = now; return; }   // no task: draw here
+  const int j = z.job.load();
+  if (j == 1) return;   // still drawing: the main loop goes on
+  if (j == 2) {
+    show_frame();
+    z.frames++;
+    const int64_t us = esp_timer_get_time();
+    if (us - z.last_log > 5000000) {
+      if (z.frames > 0) ESP_LOGI("spat", "%d frames, drawing %.1f ms a frame", z.frames, z.draw_us / 1000.0f / z.frames);
+      z.frames = 0; z.draw_us = 0; z.last_log = us;
+    }
+    z.job.store(0);
+  }
+  last = now;
+  if (dt > .1f) dt = .1f;
+  if (z.ov == nullptr || z.mood == HIDDEN) return;
+  apply_tap();
+  update(dt);
+  if (z.mood == HIDDEN) { hide(); return; }
+  z.job.store(1);
+  xTaskNotifyGive(z.task);
+#else
+  last = now;
+  if (dt > .1f) dt = .1f;
+  step(dt);
+#endif
 }
 
 inline void build(int sw, int sh) {
   State &z = s();
-  z.k = sh / 600.0f;
+  const float kd = sh / 600.0f;   // the screen's scale; Spat is drawn at half of it
+  z.k = kd / 2;
   z.R = 118 * z.k;
   z.W = ((int) (z.R * 5.3f)) & ~1;
   z.H = (int) (z.R * 4.05f);
@@ -498,12 +588,18 @@ inline void build(int sw, int sh) {
     const size_t n = (size_t) z.W * z.H * 2;
 #ifdef ESP_PLATFORM
     z.buf = (uint16_t *) heap_caps_malloc(n, MALLOC_CAP_SPIRAM);
+    z.out = (uint16_t *) heap_caps_malloc(n * 4, MALLOC_CAP_SPIRAM);
 #else
     z.buf = (uint16_t *) malloc(n);
+    z.out = (uint16_t *) malloc(n * 4);
 #endif
-    if (z.buf == nullptr) return;
+    if (z.buf == nullptr || z.out == nullptr) { free(z.buf); free(z.out); z.buf = z.out = nullptr; return; }
     memset(z.buf, 0, n);
+    memset(z.out, 0, n * 4);
   }
+#ifdef ESP_PLATFORM
+  if (z.task == nullptr) xTaskCreatePinnedToCore(draw_task, "spat", 6144, nullptr, 1, &z.task, tskNO_AFFINITY);
+#endif
   z.ov = lv_obj_create(lv_layer_top());
   lv_obj_remove_style_all(z.ov);
   lv_obj_set_size(z.ov, sw, sh);
@@ -514,19 +610,19 @@ inline void build(int sw, int sh) {
   lv_obj_add_event_cb(z.ov, tapped, LV_EVENT_CLICKED, nullptr);
   z.dsc.header.magic = LV_IMAGE_HEADER_MAGIC;
   z.dsc.header.cf = LV_COLOR_FORMAT_RGB565;
-  z.dsc.header.w = z.W;
-  z.dsc.header.h = z.H;
-  z.dsc.header.stride = z.W * 2;
-  z.dsc.data = (const uint8_t *) z.buf;
-  z.dsc.data_size = (uint32_t) z.W * z.H * 2;
+  z.dsc.header.w = z.W * 2;
+  z.dsc.header.h = z.H * 2;
+  z.dsc.header.stride = z.W * 4;
+  z.dsc.data = (const uint8_t *) z.out;
+  z.dsc.data_size = (uint32_t) z.W * z.H * 8;
   z.cv = lv_image_create(z.ov);
   lv_image_set_src(z.cv, &z.dsc);
   const int top = (int) (sh * .06f);
-  lv_obj_set_pos(z.cv, (sw - z.W) / 2, top);
+  lv_obj_set_pos(z.cv, (sw - 2 * z.W) / 2, top);
   lv_obj_remove_flag(z.cv, LV_OBJ_FLAG_CLICKABLE);
   z.cap = lv_label_create(z.ov);
-  lv_obj_set_width(z.cap, sw - (int) (160 * z.k));
-  lv_obj_set_pos(z.cap, (int) (80 * z.k), top + z.H + (int) (6 * z.k));
+  lv_obj_set_width(z.cap, sw - (int) (160 * kd));
+  lv_obj_set_pos(z.cap, (int) (80 * kd), top + 2 * z.H + (int) (6 * kd));
   lv_label_set_long_mode(z.cap, LV_LABEL_LONG_WRAP);
   lv_obj_set_style_text_align(z.cap, LV_TEXT_ALIGN_CENTER, 0);
   lv_obj_set_style_text_color(z.cap, lv_color_hex(0xCDD7FF), 0);

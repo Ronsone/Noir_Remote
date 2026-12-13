@@ -63,9 +63,14 @@ def players(hass: HomeAssistant) -> list[str]:
 
 
 def art_id(st) -> str:
-    """The cover of a media player as a picture id ("" = none) - also for the Now playing tile on Home."""
-    pic = st.attributes.get("entity_picture") or ""
-    return _remember("ent", st.entity_id, st.entity_id + "|" + pic) if pic else ""
+    """The cover of a media player as a picture id ("" = none) - also for the Now playing tile on Home. The song is part
+    of the id: a player whose picture address stays the same for every song still gets each song's own cover."""
+    a = st.attributes
+    pic = a.get("entity_picture") or ""
+    if not pic:
+        return ""
+    song = "|".join(str(a.get(x) or "") for x in ("media_title", "media_artist", "media_album_name"))
+    return _remember("ent", st.entity_id, st.entity_id + "|" + pic + "|" + song)
 
 
 async def view(hass: HomeAssistant, key: str) -> dict:
@@ -119,13 +124,12 @@ def _now_playing(hass: HomeAssistant, entity: str) -> dict | None:
         except TypeError:
             pass
     vol = a.get("volume_level")
-    pic = a.get("entity_picture") or ""
     return {"t": str(a.get("media_title") or "")[:60], "a": str(a.get("media_artist") or a.get("media_album_name") or "")[:50],
             "st": st.state, "pos": round(float(pos), 1) if isinstance(pos, (int, float)) else -1,
             "dur": round(float(a["media_duration"]), 1) if isinstance(a.get("media_duration"), (int, float)) else -1,
             "vol": round(vol * 100) if isinstance(vol, (int, float)) else -1,
             "sh": 1 if a.get("shuffle") else 0, "rp": str(a.get("repeat") or "off"),
-            "art": _remember("ent", entity, entity + "|" + pic) if pic else ""}
+            "art": art_id(st)}
 
 
 async def _library(hass: HomeAssistant, kind: str) -> list:
