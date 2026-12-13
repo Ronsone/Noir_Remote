@@ -86,7 +86,7 @@ static const char *LAMPS = "Woonkamer=light.woonkamer|Eettafel=light.eettafel|Ke
 static const char *LAMPS_EN = "Living room=light.woonkamer|Dining table=light.eettafel|Kitchen=light.keuken|Hall=switch.gang";
 
 static JsonDocument g_home, g_scenes;
-static bool g_demo = false, g_grid = false;
+static bool g_demo = false, g_grid = false, g_spat = false;
 static int g_w = 240, g_h = 320, g_hh = -1, g_mm = 0;
 
 // ---------------------------------------------------------------- Home Assistant
@@ -641,11 +641,32 @@ static void demo_cb(lv_timer_t *tm) {
   step++;
 }
 
+// --spat: Spat (the voice assistant's face, core/spat.h) through one conversation, a frame every 80 ms
+// (spat-000.bmp ...): listening, thinking, talking, happy, then once sad
+static void spat_cb(lv_timer_t *tm) {
+  static int f = 0;
+  const float dt = 0.08f, T = f * dt;
+  spat::s().manual = true;
+  auto at = [&](float t) { return f == (int) lroundf(t / dt); };
+  if (f == 0) voice_show(1, false);
+  if (at(2.4f)) { spat::heard("Heb ik morgen afspraken?"); voice_show(2, false); }
+  if (at(4.8f)) { spat::reply("Ja! Morgen om 10:00 de tandarts. Zal ik je om 9 uur even porren?"); voice_show(3, false); }
+  if (at(9.6f)) voice_show(0, false);   // done: happy, then gone
+  if (at(11.6f)) { voice_show(1, false); voice_show(4, false); }   // something went wrong
+  if (at(13.0f)) voice_show(0, false);
+  if (T >= 14.0f) { lv_timer_delete(tm); std::exit(0); }
+  spat::step(dt);
+  char fn[32];
+  std::snprintf(fn, sizeof fn, "spat-%03d.bmp", f++);
+  screenshot(fn);
+}
+
 int main(int argc, char **argv) {
   for (int i = 1; i < argc; i++) {
     if (!strcmp(argv[i], "--demo")) g_demo = true;
     if (!strcmp(argv[i], "--en")) english() = true;   // English screens
     if (!strcmp(argv[i], "--grid")) g_grid = true;
+    if (!strcmp(argv[i], "--spat")) g_spat = true;   // Spat through one conversation (frames)
     if (!strcmp(argv[i], "--size") && i + 1 < argc) std::sscanf(argv[++i], "%dx%d", &g_w, &g_h);
     if (!strcmp(argv[i], "--clock") && i + 1 < argc) std::sscanf(argv[++i], "%d:%d", &g_hh, &g_mm);
   }
@@ -731,6 +752,7 @@ int main(int argc, char **argv) {
   }, 300, nullptr);
   clock_cb(nullptr);
   if (g_demo) lv_timer_create(demo_cb, 400, nullptr);
+  if (g_spat) lv_timer_create(spat_cb, 1, nullptr);
   std::printf("NOIR simulator: mouse = finger, arrows/Enter/Backspace = D-pad/OK/Back, H = Home,\n"
               "space = play/pause, +/-/M = volume, P = screenshot, Q = quit.\n");
 #ifdef __EMSCRIPTEN__

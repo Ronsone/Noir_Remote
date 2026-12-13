@@ -18,6 +18,7 @@
 #include "freertos/task.h"
 #endif
 #include "mdi_icons.h"   // mdi:name -> glyph (next to this header)
+#include "spat.h"        // Spat, the face of the voice assistant (wall panel)
 
 namespace noir {
 
@@ -964,6 +965,13 @@ inline bool info_refresh(const std::vector<std::string> &changed = {}) {
 }
 
 // A cover arrived (module Pictures): redraw the Now playing tiles that wait for one
+// Voice (core/voice.yaml): Spat shows what the assistant does - 1 listening, 2 thinking, 3 talking, 4 error, 0 done
+inline void voice_show(int phase, bool muted) {
+  (void) muted;
+  const Fonts &f = st().fonts;
+  spat::mood(phase, f.f20 != nullptr ? f.f20 : f.f16);
+}
+
 inline void media_art_ready() {
   std::vector<std::string> e;
   for (const auto &kv : info::media()) if (!kv.second.art.empty()) e.push_back(kv.first);
