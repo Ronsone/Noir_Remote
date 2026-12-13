@@ -10,6 +10,7 @@
 #include <string>
 #include <vector>
 #include <cmath>
+#include <cstring>
 #ifdef ESP_PLATFORM
 #include "esp_heap_caps.h"
 #include "esp_http_client.h"
@@ -143,6 +144,45 @@ inline int &tv_now() { static int i = -1; return i; }   // the source the TV scr
 inline std::vector<TvApp> &tv_apps() { static std::vector<TvApp> a; return a; }
 inline std::map<std::string, const void *> &logos() { static std::map<std::string, const void *> m; return m; }
 inline const void *logo_src(const std::string &k) { auto it = logos().find(k); return it == logos().end() ? nullptr : it->second; }
+// A logo to draw scaled: LVGL's scaling of the firmware's RGB565A8 logos came out as stripes on the remote (photo
+// 2026-12-07, the big logo on the TV source screen; the simulator's ARGB8888 logos were fine). So a scaled logo is
+// converted once to ARGB8888 (B G R A in memory) in PSRAM; drawn at its own size the original is used.
+inline const void *logo_scalable(const std::string &k) {
+#ifndef ESP_PLATFORM
+  return logo_src(k);   // the simulator's logos are ARGB8888 already
+#else
+  static std::map<std::string, lv_image_dsc_t *> done;
+  auto hit = done.find(k);
+  if (hit != done.end()) return hit->second;
+  const auto *s = (const lv_image_dsc_t *) logo_src(k);
+  if (s == nullptr || s->header.cf != LV_COLOR_FORMAT_RGB565A8) return s;   // anything else scales fine as it is
+  const uint32_t w = s->header.w, h = s->header.h, st = s->header.stride ? s->header.stride : w * 2;
+  auto *px = (uint8_t *) heap_caps_malloc(w * h * 4, MALLOC_CAP_SPIRAM);
+  auto *d = (lv_image_dsc_t *) heap_caps_calloc(1, sizeof(lv_image_dsc_t), MALLOC_CAP_SPIRAM);
+  if (px == nullptr || d == nullptr) { heap_caps_free(px); heap_caps_free(d); return s; }
+  const uint8_t *alpha = s->data + st * h;   // the alpha plane follows the colour plane, w bytes per row
+  for (uint32_t y = 0; y < h; y++)
+    for (uint32_t x = 0; x < w; x++) {
+      uint16_t c;
+      memcpy(&c, s->data + y * st + x * 2, 2);
+      uint8_t *o = px + (y * w + x) * 4;
+      const uint8_t r = (c >> 11) & 0x1F, g = (c >> 5) & 0x3F, b = c & 0x1F;
+      o[0] = (uint8_t) ((b << 3) | (b >> 2));
+      o[1] = (uint8_t) ((g << 2) | (g >> 4));
+      o[2] = (uint8_t) ((r << 3) | (r >> 2));
+      o[3] = alpha[y * w + x];
+    }
+  d->header.magic = LV_IMAGE_HEADER_MAGIC;
+  d->header.cf = LV_COLOR_FORMAT_ARGB8888;
+  d->header.w = w;
+  d->header.h = h;
+  d->header.stride = w * 4;
+  d->data = px;
+  d->data_size = w * h * 4;
+  done[k] = d;
+  return d;
+#endif
+}
 struct ImageSet {
   const void *wall{nullptr}, *tv{nullptr}, *audio{nullptr}, *light{nullptr}, *scenes{nullptr};
 };
@@ -2176,7 +2216,7 @@ inline void tvnow_fill() {
     lv_image_set_src(im, art);
   } else if (a != nullptr && logo_src(a->logo) != nullptr) {
     lv_obj_t *im = lv_image_create(body);
-    lv_image_set_src(im, logo_src(a->logo));
+    lv_image_set_src(im, img_transform_ok() ? logo_scalable(a->logo) : logo_src(a->logo));
     if (img_transform_ok()) lv_image_set_scale(im, (uint32_t) lroundf(256 * 2.0f * lay().u));   // the logo twice as big
     lv_obj_set_pos(im, sc(W / 2) - sc(24), sc(22 + vh / 2) - sc(24));
     lv_obj_remove_flag(im, LV_OBJ_FLAG_CLICKABLE);
@@ -2255,7 +2295,7 @@ inline void tv_build(lv_obj_t *layer_obj, const Fonts &f, const ImageSet &bl) {
     const void *lg = logo_src(apps[i].logo);
     if (lg != nullptr) {
       lv_obj_t *im = lv_image_create(b);
-      lv_image_set_src(im, lg);
+      lv_image_set_src(im, lay().u != 1.0f && img_transform_ok() ? logo_scalable(apps[i].logo) : lg);
       img_scale(im);
       lv_obj_align(im, LV_ALIGN_TOP_MID, 0, sc(12));
       lv_obj_remove_flag(im, LV_OBJ_FLAG_CLICKABLE);

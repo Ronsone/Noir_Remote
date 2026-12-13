@@ -66,7 +66,9 @@ void ILI9341I80Display::setup() {
   } else if (this->enable_pin_ != nullptr) {
     this->enable_pin_->pin_mode(gpio::FLAG_OUTPUT);
     this->enable_pin_->digital_write(true);   // inactive (HIGH) - rail off
-    delay(50);
+    // 500 ms, was 50 (2026-12-07): the panel had got stuck white; restarts and flashes (50 ms off) did not bring it back,
+    // only taking the battery out did - the panel's capacitors kept it powered through 50 ms.
+    delay(500);
     this->enable_pin_->digital_write(false);  // active (LOW) - rail on
     // 300ms matches the firmware's TOUCH_POWER_ON_SETTLE_MS. This same rail
     // also feeds the TCA8418 keypad and LIS3DH on the shared I2C bus, so it
@@ -185,6 +187,7 @@ void ILI9341I80Display::write_init_sequence_() {
 // das Panel lag im Schlafmodus (SLPIN vor dem Tiefschlaf) bzw. hat seit on_boot 1100 Strom, das Datenblatt verlangt dann
 // 5 ms; die Beleuchtung ist bis zum fertigen Bild aus. Sparte ~0,4 s bis zum Display.
 uint32_t ILI9341I80Display::warte_ms_() const {
+  if (this->kurz_) return 10;   // reinit(): the panel has power and has settled
   return esp_sleep_get_wakeup_cause() != ESP_SLEEP_WAKEUP_UNDEFINED ? 10 : 150;
 }
 
@@ -370,6 +373,22 @@ void ILI9341I80Display::update() {
   // this used to do, every 16 ms, whether anything had changed or not) is what
   // saturated the parallel bus and tore frames.
   this->do_update_();
+}
+
+// The screen comes on again (backlight off -> on): set the panel up again. A dip in its supply while dark can reset it,
+// and a reset panel shows white (2026-12-07). ~40 ms, before the backlight is up. LVGL draws straight to the panel, so
+// the caller lets LVGL redraw the whole screen afterwards (lv_obj_invalidate).
+void ILI9341I80Display::reinit() {
+  if (this->io_handle_ == nullptr) return;
+  this->wait_trans_();
+  this->kurz_ = true;
+  if (this->reset_pin_ == nullptr) {
+    esp_lcd_panel_io_tx_param(this->io_handle_, ILI9XXX_SWRESET, nullptr, 0);
+    delay(this->warte_ms_());
+  }
+  this->write_init_sequence_();
+  if (this->invert_colors_) esp_lcd_panel_io_tx_param(this->io_handle_, ILI9XXX_INVON, nullptr, 0);
+  this->kurz_ = false;
 }
 
 void ILI9341I80Display::enter_sleep() {

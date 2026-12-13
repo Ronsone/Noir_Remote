@@ -21,6 +21,7 @@ substitutions:
   noir_battery_sensor: "false"
   noir_battery: "-1"
   noir_battery_v: "-1.0f"
+  noir_screen_on: ""
   noir_charging: "false"
   crow_d0: GPIO17
   crow_d1: GPIO16
