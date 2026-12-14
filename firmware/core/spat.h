@@ -48,7 +48,7 @@ struct State {
   // what is moving
   float sx{1}, sy{1}, es{1}, open{1}, lx{0}, ly{0}, tlx{0}, tly{0}, vly{0}, jig{0}, hop{0}, lean{0}, hue{45}, lit{.9f}, blush{0}, amp{0};
   float next_blink{2}, blink{-1}, next_look{1}, look_hold{0}, tipx{0}, tipy{0};
-  float hx[2]{-1.25f, 1.25f}, hy[2]{1.05f, 1.05f}, lift[2]{0, 0}, wave{0}, warm{0};   // ... warm: the yellow glow of an idea (thinking)   // hands (globe radii from its centre), feet up, a wave
+  float hx[2]{-1.25f, 1.25f}, hy[2]{1.05f, 1.05f}, lift[2]{0, 0}, wave{0}, warm{0}, gr{255}, gg{255}, gb{255};   // ... warm: the yellow glow of an idea (thinking)   // hands (globe radii from its centre), feet up, a wave
   Part parts[48];
   int np{0};
   Rect prev{0, 0, 0, 0}, cur{0, 0, 0, 0};
@@ -265,7 +265,22 @@ inline void update(float dt) {
     }
   }
 
-  z.warm += ((z.mood == THINK ? 1.0f : 0.0f) - z.warm) * (1 - expf(-dt * 3));
+  // the light inside matches the mood: blue ears, a yellow idea, mint words, golden joy, a cold blue sadness
+  {
+    uint32_t c = 0xFFFFFF; float w = 0;
+    switch (z.mood) {
+      case LISTEN: c = 0x4FB6FF; w = .75f; break;
+      case THINK: c = 0xFFD23A; w = 1; break;
+      case TALK: c = 0x5CF2C4; w = .55f + .45f * z.amp; break;
+      case HAPPY: c = 0xFF9E2C; w = 1; break;
+      case SAD: c = 0x6A72FF; w = .7f; break;
+      default: break;
+    }
+    const float e = 1 - expf(-dt * 3);
+    const Col t = rgb(c);
+    z.warm += (w - z.warm) * e;
+    z.gr += (t.r - z.gr) * e; z.gg += (t.g - z.gg) * e; z.gb += (t.b - z.gb) * e;
+  }
   // ink flies off when it talks hard or jumps for joy (it is called Spat)
   if ((z.mood == TALK && z.amp > .75f && rnd(0, 1) < dt * 4) || (z.mood == HAPPY && rnd(0, 1) < dt * 5)) {
     const float a = rnd(-2.4f, -.7f);
@@ -289,11 +304,11 @@ inline void update(float dt) {
 }
 
 // ---- drawing one frame -----------------------------------------------------------------------------------------
-// ink on the black: everything is white ink, the glass is black; only an idea glows yellow
+// ink on the black: everything is white ink, the glass is black; the light inside takes the colour of the mood
 inline Col ink() { return rgb(0xF2F2EE); }
-inline Col warmcol(float l) {   // white light -> yellow while it thinks
+inline Col warmcol(float l) {   // white light -> the mood colour
   const State &z = s();
-  const Col w = rgb(0xFFFFFF), y = rgb(0xFFD23A);
+  const Col w = rgb(0xFFFFFF), y = {z.gr, z.gg, z.gb};
   return {(w.r + (y.r - w.r) * z.warm) * l, (w.g + (y.g - w.g) * z.warm) * l, (w.b + (y.b - w.b) * z.warm) * l};
 }
 // a rubber-hose limb: a soft curve from a to t, bulging to the side sg when it has slack
@@ -430,8 +445,8 @@ inline void render() {
   if (z.mood == LISTEN)
     for (int i = 0; i < 3; i++) {
       const float p = fmodf(z.t * .7f + i / 3.0f, 1), rad = R * 1.25f + R * 1.3f * (1 - p), a = sinf(p * PI_F) * .5f;
-      stroke_arc(cx, cy, rad, -.35f, .35f, 4 * k, W, a);
-      stroke_arc(cx, cy, rad, PI_F - .35f, PI_F + .35f, 4 * k, W, a);
+      stroke_arc(cx, cy, rad, -.35f, .35f, 4 * k, glow, a);
+      stroke_arc(cx, cy, rad, PI_F - .35f, PI_F + .35f, 4 * k, glow, a);
     }
   // happy: rays all around, like a drawn light bulb
   if (z.mood == HAPPY)
@@ -439,7 +454,7 @@ inline void render() {
       const float an = i * (2 * PI_F / 10) + z.t * .8f, pl = .5f + .5f * sinf(z.t * 9 + i * 1.7f);
       const float r1 = Rb * (1.22f + .05f * pl), r2 = Rb * (1.42f + .18f * pl);
       const float p[4] = {cx + cosf(an) * r1, cy + sinf(an) * r1, cx + cosf(an) * r2, cy + sinf(an) * r2};
-      stroke_poly(p, 2, 5 * k, W, .5f + .4f * pl);
+      stroke_poly(p, 2, 5 * k, glow, .5f + .4f * pl);
     }
 
   // the legs and big shoes (behind the bulb)
