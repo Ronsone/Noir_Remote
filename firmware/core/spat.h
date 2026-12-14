@@ -48,7 +48,7 @@ struct State {
   // what is moving
   float sx{1}, sy{1}, es{1}, open{1}, lx{0}, ly{0}, tlx{0}, tly{0}, vly{0}, jig{0}, hop{0}, lean{0}, hue{45}, lit{.9f}, blush{0}, amp{0};
   float next_blink{2}, blink{-1}, next_look{1}, look_hold{0}, tipx{0}, tipy{0};
-  float hx[2]{-1.25f, 1.25f}, hy[2]{1.05f, 1.05f}, lift[2]{0, 0}, wave{0};   // hands (globe radii from its centre), feet up, a wave
+  float hx[2]{-1.25f, 1.25f}, hy[2]{1.05f, 1.05f}, lift[2]{0, 0}, wave{0}, warm{0}, gr{255}, gg{255}, gb{255};   // ... warm: the yellow glow of an idea (thinking)   // hands (globe radii from its centre), feet up, a wave
   Part parts[48];
   int np{0};
   Rect prev{0, 0, 0, 0}, cur{0, 0, 0, 0};
@@ -265,6 +265,28 @@ inline void update(float dt) {
     }
   }
 
+  // the light inside matches the mood: blue ears, a yellow idea, mint words, golden joy, a cold blue sadness
+  {
+    uint32_t c = 0xFFFFFF; float w = 0;
+    switch (z.mood) {
+      case LISTEN: c = 0x4FB6FF; w = .75f; break;
+      case THINK: c = 0xFFD23A; w = 1; break;
+      case TALK: c = 0x5CF2C4; w = .55f + .45f * z.amp; break;
+      case HAPPY: c = 0xFF9E2C; w = 1; break;
+      case SAD: c = 0x6A72FF; w = .7f; break;
+      default: break;
+    }
+    const float e = 1 - expf(-dt * 3);
+    const Col t = rgb(c);
+    z.warm += (w - z.warm) * e;
+    z.gr += (t.r - z.gr) * e; z.gg += (t.g - z.gg) * e; z.gb += (t.b - z.gb) * e;
+  }
+  // ink flies off when it talks hard or jumps for joy (it is called Spat)
+  if ((z.mood == TALK && z.amp > .75f && rnd(0, 1) < dt * 4) || (z.mood == HAPPY && rnd(0, 1) < dt * 5)) {
+    const float a = rnd(-2.4f, -.7f);
+    add(0, z.gx + cosf(a) * z.R * .7f, z.gy - 2.2f * z.R * .85f + sinf(a) * z.R * .7f, cosf(a) * rnd(120, 260) * k, sinf(a) * rnd(160, 320) * k, rnd(3, 6) * k, 3);
+  }
+
   // tears, sparkles, the rest of the bits
   const float cy = z.gy - z.R * z.sy;
   if (z.mood == SAD && rnd(0, 1) < dt * .45f) add(3, z.gx + rnd(-1, 1) * 44 * k * z.sx, cy + z.R * .1f, 0, 30 * k, 4 * k, 1.6f);
@@ -282,53 +304,113 @@ inline void update(float dt) {
 }
 
 // ---- drawing one frame -----------------------------------------------------------------------------------------
+// ink on the black: everything is white ink, the glass is black; the light inside takes the colour of the mood
+inline Col ink() { return rgb(0xF2F2EE); }
+inline Col warmcol(float l) {   // white light -> the mood colour
+  const State &z = s();
+  const Col w = rgb(0xFFFFFF), y = {z.gr, z.gg, z.gb};
+  return {(w.r + (y.r - w.r) * z.warm) * l, (w.g + (y.g - w.g) * z.warm) * l, (w.b + (y.b - w.b) * z.warm) * l};
+}
+// a rubber-hose limb: a soft curve from a to t, bulging to the side sg when it has slack
+inline void hose(float ax, float ay, float tx, float ty, float len, float sg, float w, const Col &c, float &ex, float &ey) {
+  float dx = tx - ax, dy = ty - ay, d = sqrtf(dx * dx + dy * dy);
+  if (d > len) { tx = ax + dx / d * len; ty = ay + dy / d * len; dx = tx - ax; dy = ty - ay; d = len; }
+  if (d < 1e-3f) d = 1e-3f;
+  float px = -dy / d, py = dx / d;
+  if (px * sg < 0) { px = -px; py = -py; }
+  const float b = sqrtf(fmaxf(0, len * len - d * d)) * .45f;
+  const float cx = (ax + tx) / 2 + px * b, cy = (ay + ty) / 2 + py * b;
+  float p[2 * 9];
+  for (int i = 0; i < 9; i++) {
+    const float u = i / 8.0f, v = 1 - u;
+    p[2 * i] = v * v * ax + 2 * u * v * cx + u * u * tx;
+    p[2 * i + 1] = v * v * ay + 2 * u * v * cy + u * u * ty;
+  }
+  stroke_poly(p, 9, w, c, 1);
+  ex = tx; ey = ty;
+}
+
 inline void draw_eye(float x, float y, int sgn) {
   State &z = s();
   const float k = z.k, es = z.es;
-  const Col white = rgb(0x2A1405), glow = rgb(0x2A1405);   // dark on the bright glass
-  const float ga = 0, gw = 6 * k;
-  if (z.mood == HAPPY) { stroke_arc(x, y + 8 * k, 15 * k, PI_F * 1.12f, PI_F * 1.88f, 8 * k, white, 1, &glow, ga, gw); return; }
-  if (z.mood == THINK) {
-    float p[2 * 26];
-    const float rot = z.t * 4 * sgn;
-    for (int i = 0; i < 26; i++) { const float a = i * (PI_F * 3.6f / 25), r = (2 + a * 1.75f) * k; p[2 * i] = x + cosf(a + rot) * r; p[2 * i + 1] = y + sinf(a + rot) * r; }
-    stroke_poly(p, 26, 4.5f * k, white, 1, &glow, ga, gw);
-    return;
+  const Col w = ink(), blk = rgb(0x000000);
+  if (z.mood == HAPPY) { stroke_arc(x, y + 8 * k, 14 * k, PI_F * 1.12f, PI_F * 1.88f, 7 * k, w, 1); return; }
+  float rx = 22 * k * es, ry = 25 * k * es * z.open;
+  if (z.mood == THINK && sgn < 0) ry *= .62f;   // one eye squints
+  // the drip under the eye (long tears when sad)
+  if (z.mood == SAD) {   // tears run like ink
+    const float dl = (14 + 12 * fmodf(z.t * .4f + (sgn > 0 ? .5f : 0), 1)) * k;
+    const float dx = x + sgn * 5 * k, d0 = y + 25 * k * es * .7f;
+    const float dp[4] = {dx, d0, dx, d0 + 8 * k + dl};
+    stroke_poly(dp, 2, 3.6f * k, w, 1);
+    ellipse(dx, d0 + 8 * k + dl, 3.8f * k, 4.6f * k, w, 1);
   }
-  const float stretch = clampf(fabsf(z.vly) * .04f, 0, .3f);
-  const float rx = 15 * k * es * (1 - stretch * .5f), ry = 21 * k * es * (1 + stretch) * z.open;
-  if (z.open < .18f) { const float p[4] = {x - 13 * k, y, x + 13 * k, y}; stroke_poly(p, 2, 5 * k, white, 1, &glow, ga, gw); return; }
-  if (z.mood == SAD) {   // droopy lids: the eye cut by a sloping line, low on the outside
-    const float ax = x - 30 * k, ay = y - (sgn > 0 ? 14 : 4) * k, bx = x + 30 * k, by = y - (sgn > 0 ? 4 : 14) * k;
-    float nx = by - ay, ny = -(bx - ax);   // normal of the line, pointing up
+  if (z.open < .18f) { const float p[4] = {x - 15 * k, y, x + 15 * k, y}; stroke_poly(p, 2, 5 * k, w, 1); return; }
+  // the blot: a round splash, a little ragged
+  const float ph = sgn * 1.3f;
+  auto blot = [&](float px, float py) {
+    const float u = (px - x) / rx, v = (py - y) / ry, l = sqrtf(u * u + v * v);
+    const float th = fast_atan2(v, u), r = 1 + .035f * sinf(3 * th + ph) + .02f * sinf(5 * th - ph * 2);
+    return (l - r) * fminf(rx, ry);
+  };
+  if (z.mood == SAD) {   // droopy lids: the splash cut by a sloping line, low on the outside
+    const float ax = x - 30 * k, ay = y - (sgn > 0 ? 12 : 3) * k, bx = x + 30 * k, by = y - (sgn > 0 ? 3 : 12) * k;
+    float nx = by - ay, ny = -(bx - ax);
     const float l = sqrtf(nx * nx + ny * ny); nx /= l; ny /= l;
     if (ny > 0) { nx = -nx; ny = -ny; }
-    shape(x - rx, y - ry, x + rx, y + ry, [&](float px, float py) {
-      return fmaxf(d_ellipse(px, py, x, y, rx, ry), (px - ax) * nx + (py - ay) * ny);
-    }, &white, 1, &glow, ga, gw);
-    return;
+    shape(x - rx * 1.2f, y - ry * 1.2f, x + rx * 1.2f, y + ry * 1.2f, [&](float px, float py) { return fmaxf(blot(px, py), (px - ax) * nx + (py - ay) * ny); }, &w, 1, nullptr, 0, 8);
+  } else {
+    shape(x - rx * 1.2f, y - ry * 1.2f, x + rx * 1.2f, y + ry * 1.2f, blot, &w, 1, nullptr, 0, 8);
   }
-  ellipse(x, y, rx, ry, white, 1, &glow, ga, gw);
-  const Col shine = rgb(0xFFFFFF);
-  ellipse(x - 5 * k * es, y - ry * .42f, 4.5f * k * es, 4.5f * k * es, shine, 1);
-  ellipse(x + 4 * k * es, y + ry * .3f, 2 * k * es, 2 * k * es, shine, .8f);
+  // the pupil looks around
+  const float pr = (z.mood == SAD ? 12 : z.mood == LISTEN ? 9 : 10.5f) * k * es;   // big round pupils: cute
+  const float px = x + z.lx * 6 * k, py = y + z.ly * 6 * k + (z.mood == SAD ? 3 * k : 2 * k);
+  ellipse(px, py, pr, fminf(pr * 1.08f, ry * .82f), blk, 1);
+  ellipse(px - pr * .38f, py - pr * .42f, pr * .34f, pr * .34f, w, 1);   // the sparkle
+  ellipse(px + pr * .35f, py + pr * .35f, pr * .14f, pr * .14f, w, 1);
+}
+inline void draw_brow(float x, float y, int sgn) {   // y: the eye's centre
+  State &z = s();
+  const float k = z.k, by = y - 25 * k * z.es - 9 * k;
+  float lift = 0, in = 0, out = 0;   // up, inner end up, outer end up (k)
+  switch (z.mood) {   // only when they say something: a soft face without them
+    case LISTEN: lift = 5; break;
+    case THINK: if (sgn > 0) { lift = 7; in = -2; } else return; break;
+    case SAD: in = 6; out = -2; break;
+    default: return;
+  }
+  const float ix = x - sgn * 9 * k, ox = x + sgn * 9 * k;
+  const float p[6] = {ix, by - (lift + in) * k, x, by - (lift + 2.5f) * k, ox, by - (lift + out) * k};
+  stroke_poly(p, 3, 4 * k, ink(), 1);
 }
 
 inline void draw_mouth(float x, float y) {
   State &z = s();
-  const float k = z.k, my = y + 32 * k;
-  const Col dark = rgb(0x2A1405), light = rgb(0x2A1405);
+  const float k = z.k, my = y + 30 * k;
+  const Col w = ink(), blk = rgb(0x000000), tongue = rgb(0x9A9A96);
   switch (z.mood) {
-    case TALK: ellipse(x, my + 2 * k, (9 + z.amp * 5) * k, (2 + z.amp * 13) * k, dark, 1, nullptr, 0, 8, &light, .75f, 2 * k); break;
-    case HAPPY: {
-      const float cx = x, cy = my - 6 * k, r = 14 * k;
-      shape(cx - r, cy, cx + r, cy + r, [&](float px, float py) { return fmaxf(hypotf(px - cx, py - cy) - r, cy - py); }, &dark, 1, nullptr, 0, 8, &light, .75f, 2.5f * k);
+    case TALK: {
+      const float rx = (8 + z.amp * 3) * k, ry = (3 + z.amp * 10) * k;
+      ellipse(x, my + 2 * k, rx, ry, blk, 1, nullptr, 0, 8, &w, 1, 4 * k);
+      if (ry > 7 * k) ellipse(x + 2 * k, my + 2 * k + ry * .45f, rx * .55f, ry * .35f, tongue, 1);
       break;
     }
-    case SAD: stroke_arc(x, my + 12 * k, 10 * k, PI_F * 1.15f, PI_F * 1.85f, 3.5f * k, light, .75f); break;
-    case THINK: { const float p[4] = {x - 6 * k, my + 1 * k, x + 10 * k, my - 2 * k}; stroke_poly(p, 2, 3.5f * k, light, .75f); break; }
-    case LISTEN: ellipse(x, my, 5 * k, 6 * k, dark, 1, nullptr, 0, 8, &light, .75f, 2 * k); break;
-    default: stroke_arc(x, my - 6 * k, 9 * k, PI_F * .15f, PI_F * .85f, 3.5f * k, light, .75f);
+    case HAPPY: {   // a big grin
+      const float cx = x, cy = my - 8 * k, r = 14 * k;
+      shape(cx - r, cy, cx + r, cy + r, [&](float px, float py) { return fmaxf(hypotf(px - cx, py - cy) - r, cy - py); }, &w, 1, nullptr, 0, 8);
+      shape(cx - r, cy, cx + r, cy + r, [&](float px, float py) { return fmaxf(hypotf(px - cx, py - cy) - (r - 4 * k), cy + 4 * k - py); }, &blk, 1, nullptr, 0, 8);
+      ellipse(cx + 3 * k, cy + r * .72f, r * .42f, r * .2f, tongue, 1);
+      break;
+    }
+    case SAD: stroke_arc(x, my + 10 * k, 8 * k, PI_F * 1.15f, PI_F * 1.85f, 4 * k, w, 1); break;
+    case THINK: {
+      float p[10];
+      for (int i = 0; i < 5; i++) { p[2 * i] = x - 6 * k + i * 5 * k; p[2 * i + 1] = my + sinf(i * 1.9f + z.t * 3) * 2.5f * k - i * 1.2f * k; }
+      stroke_poly(p, 5, 4 * k, w, 1);
+      break;
+    }
+    case LISTEN: ellipse(x, my, 6 * k, 7 * k, blk, 1, nullptr, 0, 8, &w, 1, 3.5f * k); break;
+    default: stroke_arc(x, my - 5 * k, 7 * k, PI_F * .15f, PI_F * .85f, 4 * k, w, 1);   // a small smile
   }
 }
 
@@ -337,173 +419,185 @@ inline void render() {
   // wipe what the last frame drew
   for (int y = z.prev.y0; y < z.prev.y1; y++) memset(z.buf + y * z.W + z.prev.x0, 0, (size_t) (z.prev.x1 - z.prev.x0) * 2);
   z.cur = {0, 0, 0, 0};
-  const float k = z.k, R = z.R, h = z.hue, L = z.lit;
-  const float q = z.mood == HAPPY ? (1 - fabsf(sinf(z.st * 7))) * .1f : 0;
+  const float k = z.k, R = z.R, L = z.lit;
+  const float q = z.mood == HAPPY ? (1 - fabsf(sinf(z.st * 7))) * .12f : 0;   // squash when it lands
   const float sx = z.sx * (1 + q * .8f), sy = z.sy * (1 - q);
   const float gy = z.gy, Rb = R * .85f;   // the floor, the radius of the glass globe
+  const Col W = ink();
   // the lamp sways, leans into what it hears, bobs with its breath and its words
   const float lean = sinf(z.t * 1.3f) * .05f + (z.mood == LISTEN ? .14f : 0) + (z.mood == THINK ? .08f * sinf(z.t * .9f) : 0) +
                      (z.mood == TALK ? sinf(z.t * 2.1f) * .07f : 0) + z.jig * .12f * sinf(z.t * 18) - z.lx * .05f;
-  const float bob = sinf(z.t * 2.2f) * 3 * k + (z.mood == TALK ? z.amp * 7 * k : 0) + (z.mood == SAD ? Rb * .1f : 0);
-  const float cx = z.gx + lean * Rb * 1.6f, cy = gy - 2.2f * Rb + bob - z.hop;
+  const float bob = sinf(z.t * 2.2f) * 3 * k + (z.mood == TALK ? z.amp * 9 * k : 0) + (z.mood == SAD ? Rb * .1f : 0);
+  const float cx = z.gx + lean * Rb * 1.6f, cy = gy - 2.25f * Rb + bob - z.hop;
+  const Col glow = warmcol(1);
 
-  // the glow on the floor
+  // a little ink puddle and the shadow on the floor
   {
-    const Col c = hsl(h, 1, .55f);
-    const float rx = R * 1.3f * sx, ry = 16 * k, a0 = .28f * L * (1 - z.hop / (80 * k));
+    const float rx = Rb * 1.15f, ry = 10 * k, a0 = .16f * (1 - z.hop / (90 * k));
     int ax, ay, bx, by;
-    if (box(cx - rx, gy + 4 * k - ry, cx + rx, gy + 4 * k + ry, ax, ay, bx, by))
+    if (box(z.gx - rx, gy + 2 * k - ry, z.gx + rx, gy + 2 * k + ry, ax, ay, bx, by))
       for (int y = ay; y < by; y++) for (int x = ax; x < bx; x++) {
-        const float u = (x + .5f - cx) / rx, v = (y + .5f - gy - 4 * k) / ry, e = sqrtf(u * u + v * v);
-        if (e < 1) blend(x, y, c, a0 * (1 - e));
+        const float u = (x + .5f - z.gx) / rx, v = (y + .5f - gy - 2 * k) / ry, e = sqrtf(u * u + v * v);
+        if (e < 1) blend(x, y, W, a0 * (1 - e * e));
       }
   }
   // listening: sound coming in from both sides
-  if (z.mood == LISTEN) {
-    const Col c = hsl(h, 1, .7f);
+  if (z.mood == LISTEN)
     for (int i = 0; i < 3; i++) {
-      const float p = fmodf(z.t * .7f + i / 3.0f, 1), rad = R * 1.25f + R * 1.3f * (1 - p), a = sinf(p * PI_F) * .45f;
-      stroke_arc(cx, cy, rad, -.35f, .35f, 4 * k, c, a);
-      stroke_arc(cx, cy, rad, PI_F - .35f, PI_F + .35f, 4 * k, c, a);
+      const float p = fmodf(z.t * .7f + i / 3.0f, 1), rad = R * 1.25f + R * 1.3f * (1 - p), a = sinf(p * PI_F) * .5f;
+      stroke_arc(cx, cy, rad, -.35f, .35f, 4 * k, glow, a);
+      stroke_arc(cx, cy, rad, PI_F - .35f, PI_F + .35f, 4 * k, glow, a);
     }
-  }
-
-  // happy: rays all around
-  if (z.mood == HAPPY) {
-    const Col c = hsl(h + 8, 1, .75f);
+  // happy: rays all around, like a drawn light bulb
+  if (z.mood == HAPPY)
     for (int i = 0; i < 10; i++) {
       const float an = i * (2 * PI_F / 10) + z.t * .8f, pl = .5f + .5f * sinf(z.t * 9 + i * 1.7f);
       const float r1 = Rb * (1.22f + .05f * pl), r2 = Rb * (1.42f + .18f * pl);
       const float p[4] = {cx + cosf(an) * r1, cy + sinf(an) * r1, cx + cosf(an) * r2, cy + sinf(an) * r2};
-      stroke_poly(p, 2, 5 * k, c, .35f + .4f * pl);
+      stroke_poly(p, 2, 5 * k, glow, .5f + .4f * pl);
     }
-  }
 
-  const Col brass = rgb(0xC9A15C), brass_d = rgb(0x8C6A38), limb = rgb(0xB89050), cream = rgb(0xF6EEDF), shoe = rgb(0xE0574C);
-  // two-bone limb from a to the target: the joint bends to the side sg; returns the end it reached
-  auto bone = [&](float ax, float ay, float tx, float ty, float l1, float l2, float sg, float w, const Col &c, float &ex, float &ey) {
-    float dx = tx - ax, dy = ty - ay, d = sqrtf(dx * dx + dy * dy);
-    const float dm = (l1 + l2) * .999f;
-    if (d > dm) { tx = ax + dx / d * dm; ty = ay + dy / d * dm; dx = tx - ax; dy = ty - ay; d = dm; }
-    if (d < 1e-3f) d = 1e-3f;
-    const float base = atan2f(dy, dx), off = acosf(clampf((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1));
-    float jx = ax + l1 * cosf(base + off), jy = ay + l1 * sinf(base + off);
-    const float jx2 = ax + l1 * cosf(base - off), jy2 = ay + l1 * sinf(base - off);
-    if ((jx2 - ax) * sg > (jx - ax) * sg) { jx = jx2; jy = jy2; }
-    const float p[6] = {ax, ay, jx, jy, tx, ty};
-    stroke_poly(p, 3, w, c, 1);
-    ex = tx; ey = ty;
-  };
-
-  // the legs and shoes (behind the base)
-  const float hipy = cy + 1.52f * Rb, footy = gy - 6 * k;
+  // the legs and big shoes (behind the bulb)
+  const float hipy = cy + 1.62f * Rb, footy = gy - 7 * k;
   for (int i = 0; i < 2; i++) {
     const float sg = i == 0 ? -1.0f : 1.0f;
-    const float fx = z.gx + sg * Rb * (z.mood == SAD ? .22f : .36f) + lean * Rb * .3f, fy = footy - z.lift[i] - z.hop * .55f;
+    const float fx = z.gx + sg * Rb * (z.mood == SAD ? .22f : .38f) + lean * Rb * .3f, fy = footy - z.lift[i] - z.hop * .55f;
     float ex, ey;
-    bone(cx + sg * Rb * .15f, hipy, fx, fy, Rb * .38f, Rb * .38f, sg, 9 * k, limb, ex, ey);
-    ellipse(ex + sg * 6 * k, ey + 1 * k, 15 * k, 8 * k, shoe, 1);
-    ellipse(ex + sg * 2 * k, ey - 3 * k, 6 * k, 2.5f * k, rgb(0xFFB3A8), .6f);
+    hose(cx + sg * Rb * .12f, hipy, fx, fy, Rb * .78f, sg, 8.5f * k, W, ex, ey);
+    ellipse(ex + sg * 8 * k, ey + 1 * k, 19 * k, 10 * k, W, 1);
+    const float sole[4] = {ex - 9 * k + sg * 8 * k, ey + 5 * k, ex + 9 * k + sg * 8 * k, ey + 5 * k};
+    stroke_poly(sole, 2, 2 * k, rgb(0x000000), 1);
+    ellipse(ex + sg * 4 * k, ey - 4 * k, 4 * k, 2.5f * k, rgb(0x000000), 1);   // a lace hole
   }
-  // the screw base under the globe: brass with grooves, a dark tip
+
+  // the bulb: black glass with a thick white edge, a white screw base; light from the filament inside
   {
-    const float bcx = cx, bcy = cy + 1.1f * Rb, hw = .31f * Rb, hh = .3f * Rb;
-    shape(bcx - hw, bcy - hh, bcx + hw, bcy + hh, [&](float px, float py) {
-      const float qx = fabsf(px - bcx) - (hw - 6 * k), qy = fabsf(py - bcy) - (hh - 6 * k);
-      return hypotf(fmaxf(qx, 0), fmaxf(qy, 0)) + fminf(fmaxf(qx, qy), 0) - 6 * k;
-    }, &brass, 1, nullptr, 0, 8);
-    for (int g = 0; g < 3; g++) {
-      const float yy = bcy - hh * .2f + g * hh * .38f;
-      const float p[4] = {bcx - hw + 3 * k, yy - 3 * k, bcx + hw - 3 * k, yy + 3 * k};
-      stroke_poly(p, 2, 3 * k, brass_d, .9f);
-    }
-    const float hl[4] = {bcx - hw * .55f, bcy - hh * .3f, bcx - hw * .55f, bcy + hh * .75f};
-    stroke_poly(hl, 2, 4 * k, rgb(0xF1D9A0), .55f);
-    ellipse(bcx, bcy + hh + 5 * k, hw * .45f, 8 * k, rgb(0x4A3A28), 1);
-  }
-  // the glass globe: warm light, brighter in the middle, a soft halo
-  {
-    const float rx = Rb * sx, ry = Rb * sy;
-    const Col halo = hsl(h, 1, .55f), rim = hsl(h + 5, 1, .85f);
-    Col grad[32];
-    for (int i = 0; i < 32; i++) {
-      const float g = i / 31.0f;
-      const Col a = hsl(h + 8, 1, fminf(.93f, .84f * L + .05f)), b = hsl(h - 4, .95f, .52f * L);
-      grad[i] = {a.r + (b.r - a.r) * g, a.g + (b.g - a.g) * g, a.b + (b.b - a.b) * g};
-    }
-    const float gw = 20 * k * (.6f + .5f * L), ga = .55f * fminf(1.2f, L), pad = gw * 3.2f;
-    const float hx = cx - rx * .25f, hy = cy - ry * .2f, gl = 1 / (Rb * 1.3f), m = fminf(sx, sy);
+    const float ow = 5.5f * k, sm = 14 * k;
+    const float g1 = cy + .5f * Rb, g2 = cy + 1.12f * Rb, b2 = cy + 1.52f * Rb, t2 = cy + 1.64f * Rb;
+    const Col glass = rgb(0x0B0B0D), blk = rgb(0x000000);
+    const float fcy = cy + .5f * Rb, inten = .18f + .38f * L * (.6f + .4f * z.warm);
+    const float gw = 18 * k, ga = .2f * L + .25f * z.warm, pad = gw * 3;
+    auto dist = [&](float px, float py, int &part) {
+      const float X = (px - cx) / sx, Y = (py - cy) / sy, ax = fabsf(px - cx);
+      const float dg = sqrtf(X * X + Y * Y) - Rb;
+      const float tn = clampf((py - g1) / (g2 - g1), 0, 1), hn = Rb * (.62f - .27f * tn);
+      const float dn = fmaxf(ax - hn, fmaxf(g1 - py, py - g2));
+      const float hh = clampf(.5f + .5f * (dn - dg) / sm, 0, 1);
+      const float dglass = dn * (1 - hh) + dg * hh - sm * hh * (1 - hh);   // smooth union: a pear
+      const float ridge = 4.5f * k * (.5f + .5f * sinf((py - g2) / Rb * 2 * PI_F * 3.2f));
+      const float db = fmaxf(ax - (Rb * .36f + ridge), fmaxf(g2 - 2 * k - py, py - b2));
+      const float tw = Rb * .2f * (1 - clampf((py - b2) / (t2 - b2), 0, 1) * .5f);
+      const float dt = fmaxf(ax - tw, fmaxf(b2 - py, py - t2));
+      const float dbase = fminf(db, dt);
+      part = dbase < dglass ? 1 : 0;
+      return fminf(dglass, dbase);
+    };
     int ax, ay, bx, by;
-    if (box(cx - rx - pad, cy - ry - pad, cx + rx + pad, cy + ry + pad, ax, ay, bx, by))
+    if (box(cx - Rb * sx - pad, cy - Rb * sy - pad, cx + Rb * sx + pad, t2 + pad, ax, ay, bx, by))
       for (int y = ay; y < by; y++)
         for (int x = ax; x < bx; x++) {
-          const float X = (x + .5f - cx) / rx, Y = (y + .5f - cy) / ry;
-          const float d = (sqrtf(X * X + Y * Y) - 1) * Rb * m;
+          const float px = x + .5f, py = y + .5f;
+          int part = 0;
+          const float d = dist(px, py, part);
           if (d > pad) continue;
-          if (d > 0) { blend(x, y, halo, ga * glow_of(d, gw)); continue; }
-          int gi = (int) (hypotf(x + .5f - hx, y + .5f - hy) * gl * 31);
-          if (gi > 31) gi = 31;
-          blend(x, y, grad[gi], clampf(.5f - d, 0, 1));
-          if (d > -2.2f * k) blend(x, y, rim, .5f * (1 + d / (2.2f * k)));
+          if (d > 0) {   // the light around it
+            if (part == 0) blend(x, y, glow, ga * glow_of(d, gw));
+            blend(x, y, W, clampf(.5f - d, 0, 1));
+            continue;
+          }
+          if (part == 1) {   // the base: white with black grooves, slanted
+            const float g = sinf(((py - g2) - (px - cx) * .18f) / Rb * 2 * PI_F * 3.2f);
+            blend(x, y, W, 1);
+            if (d < -ow * .5f) blend(x, y, blk, clampf((g - .72f) * 6, 0, 1));   // thin grooves
+            continue;
+          }
+          const float r = hypotf(px - cx, py - fcy) / (Rb * .6f);
+          blend(x, y, glass, 1);
+          blend(x, y, glow, inten * expf(-r * r));
+          if (d > -ow - 1) blend(x, y, W, clampf(d + ow + .5f, 0, 1));   // the edge, soft on the inside too
         }
-    // the filament: a hot little zigzag low in the glass, on two wires
-    const Col hot = hsl(h + 15, 1, .97f), wire = hsl(h - 10, .5f, .35f);
-    const float fy0 = cy + .62f * Rb, fw = .22f * Rb;
-    const float w1[4] = {cx - fw, fy0, cx - fw * .6f, cy + .95f * Rb}, w2[4] = {cx + fw, fy0, cx + fw * .6f, cy + .95f * Rb};
-    stroke_poly(w1, 2, 2.2f * k, wire, .8f);
-    stroke_poly(w2, 2, 2.2f * k, wire, .8f);
+    // ink running down the inside of the glass
+    const float xs[4] = {-.48f, -.18f, .28f, .55f};
+    for (int i = 0; i < 4; i++) {
+      const float xo = xs[i] * Rb, top = cy - sqrtf(fmaxf(0, 1 - xs[i] * xs[i])) * Rb + 7 * k;
+      const float len = Rb * (.08f + .22f * fmodf(z.t * .07f + i * .37f, 1)) * (i == 1 ? .6f : 1);
+      const float wd = (i & 1 ? 3 : 4.5f) * k;
+      const float p[4] = {cx + xo, top, cx + xo, top + len};
+      stroke_poly(p, 2, wd, W, .9f);
+      ellipse(cx + xo, top + len, wd * .75f, wd * .9f, W, .9f);
+    }
+    // the shine: a white curved stroke on the glass
+    stroke_arc(cx, cy, Rb * .8f, PI_F * 1.1f, PI_F * 1.38f, 5 * k, W, .95f);
+    ellipse(cx + cosf(PI_F * 1.48f) * Rb * .8f, cy + sinf(PI_F * 1.48f) * Rb * .8f, 3 * k, 3 * k, W, .95f);
+    // the filament: a white brush zigzag low in the glass on two wires; yellow and hot while it thinks
+    const Col fc = warmcol(1), fg = warmcol(1);
+    const float fy0 = cy + .58f * Rb, fw = .24f * Rb;
+    const float w1[4] = {cx - fw, fy0, cx - fw * .7f, g2}, w2[4] = {cx + fw, fy0, cx + fw * .7f, g2};
+    stroke_poly(w1, 2, 2.5f * k, W, .85f);
+    stroke_poly(w2, 2, 2.5f * k, W, .85f);
     float zz[14];
-    for (int i = 0; i < 7; i++) { zz[2 * i] = cx - fw + i * (2 * fw / 6); zz[2 * i + 1] = fy0 - ((i & 1) ? 9 : 0) * k; }
-    const Col fg = hsl(h + 10, 1, .8f);
-    stroke_poly(zz, 7, 2.8f * k, hot, fminf(1, .4f + .7f * L), &fg, .7f * fminf(1, L), 6 * k);
-    z.tipx = cx; z.tipy = cy - ry;
-    // the shine on the glass
-    const Col wh = rgb(0xFFFFFF);
-    ellipse(cx - rx * .5f, cy - ry * .52f, 22 * k, 10 * k, wh, .45f, nullptr, 0, 8, nullptr, 0, 0, -.7f);
-    ellipse(cx - rx * .2f, cy - ry * .78f, 5 * k, 5 * k, wh, .45f);
+    for (int i = 0; i < 7; i++) { zz[2 * i] = cx - fw + i * (2 * fw / 6); zz[2 * i + 1] = fy0 - ((i & 1) ? 10 : 0) * k; }
+    stroke_poly(zz, 7, 4 * k, fc, 1, &fg, (.35f + .5f * z.warm) * fminf(1, L), (6 + 6 * z.warm) * k);
+    z.tipx = cx; z.tipy = cy - Rb * sy;
   }
 
-  // the face
-  const float fx = cx + z.lx * 14 * k * sx, fy = cy - Rb * .12f * sy + z.ly * 10 * k;
-  if (z.blush > .02f) {
-    const Col pink = rgb(0xFF6E8A);
-    for (int sg = -1; sg <= 1; sg += 2) ellipse(fx + sg * 58 * k * sx, fy + 18 * k, 14 * k, 7 * k, pink, .5f * z.blush);
-  }
-  draw_eye(fx - 36 * k * sx, fy - 6 * k, -1);
-  draw_eye(fx + 36 * k * sx, fy - 6 * k, 1);
-  draw_mouth(fx, fy - 4 * k);
+  // the face, in white ink
+  const float fx = cx + z.lx * 12 * k * sx, fy = cy - Rb * .02f * sy + z.ly * 8 * k;
+  for (int sg = -1; sg <= 1; sg += 2) ellipse(fx + sg * 52 * k * sx, fy + 18 * k, 13 * k, 7 * k, W, .14f + .2f * z.blush);   // soft round cheeks
+  if (z.blush > .02f)   // cartoon blush: little stripes on the cheeks
+    for (int sg = -1; sg <= 1; sg += 2)
+      for (int j = 0; j < 3; j++) {
+        const float bx = fx + sg * 52 * k * sx + (j - 1) * 6 * k, byy = fy + 18 * k;
+        const float p[4] = {bx - 2 * k, byy + 4 * k, bx + 2 * k, byy - 4 * k};
+        stroke_poly(p, 2, 2.2f * k, W, .8f * z.blush);
+      }
+  draw_eye(fx - 31 * k * sx, fy - 8 * k, -1);
+  draw_eye(fx + 31 * k * sx, fy - 8 * k, 1);
+  draw_brow(fx - 31 * k * sx, fy - 8 * k, -1);
+  draw_brow(fx + 31 * k * sx, fy - 8 * k, 1);
+  draw_mouth(fx, fy - 6 * k);
 
-  // the arms, in front: wires with little gloves
+  // the arms, in front: rubber hoses with cartoon gloves
   for (int i = 0; i < 2; i++) {
     const float sg = i == 0 ? -1.0f : 1.0f;
-    const float shx = cx + sg * Rb * .84f * sx, shy = cy + Rb * .42f * sy;
+    const float shx = cx + sg * Rb * .86f * sx, shy = cy + Rb * .4f * sy;
     float ex, ey;
-    bone(shx, shy, cx + z.hx[i] * Rb, cy + z.hy[i] * Rb, Rb * .62f, Rb * .62f, sg, 8.5f * k, limb, ex, ey);
-    ellipse(ex, ey, 11 * k, 11 * k, cream, 1, nullptr, 0, 8, &brass_d, .8f, 2 * k);
-    ellipse(ex - sg * 7 * k, ey - 6 * k, 5 * k, 4 * k, cream, 1, nullptr, 0, 8, &brass_d, .8f, 1.6f * k);   // the thumb
+    hose(shx, shy, cx + z.hx[i] * Rb, cy + z.hy[i] * Rb, Rb * 1.3f, sg, 8.5f * k, W, ex, ey);
+    const Col blk = rgb(0x000000);
+    ellipse(ex, ey, 12 * k, 11 * k, W, 1);
+    ellipse(ex - sg * 9 * k, ey - 6 * k, 5.5f * k, 4.5f * k, W, 1);   // the thumb
+    for (int f = -1; f <= 1; f += 2) {   // two lines between the fingers
+      const float p[4] = {ex + f * 4 * k, ey + 2 * k, ex + f * 4 * k, ey + 9 * k};
+      stroke_poly(p, 2, 1.8f * k, blk, 1);
+    }
   }
 
-  // thinking: little ink dots going round the tip
+  // thinking: little dots of light going round the top
   if (z.mood == THINK)
     for (int i = 0; i < 3; i++) {
       const float a = z.t * 2.4f + i * 2.09f;
-      ellipse(z.tipx + cosf(a) * 34 * k, z.tipy - 22 * k + sinf(a) * 10 * k, (5 + 1.5f * sinf(a)) * k, (5 + 1.5f * sinf(a)) * k, hsl(h, 1, .75f), .5f + .4f * sinf(a));
+      ellipse(z.tipx + cosf(a) * 34 * k, z.tipy - 22 * k + sinf(a) * 10 * k, (5 + 1.5f * sinf(a)) * k, (5 + 1.5f * sinf(a)) * k, warmcol(1), .5f + .4f * sinf(a));
     }
 
-  // the bits
+  // the bits: ink drops, splats, ripples, tears, sparks
   for (int i = 0; i < z.np; i++) {
     const Part &p = z.parts[i];
     const float a = clampf(p.life / p.max, 0, 1);
     switch (p.k) {
-      case 0: { const Col c = hsl(h, .9f, .45f), g = hsl(h, 1, .6f); ellipse(p.x, p.y, p.r, p.r, c, 1, &g, .5f, 5 * k); break; }
-      case 1: ellipse(p.x, p.y - 2 * k, p.r * 2.3f, p.r * .55f, hsl(h, .9f, .4f), a); break;
-      case 2: if (p.r > 0) stroke_arc(p.x, p.y, p.r, 0, 2 * PI_F - .001f, 3 * k, hsl(h, 1, .75f), a * .6f); break;
-      case 3: ellipse(p.x, p.y, 4 * k, 6 * k, rgb(0xAAD7FF), a); break;
+      case 0: ellipse(p.x, p.y, p.r, p.r * 1.15f, W, 1); break;
+      case 1: {   // a splat on the floor: a blob and a few specks
+        ellipse(p.x, p.y - 1 * k, p.r * 2.2f, p.r * .55f, W, a);
+        ellipse(p.x - p.r * 2.8f, p.y - 2 * k, p.r * .35f, p.r * .35f, W, a);
+        ellipse(p.x + p.r * 2.6f, p.y - 3 * k, p.r * .3f, p.r * .3f, W, a);
+        break;
+      }
+      case 2: if (p.r > 0) stroke_arc(p.x, p.y, p.r, 0, 2 * PI_F - .001f, 3 * k, W, a * .6f); break;
+      case 3: ellipse(p.x, p.y, 4 * k, 6 * k, W, a); break;
       case 4: {
         const float r = p.r * sinf(a * PI_F);
         const float h1[4] = {p.x - r, p.y, p.x + r, p.y}, v1[4] = {p.x, p.y - r, p.x, p.y + r};
-        stroke_poly(h1, 2, 2.5f * k, rgb(0xC8E1FF), a);
-        stroke_poly(v1, 2, 2.5f * k, rgb(0xC8E1FF), a);
+        stroke_poly(h1, 2, 2.5f * k, W, a);
+        stroke_poly(v1, 2, 2.5f * k, W, a);
         break;
       }
     }
