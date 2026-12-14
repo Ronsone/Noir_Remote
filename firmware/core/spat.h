@@ -46,8 +46,9 @@ struct State {
   float end_at{-1};                    // the face goes away at this st (after happy / sad)
   bool manual{false};                  // the simulator steps the time itself
   // what is moving
-  float sx{1}, sy{1}, es{1}, open{1}, lx{0}, ly{0}, tlx{0}, tly{0}, vly{0}, jig{0}, hop{0}, lean{0}, hue{232}, lit{1}, blush{0}, amp{0};
+  float sx{1}, sy{1}, es{1}, open{1}, lx{0}, ly{0}, tlx{0}, tly{0}, vly{0}, jig{0}, hop{0}, lean{0}, hue{45}, lit{.9f}, blush{0}, amp{0};
   float next_blink{2}, blink{-1}, next_look{1}, look_hold{0}, tipx{0}, tipy{0};
+  float hx[2]{-1.25f, 1.25f}, hy[2]{1.05f, 1.05f}, lift[2]{0, 0}, wave{0};   // hands (globe radii from its centre), feet up, a wave
   Part parts[48];
   int np{0};
   Rect prev{0, 0, 0, 0}, cur{0, 0, 0, 0};
@@ -193,13 +194,13 @@ inline void update(float dt) {
   if (z.end_at >= 0 && z.st >= z.end_at) { z.mood = HIDDEN; return; }
   if (z.idle > 60 && (z.mood == LISTEN || z.mood == THINK || z.mood == TALK)) { z.mood = HIDDEN; return; }   // the assistant went quiet
 
-  float Tsx = 1, Tsy = 1, Tes = 1, Thue = 232, Tlit = 1;
+  float Tsx = 1, Tsy = 1, Tes = 1, Thue = 45, Tlit = .9f;
   switch (z.mood) {
-    case LISTEN: Tsy = 1.07f; Tsx = .96f; Tes = 1.22f + .04f * sinf(z.t * 6); Thue = 226; Tlit = 1.12f; break;
-    case THINK: Thue = 250; Tlit = 1.05f; break;
-    case TALK: { const float a = speech(z.t); z.amp = a; Tsy = 1 + a * .06f; Tsx = 1 - a * .035f; Thue = 228; Tlit = 1 + a * .15f; break; }
-    case HAPPY: Thue = 220; Tlit = 1.22f; z.blush = fmaxf(z.blush, .9f); break;
-    case SAD: Tsy = .9f; Tsx = 1.07f; Tes = .92f; Thue = 242; Tlit = .78f; break;
+    case LISTEN: Tsy = 1.05f; Tsx = .97f; Tes = 1.2f + .04f * sinf(z.t * 6); Thue = 46; Tlit = 1.0f; break;
+    case THINK: Thue = 52; Tlit = .8f + .2f * fabsf(sinf(z.t * 9) * sinf(z.t * 3.7f)); break;   // the light flickers while it thinks
+    case TALK: { const float a = speech(z.t); z.amp = a; Tsy = 1 + a * .06f; Tsx = 1 - a * .035f; Thue = 44; Tlit = .95f + a * .2f; break; }
+    case HAPPY: Thue = 40; Tlit = 1.15f; z.blush = fmaxf(z.blush, .9f); break;
+    case SAD: Tsy = .93f; Tsx = 1.05f; Tes = .92f; Thue = 30; Tlit = .5f; break;
     default: break;
   }
   if (z.mood != TALK) z.amp *= expf(-dt * 10);
@@ -232,6 +233,38 @@ inline void update(float dt) {
   const float e2 = 1 - expf(-dt * 10), oly = z.ly;
   z.lx += (z.tlx - z.lx) * e2; z.ly += (z.tly - z.ly) * e2; z.vly = (z.ly - oly) / fmaxf(dt, 1e-3f);
 
+  // hands and feet: where they want to be in this mood (hands in globe radii from the centre; y down)
+  {
+    const float tt = z.t, e3 = 1 - expf(-dt * 9);
+    if (z.wave > 0) z.wave -= dt;
+    for (int i = 0; i < 2; i++) {
+      const float sg = i == 0 ? -1.0f : 1.0f;
+      float tx = sg * 1.25f, ty = 1.05f + .07f * sinf(tt * 1.6f + sg), lf = 0;
+      switch (z.mood) {
+        case LISTEN:   // a hand at the ear, the other on the hip; on tiptoe
+          if (i == 1) { tx = 1.08f; ty = -.38f + .04f * sinf(tt * 5); lf = 5; }
+          else { tx = -1.2f; ty = .9f; }
+          break;
+        case THINK:    // a hand at the chin (tapping), the other holding the elbow; a foot taps
+          if (i == 1) { tx = .25f; ty = .62f + .05f * fmaxf(0, sinf(tt * 7)); lf = 9 * fmaxf(0, sinf(tt * 8)); }
+          else { tx = -.45f; ty = .95f; }
+          break;
+        case TALK: {   // both hands talk along, a little dance step
+          const float g = sinf(tt * 2.3f + sg * 1.7f);
+          tx = sg * (1.3f + .25f * g); ty = .55f - .5f * z.amp * (i == 0 ? .6f : 1) - .25f * sinf(tt * 3.1f + sg * 1.3f);
+          lf = 6 * z.amp * fmaxf(0, sinf(tt * 4 + (i ? PI_F : 0)));
+          break;
+        }
+        case HAPPY: tx = sg * (1.05f + .28f * sinf(tt * 14 + sg)); ty = -1.15f; break;   // arms up, waving
+        case SAD: tx = sg * 1.0f; ty = 1.62f + .03f * sinf(tt * 1.2f + sg); break;   // hanging limp
+        default: break;
+      }
+      if (i == 1 && z.wave > 0 && z.mood != HAPPY) { tx = 1.3f + .22f * sinf(tt * 16); ty = -.85f; }   // tapped: hello!
+      z.hx[i] += (tx - z.hx[i]) * e3; z.hy[i] += (ty - z.hy[i]) * e3;
+      z.lift[i] += (lf * k - z.lift[i]) * e3;
+    }
+  }
+
   // tears, sparkles, the rest of the bits
   const float cy = z.gy - z.R * z.sy;
   if (z.mood == SAD && rnd(0, 1) < dt * .45f) add(3, z.gx + rnd(-1, 1) * 44 * k * z.sx, cy + z.R * .1f, 0, 30 * k, 4 * k, 1.6f);
@@ -252,8 +285,8 @@ inline void update(float dt) {
 inline void draw_eye(float x, float y, int sgn) {
   State &z = s();
   const float k = z.k, es = z.es;
-  const Col white = rgb(0xDFF2FF), glow = rgb(0xA0D7FF);
-  const float ga = .55f, gw = 6 * k;
+  const Col white = rgb(0x2A1405), glow = rgb(0x2A1405);   // dark on the bright glass
+  const float ga = 0, gw = 6 * k;
   if (z.mood == HAPPY) { stroke_arc(x, y + 8 * k, 15 * k, PI_F * 1.12f, PI_F * 1.88f, 8 * k, white, 1, &glow, ga, gw); return; }
   if (z.mood == THINK) {
     float p[2 * 26];
@@ -277,13 +310,14 @@ inline void draw_eye(float x, float y, int sgn) {
   }
   ellipse(x, y, rx, ry, white, 1, &glow, ga, gw);
   const Col shine = rgb(0xFFFFFF);
-  ellipse(x - 5 * k * es, y - ry * .42f, 4 * k * es, 4 * k * es, shine, 1);
+  ellipse(x - 5 * k * es, y - ry * .42f, 4.5f * k * es, 4.5f * k * es, shine, 1);
+  ellipse(x + 4 * k * es, y + ry * .3f, 2 * k * es, 2 * k * es, shine, .8f);
 }
 
 inline void draw_mouth(float x, float y) {
   State &z = s();
   const float k = z.k, my = y + 32 * k;
-  const Col dark = rgb(0x02030F), light = rgb(0xD7E8FF);
+  const Col dark = rgb(0x2A1405), light = rgb(0x2A1405);
   switch (z.mood) {
     case TALK: ellipse(x, my + 2 * k, (9 + z.amp * 5) * k, (2 + z.amp * 13) * k, dark, 1, nullptr, 0, 8, &light, .75f, 2 * k); break;
     case HAPPY: {
@@ -306,7 +340,12 @@ inline void render() {
   const float k = z.k, R = z.R, h = z.hue, L = z.lit;
   const float q = z.mood == HAPPY ? (1 - fabsf(sinf(z.st * 7))) * .1f : 0;
   const float sx = z.sx * (1 + q * .8f), sy = z.sy * (1 - q);
-  const float cx = z.gx, cy = z.gy - R * sy - z.hop, gy = z.gy;
+  const float gy = z.gy, Rb = R * .85f;   // the floor, the radius of the glass globe
+  // the lamp sways, leans into what it hears, bobs with its breath and its words
+  const float lean = sinf(z.t * 1.3f) * .05f + (z.mood == LISTEN ? .14f : 0) + (z.mood == THINK ? .08f * sinf(z.t * .9f) : 0) +
+                     (z.mood == TALK ? sinf(z.t * 2.1f) * .07f : 0) + z.jig * .12f * sinf(z.t * 18) - z.lx * .05f;
+  const float bob = sinf(z.t * 2.2f) * 3 * k + (z.mood == TALK ? z.amp * 7 * k : 0) + (z.mood == SAD ? Rb * .1f : 0);
+  const float cx = z.gx + lean * Rb * 1.6f, cy = gy - 2.2f * Rb + bob - z.hop;
 
   // the glow on the floor
   {
@@ -329,81 +368,126 @@ inline void render() {
     }
   }
 
-  // the body: a drop, its radius per angle (0 = up), wobbling; flat where it sits on the floor
+  // happy: rays all around
+  if (z.mood == HAPPY) {
+    const Col c = hsl(h + 8, 1, .75f);
+    for (int i = 0; i < 10; i++) {
+      const float an = i * (2 * PI_F / 10) + z.t * .8f, pl = .5f + .5f * sinf(z.t * 9 + i * 1.7f);
+      const float r1 = Rb * (1.22f + .05f * pl), r2 = Rb * (1.42f + .18f * pl);
+      const float p[4] = {cx + cosf(an) * r1, cy + sinf(an) * r1, cx + cosf(an) * r2, cy + sinf(an) * r2};
+      stroke_poly(p, 2, 5 * k, c, .35f + .4f * pl);
+    }
+  }
+
+  const Col brass = rgb(0xC9A15C), brass_d = rgb(0x8C6A38), limb = rgb(0xB89050), cream = rgb(0xF6EEDF), shoe = rgb(0xE0574C);
+  // two-bone limb from a to the target: the joint bends to the side sg; returns the end it reached
+  auto bone = [&](float ax, float ay, float tx, float ty, float l1, float l2, float sg, float w, const Col &c, float &ex, float &ey) {
+    float dx = tx - ax, dy = ty - ay, d = sqrtf(dx * dx + dy * dy);
+    const float dm = (l1 + l2) * .999f;
+    if (d > dm) { tx = ax + dx / d * dm; ty = ay + dy / d * dm; dx = tx - ax; dy = ty - ay; d = dm; }
+    if (d < 1e-3f) d = 1e-3f;
+    const float base = atan2f(dy, dx), off = acosf(clampf((l1 * l1 + d * d - l2 * l2) / (2 * l1 * d), -1, 1));
+    float jx = ax + l1 * cosf(base + off), jy = ay + l1 * sinf(base + off);
+    const float jx2 = ax + l1 * cosf(base - off), jy2 = ay + l1 * sinf(base - off);
+    if ((jx2 - ax) * sg > (jx - ax) * sg) { jx = jx2; jy = jy2; }
+    const float p[6] = {ax, ay, jx, jy, tx, ty};
+    stroke_poly(p, 3, w, c, 1);
+    ex = tx; ey = ty;
+  };
+
+  // the legs and shoes (behind the base)
+  const float hipy = cy + 1.52f * Rb, footy = gy - 6 * k;
+  for (int i = 0; i < 2; i++) {
+    const float sg = i == 0 ? -1.0f : 1.0f;
+    const float fx = z.gx + sg * Rb * (z.mood == SAD ? .22f : .36f) + lean * Rb * .3f, fy = footy - z.lift[i] - z.hop * .55f;
+    float ex, ey;
+    bone(cx + sg * Rb * .15f, hipy, fx, fy, Rb * .38f, Rb * .38f, sg, 9 * k, limb, ex, ey);
+    ellipse(ex + sg * 6 * k, ey + 1 * k, 15 * k, 8 * k, shoe, 1);
+    ellipse(ex + sg * 2 * k, ey - 3 * k, 6 * k, 2.5f * k, rgb(0xFFB3A8), .6f);
+  }
+  // the screw base under the globe: brass with grooves, a dark tip
   {
-    static float rt[129];
-    const float wA = .018f + z.jig * .06f + (z.mood == TALK ? z.amp * .02f : 0);
-    const float sway = sinf(z.t * 1.3f) * .15f + z.lean + (z.mood == TALK ? sinf(z.t * 5) * z.amp * .2f : 0) - z.lx * .12f;
-    for (int i = 0; i <= 128; i++) {
-      const float th = i * (2 * PI_F / 128) - PI_F, c = cosf(th), tp = powf(fmaxf(0, c), 10);
-      rt[i] = R * (1 + .9f * tp) + R * wA * (sinf(3 * th + z.t * 2.1f) * .6f + sinf(5 * th - z.t * 1.7f) * .4f) + R * z.jig * .05f * sinf(4 * th + z.t * 14);
+    const float bcx = cx, bcy = cy + 1.1f * Rb, hw = .31f * Rb, hh = .3f * Rb;
+    shape(bcx - hw, bcy - hh, bcx + hw, bcy + hh, [&](float px, float py) {
+      const float qx = fabsf(px - bcx) - (hw - 6 * k), qy = fabsf(py - bcy) - (hh - 6 * k);
+      return hypotf(fmaxf(qx, 0), fmaxf(qy, 0)) + fminf(fmaxf(qx, qy), 0) - 6 * k;
+    }, &brass, 1, nullptr, 0, 8);
+    for (int g = 0; g < 3; g++) {
+      const float yy = bcy - hh * .2f + g * hh * .38f;
+      const float p[4] = {bcx - hw + 3 * k, yy - 3 * k, bcx + hw - 3 * k, yy + 3 * k};
+      stroke_poly(p, 2, 3 * k, brass_d, .9f);
     }
-    Col grad[64];
-    for (int i = 0; i < 64; i++) {   // light top-left -> deep ink at the edge
-      const float g = i / 63.0f;
-      Col a, b; float f;
-      if (g < .3f) { a = hsl(h, 1, fminf(.8f, .62f * L)); b = hsl(h, .85f, .36f * L); f = g / .3f; }
-      else if (g < .7f) { a = hsl(h, .85f, .36f * L); b = hsl(h + 6, .8f, .15f * L); f = (g - .3f) / .4f; }
-      else { a = hsl(h + 6, .8f, .15f * L); b = hsl(h + 10, .85f, .07f * L); f = (g - .7f) / .3f; }
-      grad[i] = {a.r + (b.r - a.r) * f, a.g + (b.g - a.g) * f, a.b + (b.b - a.b) * f};
+    const float hl[4] = {bcx - hw * .55f, bcy - hh * .3f, bcx - hw * .55f, bcy + hh * .75f};
+    stroke_poly(hl, 2, 4 * k, rgb(0xF1D9A0), .55f);
+    ellipse(bcx, bcy + hh + 5 * k, hw * .45f, 8 * k, rgb(0x4A3A28), 1);
+  }
+  // the glass globe: warm light, brighter in the middle, a soft halo
+  {
+    const float rx = Rb * sx, ry = Rb * sy;
+    const Col halo = hsl(h, 1, .55f), rim = hsl(h + 5, 1, .85f);
+    Col grad[32];
+    for (int i = 0; i < 32; i++) {
+      const float g = i / 31.0f;
+      const Col a = hsl(h + 8, 1, fminf(.93f, .84f * L + .05f)), b = hsl(h - 4, .95f, .52f * L);
+      grad[i] = {a.r + (b.r - a.r) * g, a.g + (b.g - a.g) * g, a.b + (b.b - a.b) * g};
     }
-    const Col glow = hsl(h, 1, .6f), rim = hsl(h, 1, .78f);
-    const float gw = 14 * k, ga = .5f * L, pad = gw * 3.5f;
-    const float hx = cx - R * .38f * sx, hy = cy - R * .45f * sy, gl = 1 / (R * 1.7f);
-    const float m = fminf(sx, sy);
+    const float gw = 20 * k * (.6f + .5f * L), ga = .55f * fminf(1.2f, L), pad = gw * 3.2f;
+    const float hx = cx - rx * .25f, hy = cy - ry * .2f, gl = 1 / (Rb * 1.3f), m = fminf(sx, sy);
     int ax, ay, bx, by;
-    if (box(cx - R * 1.25f * sx - pad, cy - R * 2.0f * sy - pad, cx + R * 1.25f * sx + pad, gy + pad, ax, ay, bx, by))
+    if (box(cx - rx - pad, cy - ry - pad, cx + rx + pad, cy + ry + pad, ax, ay, bx, by))
       for (int y = ay; y < by; y++)
         for (int x = ax; x < bx; x++) {
-          const float X = x + .5f - cx, Y = y + .5f - cy;
-          float nx = X / sx;
-          const float ny = Y / sy;
-          const float l0 = sqrtf(nx * nx + ny * ny);
-          const float c = l0 > 0 ? -ny / l0 : 0;
-          if (c > 0) nx -= sway * R * .5f * c * c * c / sx;   // the tip leans
-          const float l = sqrtf(nx * nx + ny * ny);
-          const float th = fast_atan2(nx, -ny);
-          const float fi = (th + PI_F) * (128 / (2 * PI_F));
-          int i0 = (int) fi; if (i0 < 0) i0 = 0; if (i0 > 127) i0 = 127;
-          const float fr = fi - i0, r = rt[i0] + (rt[i0 + 1] - rt[i0]) * fr;
-          float d = (l - r) * m;
-          const float yy = y + .5f;
-          if (yy > gy) d = fmaxf(d, yy - gy);   // the floor
+          const float X = (x + .5f - cx) / rx, Y = (y + .5f - cy) / ry;
+          const float d = (sqrtf(X * X + Y * Y) - 1) * Rb * m;
           if (d > pad) continue;
-          if (d > 0) blend(x, y, glow, ga * glow_of(d, gw) * (yy > gy ? .5f : 1));
-          const float cov = clampf(.5f - d, 0, 1);
-          if (cov > 0) {
-            int gi = (int) (hypotf(X + cx - hx, Y + cy - hy) * gl * 63);
-            if (gi > 63) gi = 63;
-            blend(x, y, grad[gi], cov);
-          }
-          const float ad = fabsf(d);
-          if (ad < 1.6f * k) blend(x, y, rim, .28f * L * (1 - ad / (1.6f * k)));
+          if (d > 0) { blend(x, y, halo, ga * glow_of(d, gw)); continue; }
+          int gi = (int) (hypotf(x + .5f - hx, y + .5f - hy) * gl * 31);
+          if (gi > 31) gi = 31;
+          blend(x, y, grad[gi], clampf(.5f - d, 0, 1));
+          if (d > -2.2f * k) blend(x, y, rim, .5f * (1 + d / (2.2f * k)));
         }
-    z.tipx = cx + sway * R * .5f;
-    z.tipy = cy - rt[64] * sy;
-    // the shine on top
+    // the filament: a hot little zigzag low in the glass, on two wires
+    const Col hot = hsl(h + 15, 1, .97f), wire = hsl(h - 10, .5f, .35f);
+    const float fy0 = cy + .62f * Rb, fw = .22f * Rb;
+    const float w1[4] = {cx - fw, fy0, cx - fw * .6f, cy + .95f * Rb}, w2[4] = {cx + fw, fy0, cx + fw * .6f, cy + .95f * Rb};
+    stroke_poly(w1, 2, 2.2f * k, wire, .8f);
+    stroke_poly(w2, 2, 2.2f * k, wire, .8f);
+    float zz[14];
+    for (int i = 0; i < 7; i++) { zz[2 * i] = cx - fw + i * (2 * fw / 6); zz[2 * i + 1] = fy0 - ((i & 1) ? 9 : 0) * k; }
+    const Col fg = hsl(h + 10, 1, .8f);
+    stroke_poly(zz, 7, 2.8f * k, hot, fminf(1, .4f + .7f * L), &fg, .7f * fminf(1, L), 6 * k);
+    z.tipx = cx; z.tipy = cy - ry;
+    // the shine on the glass
     const Col wh = rgb(0xFFFFFF);
-    const float sxp = cx - R * .48f * sx, syp = cy - R * .5f * sy;
-    ellipse(sxp, syp, 24 * k, 11 * k, wh, .2f * L, nullptr, 0, 8, nullptr, 0, 0, -.6f);
-    ellipse(sxp + 26 * k * cosf(-.6f) - 10 * k * sinf(-.6f), syp + 26 * k * sinf(-.6f) + 10 * k * cosf(-.6f), 4 * k, 4 * k, wh, .2f * L);
+    ellipse(cx - rx * .5f, cy - ry * .52f, 22 * k, 10 * k, wh, .45f, nullptr, 0, 8, nullptr, 0, 0, -.7f);
+    ellipse(cx - rx * .2f, cy - ry * .78f, 5 * k, 5 * k, wh, .45f);
   }
 
   // the face
-  const float fx = cx + z.lx * 16 * k * sx, fy = cy + R * .12f * sy + z.ly * 11 * k;
+  const float fx = cx + z.lx * 14 * k * sx, fy = cy - Rb * .12f * sy + z.ly * 10 * k;
   if (z.blush > .02f) {
-    const Col pink = rgb(0xFF6ED2);
-    for (int sg = -1; sg <= 1; sg += 2) ellipse(fx + sg * 72 * k * sx, fy + 20 * k, 17 * k, 8 * k, pink, .38f * z.blush);
+    const Col pink = rgb(0xFF6E8A);
+    for (int sg = -1; sg <= 1; sg += 2) ellipse(fx + sg * 58 * k * sx, fy + 18 * k, 14 * k, 7 * k, pink, .5f * z.blush);
   }
-  draw_eye(fx - 44 * k * sx, fy - 6 * k, -1);
-  draw_eye(fx + 44 * k * sx, fy - 6 * k, 1);
-  draw_mouth(fx, fy);
+  draw_eye(fx - 36 * k * sx, fy - 6 * k, -1);
+  draw_eye(fx + 36 * k * sx, fy - 6 * k, 1);
+  draw_mouth(fx, fy - 4 * k);
+
+  // the arms, in front: wires with little gloves
+  for (int i = 0; i < 2; i++) {
+    const float sg = i == 0 ? -1.0f : 1.0f;
+    const float shx = cx + sg * Rb * .84f * sx, shy = cy + Rb * .42f * sy;
+    float ex, ey;
+    bone(shx, shy, cx + z.hx[i] * Rb, cy + z.hy[i] * Rb, Rb * .62f, Rb * .62f, sg, 8.5f * k, limb, ex, ey);
+    ellipse(ex, ey, 11 * k, 11 * k, cream, 1, nullptr, 0, 8, &brass_d, .8f, 2 * k);
+    ellipse(ex - sg * 7 * k, ey - 6 * k, 5 * k, 4 * k, cream, 1, nullptr, 0, 8, &brass_d, .8f, 1.6f * k);   // the thumb
+  }
 
   // thinking: little ink dots going round the tip
   if (z.mood == THINK)
     for (int i = 0; i < 3; i++) {
       const float a = z.t * 2.4f + i * 2.09f;
-      ellipse(z.tipx + cosf(a) * 34 * k, z.tipy - 18 * k + sinf(a) * 10 * k, (5 + 1.5f * sinf(a)) * k, (5 + 1.5f * sinf(a)) * k, hsl(h, 1, .75f), .5f + .4f * sinf(a));
+      ellipse(z.tipx + cosf(a) * 34 * k, z.tipy - 22 * k + sinf(a) * 10 * k, (5 + 1.5f * sinf(a)) * k, (5 + 1.5f * sinf(a)) * k, hsl(h, 1, .75f), .5f + .4f * sinf(a));
     }
 
   // the bits
@@ -463,9 +547,10 @@ inline void apply_tap() {
   add(2, x, y, 0, 0, -30 * z.k, 1);
   z.look_hold = 1.6f;
   z.tlx = clampf((x - z.gx) / (300 * z.k), -1, 1);
-  z.tly = clampf((y - (z.gy - z.R)) / (250 * z.k), -1, 1);
+  z.tly = clampf((y - (z.gy - 1.87f * z.R)) / (250 * z.k), -1, 1);
   z.jig = 1;
-  if (hypotf(x - z.gx, y - (z.gy - z.R)) < z.R * 1.25f) z.blush = 1;   // tickled
+  z.wave = 1.4f;   // waves hello
+  if (hypotf(x - z.gx, y - (z.gy - 1.87f * z.R)) < z.R * 1.1f) z.blush = 1;   // tickled
 }
 inline void tapped(lv_event_t *e) {
   State &z = s();
