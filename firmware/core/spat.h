@@ -320,20 +320,22 @@ inline void draw_eye(float x, float y, int sgn) {
   const float k = z.k, es = z.es;
   const Col w = ink(), blk = rgb(0x000000);
   if (z.mood == HAPPY) { stroke_arc(x, y + 8 * k, 14 * k, PI_F * 1.12f, PI_F * 1.88f, 7 * k, w, 1); return; }
-  float rx = 19 * k * es, ry = 23 * k * es * z.open;
+  float rx = 22 * k * es, ry = 25 * k * es * z.open;
   if (z.mood == THINK && sgn < 0) ry *= .62f;   // one eye squints
   // the drip under the eye (long tears when sad)
-  const float dl = (z.mood == SAD ? 22 + 10 * fmodf(z.t * .4f, 1) : sgn > 0 ? 1 + 2 * sinf(z.t * 1.1f) : -6) * k;   // one little drip; tears when sad
-  const float dx = x + sgn * 4 * k, d0 = y + 23 * k * es * .7f;
-  const float dp[4] = {dx, d0, dx, d0 + 12 * k + dl};
-  stroke_poly(dp, 2, 3.6f * k, w, 1);
-  ellipse(dx, d0 + 12 * k + dl, 3.8f * k, 4.6f * k, w, 1);
+  if (z.mood == SAD) {   // tears run like ink
+    const float dl = (14 + 12 * fmodf(z.t * .4f + (sgn > 0 ? .5f : 0), 1)) * k;
+    const float dx = x + sgn * 5 * k, d0 = y + 25 * k * es * .7f;
+    const float dp[4] = {dx, d0, dx, d0 + 8 * k + dl};
+    stroke_poly(dp, 2, 3.6f * k, w, 1);
+    ellipse(dx, d0 + 8 * k + dl, 3.8f * k, 4.6f * k, w, 1);
+  }
   if (z.open < .18f) { const float p[4] = {x - 15 * k, y, x + 15 * k, y}; stroke_poly(p, 2, 5 * k, w, 1); return; }
   // the blot: a round splash, a little ragged
   const float ph = sgn * 1.3f;
   auto blot = [&](float px, float py) {
     const float u = (px - x) / rx, v = (py - y) / ry, l = sqrtf(u * u + v * v);
-    const float th = fast_atan2(v, u), r = 1 + .07f * sinf(3 * th + ph) + .05f * sinf(5 * th - ph * 2);
+    const float th = fast_atan2(v, u), r = 1 + .035f * sinf(3 * th + ph) + .02f * sinf(5 * th - ph * 2);
     return (l - r) * fminf(rx, ry);
   };
   if (z.mood == SAD) {   // droopy lids: the splash cut by a sloping line, low on the outside
@@ -346,26 +348,25 @@ inline void draw_eye(float x, float y, int sgn) {
     shape(x - rx * 1.2f, y - ry * 1.2f, x + rx * 1.2f, y + ry * 1.2f, blot, &w, 1, nullptr, 0, 8);
   }
   // the pupil looks around
-  const float pr = (z.mood == SAD ? 8.5f : z.mood == LISTEN ? 5 : 6.5f) * k * es;
-  const float px = x + z.lx * 6 * k, py = y + z.ly * 7 * k + (z.mood == SAD ? 4 * k : 0);
-  ellipse(px, py, pr, fminf(pr, ry * .8f), blk, 1);
-  ellipse(px - pr * .35f, py - pr * .4f, pr * .3f, pr * .3f, w, 1);
+  const float pr = (z.mood == SAD ? 12 : z.mood == LISTEN ? 9 : 10.5f) * k * es;   // big round pupils: cute
+  const float px = x + z.lx * 6 * k, py = y + z.ly * 6 * k + (z.mood == SAD ? 3 * k : 2 * k);
+  ellipse(px, py, pr, fminf(pr * 1.08f, ry * .82f), blk, 1);
+  ellipse(px - pr * .38f, py - pr * .42f, pr * .34f, pr * .34f, w, 1);   // the sparkle
+  ellipse(px + pr * .35f, py + pr * .35f, pr * .14f, pr * .14f, w, 1);
 }
 inline void draw_brow(float x, float y, int sgn) {   // y: the eye's centre
   State &z = s();
-  const float k = z.k, by = y - 23 * k * z.es - 10 * k;
+  const float k = z.k, by = y - 25 * k * z.es - 9 * k;
   float lift = 0, in = 0, out = 0;   // up, inner end up, outer end up (k)
-  switch (z.mood) {
-    case LISTEN: lift = 7; break;
-    case THINK: if (sgn > 0) { lift = 10; in = -3; } else { lift = -3; in = -2; out = -2; } break;
-    case SAD: in = 8; out = -3; break;
-    case HAPPY: lift = 7 + 3 * fabsf(sinf(z.st * 7)); break;
-    case TALK: lift = z.amp * 7; break;
-    default: lift = 2 * sinf(z.t * .8f); break;
+  switch (z.mood) {   // only when they say something: a soft face without them
+    case LISTEN: lift = 5; break;
+    case THINK: if (sgn > 0) { lift = 7; in = -2; } else return; break;
+    case SAD: in = 6; out = -2; break;
+    default: return;
   }
-  const float ix = x - sgn * 14 * k, ox = x + sgn * 14 * k;
-  const float p[6] = {ix, by - (lift + in) * k, x, by - (lift + 3) * k, ox, by - (lift + out) * k};
-  stroke_poly(p, 3, 5 * k, ink(), 1);
+  const float ix = x - sgn * 9 * k, ox = x + sgn * 9 * k;
+  const float p[6] = {ix, by - (lift + in) * k, x, by - (lift + 2.5f) * k, ox, by - (lift + out) * k};
+  stroke_poly(p, 3, 4 * k, ink(), 1);
 }
 
 inline void draw_mouth(float x, float y) {
@@ -374,19 +375,19 @@ inline void draw_mouth(float x, float y) {
   const Col w = ink(), blk = rgb(0x000000), tongue = rgb(0x9A9A96);
   switch (z.mood) {
     case TALK: {
-      const float rx = (11 + z.amp * 4) * k, ry = (3 + z.amp * 13) * k;
+      const float rx = (8 + z.amp * 3) * k, ry = (3 + z.amp * 10) * k;
       ellipse(x, my + 2 * k, rx, ry, blk, 1, nullptr, 0, 8, &w, 1, 4 * k);
       if (ry > 7 * k) ellipse(x + 2 * k, my + 2 * k + ry * .45f, rx * .55f, ry * .35f, tongue, 1);
       break;
     }
     case HAPPY: {   // a big grin
-      const float cx = x, cy = my - 8 * k, r = 19 * k;
+      const float cx = x, cy = my - 8 * k, r = 14 * k;
       shape(cx - r, cy, cx + r, cy + r, [&](float px, float py) { return fmaxf(hypotf(px - cx, py - cy) - r, cy - py); }, &w, 1, nullptr, 0, 8);
-      shape(cx - r, cy, cx + r, cy + r, [&](float px, float py) { return fmaxf(hypotf(px - cx, py - cy) - (r - 5 * k), cy + 6 * k - py); }, &blk, 1, nullptr, 0, 8);
+      shape(cx - r, cy, cx + r, cy + r, [&](float px, float py) { return fmaxf(hypotf(px - cx, py - cy) - (r - 4 * k), cy + 4 * k - py); }, &blk, 1, nullptr, 0, 8);
       ellipse(cx + 3 * k, cy + r * .72f, r * .42f, r * .2f, tongue, 1);
       break;
     }
-    case SAD: stroke_arc(x, my + 12 * k, 11 * k, PI_F * 1.15f, PI_F * 1.85f, 4.5f * k, w, 1); break;
+    case SAD: stroke_arc(x, my + 10 * k, 8 * k, PI_F * 1.15f, PI_F * 1.85f, 4 * k, w, 1); break;
     case THINK: {
       float p[10];
       for (int i = 0; i < 5; i++) { p[2 * i] = x - 6 * k + i * 5 * k; p[2 * i + 1] = my + sinf(i * 1.9f + z.t * 3) * 2.5f * k - i * 1.2f * k; }
@@ -394,7 +395,7 @@ inline void draw_mouth(float x, float y) {
       break;
     }
     case LISTEN: ellipse(x, my, 6 * k, 7 * k, blk, 1, nullptr, 0, 8, &w, 1, 3.5f * k); break;
-    default: stroke_arc(x, my - 6 * k, 10 * k, PI_F * .15f, PI_F * .85f, 4.5f * k, w, 1);
+    default: stroke_arc(x, my - 5 * k, 7 * k, PI_F * .15f, PI_F * .85f, 4 * k, w, 1);   // a small smile
   }
 }
 
@@ -447,7 +448,7 @@ inline void render() {
     const float sg = i == 0 ? -1.0f : 1.0f;
     const float fx = z.gx + sg * Rb * (z.mood == SAD ? .22f : .38f) + lean * Rb * .3f, fy = footy - z.lift[i] - z.hop * .55f;
     float ex, ey;
-    hose(cx + sg * Rb * .12f, hipy, fx, fy, Rb * .78f, sg, 6.5f * k, W, ex, ey);
+    hose(cx + sg * Rb * .12f, hipy, fx, fy, Rb * .78f, sg, 8.5f * k, W, ex, ey);
     ellipse(ex + sg * 8 * k, ey + 1 * k, 19 * k, 10 * k, W, 1);
     const float sole[4] = {ex - 9 * k + sg * 8 * k, ey + 5 * k, ex + 9 * k + sg * 8 * k, ey + 5 * k};
     stroke_poly(sole, 2, 2 * k, rgb(0x000000), 1);
@@ -526,26 +527,27 @@ inline void render() {
   }
 
   // the face, in white ink
-  const float fx = cx + z.lx * 12 * k * sx, fy = cy - Rb * .14f * sy + z.ly * 8 * k;
+  const float fx = cx + z.lx * 12 * k * sx, fy = cy - Rb * .02f * sy + z.ly * 8 * k;
+  for (int sg = -1; sg <= 1; sg += 2) ellipse(fx + sg * 52 * k * sx, fy + 18 * k, 13 * k, 7 * k, W, .14f + .2f * z.blush);   // soft round cheeks
   if (z.blush > .02f)   // cartoon blush: little stripes on the cheeks
     for (int sg = -1; sg <= 1; sg += 2)
       for (int j = 0; j < 3; j++) {
-        const float bx = fx + sg * 56 * k * sx + (j - 1) * 6 * k, byy = fy + 20 * k;
+        const float bx = fx + sg * 52 * k * sx + (j - 1) * 6 * k, byy = fy + 18 * k;
         const float p[4] = {bx - 2 * k, byy + 4 * k, bx + 2 * k, byy - 4 * k};
         stroke_poly(p, 2, 2.2f * k, W, .8f * z.blush);
       }
-  draw_eye(fx - 34 * k * sx, fy - 6 * k, -1);
-  draw_eye(fx + 34 * k * sx, fy - 6 * k, 1);
-  draw_brow(fx - 34 * k * sx, fy - 6 * k, -1);
-  draw_brow(fx + 34 * k * sx, fy - 6 * k, 1);
-  draw_mouth(fx, fy - 2 * k);
+  draw_eye(fx - 31 * k * sx, fy - 8 * k, -1);
+  draw_eye(fx + 31 * k * sx, fy - 8 * k, 1);
+  draw_brow(fx - 31 * k * sx, fy - 8 * k, -1);
+  draw_brow(fx + 31 * k * sx, fy - 8 * k, 1);
+  draw_mouth(fx, fy - 6 * k);
 
   // the arms, in front: rubber hoses with cartoon gloves
   for (int i = 0; i < 2; i++) {
     const float sg = i == 0 ? -1.0f : 1.0f;
     const float shx = cx + sg * Rb * .86f * sx, shy = cy + Rb * .4f * sy;
     float ex, ey;
-    hose(shx, shy, cx + z.hx[i] * Rb, cy + z.hy[i] * Rb, Rb * 1.3f, sg, 6.5f * k, W, ex, ey);
+    hose(shx, shy, cx + z.hx[i] * Rb, cy + z.hy[i] * Rb, Rb * 1.3f, sg, 8.5f * k, W, ex, ey);
     const Col blk = rgb(0x000000);
     ellipse(ex, ey, 12 * k, 11 * k, W, 1);
     ellipse(ex - sg * 9 * k, ey - 6 * k, 5.5f * k, 4.5f * k, W, 1);   // the thumb
