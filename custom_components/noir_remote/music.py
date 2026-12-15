@@ -39,6 +39,7 @@ _lib: dict[str, tuple[float, list]] = {}   # tab (or "?" + search) -> (time, row
 FIND = ("track", "album", "artist", "playlist")   # the search: these, in this order
 _art: dict[str, tuple[str, str]] = {}      # picture id -> ("url", url) | ("ent", media_player entity)
 _png: dict[tuple, bytes] = {}              # (id, w, h) -> RGB565
+last_sel = ""                              # the room last shown on a NOIR music screen (voice plays there)
 
 
 def _pid(src: str) -> str:
@@ -88,6 +89,8 @@ async def view(hass: HomeAssistant, key: str) -> dict:
     for p in pls[:8]:
         st = hass.states.get(p)
         rows.append([p, str(st.attributes.get("friendly_name") or p)[:24] if st else p, st.state if st else "unavailable"])
+    global last_sel
+    last_sel = sel
     out = {"sel": sel, "pl": rows, "np": _now_playing(hass, sel)}
     if with_lib != "0":   # the device asks for the library only when it needs it (a new tab, every 5 minutes)
         uri = _unhex(opened)
