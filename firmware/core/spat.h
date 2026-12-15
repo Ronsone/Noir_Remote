@@ -17,6 +17,12 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "esphome/core/defines.h"
+#endif
+// Spat's drawings (tools/spat_art.py): only where it can show up - the panel with a voice assistant, and the simulator
+#if !defined(ESP_PLATFORM) || defined(USE_VOICE_ASSISTANT)
+#define SPAT_ART 1
+#include "spat_art.h"
 #endif
 
 namespace noir {
@@ -49,6 +55,11 @@ struct State {
   float sx{1}, sy{1}, es{1}, open{1}, lx{0}, ly{0}, tlx{0}, tly{0}, vly{0}, jig{0}, hop{0}, lean{0}, hue{45}, lit{.9f}, blush{0}, amp{0};
   float next_blink{2}, blink{-1}, next_look{1}, look_hold{0}, tipx{0}, tipy{0};
   float hx[2]{-1.25f, 1.25f}, hy[2]{1.05f, 1.05f}, lift[2]{0, 0}, wave{0}, warm{0}, gr{255}, gg{255}, gb{255};   // ... warm: the yellow glow of an idea (thinking)   // hands (globe radii from its centre), feet up, a wave
+#ifdef SPAT_ART
+  lv_obj_t *ib{nullptr}, *ifl{nullptr}, *ic{nullptr}, *ie{nullptr}, *im{nullptr};   // body, filament glow and core, eyes, mouth
+  int cvx{0}, cvy{0};                  // where the drawing sits on the screen
+  float bx{0}, by{0}, br{40}, ttx{0}, tty{0}, tex{0}, tey{0}, tew{20};   // (drawing pixels) bulb centre and size, top, eyes
+#endif
   Part parts[48];
   int np{0};
   Rect prev{0, 0, 0, 0}, cur{0, 0, 0, 0};
@@ -289,7 +300,12 @@ inline void update(float dt) {
 
   // tears, sparkles, the rest of the bits
   const float cy = z.gy - z.R * z.sy;
+#ifdef SPAT_ART
+  if (z.mood == SAD && rnd(0, 1) < dt * .8f) add(3, z.tex + (rnd(0, 1) < .5f ? -1 : 1) * z.tew, z.tey, 0, 30 * k, 4 * k, 1.2f);
+  (void) cy;
+#else
   if (z.mood == SAD && rnd(0, 1) < dt * .45f) add(3, z.gx + rnd(-1, 1) * 44 * k * z.sx, cy + z.R * .1f, 0, 30 * k, 4 * k, 1.6f);
+#endif
   if (z.mood == HAPPY && rnd(0, 1) < dt * 4) { const float a = rnd(0, 2 * PI_F); add(4, z.gx + cosf(a) * z.R * 1.5f, z.gy - z.R - fabsf(sinf(a)) * z.R * 1.3f, 0, 0, 6 * k, .8f); }
   for (int i = 0; i < z.np; i++) {
     Part &p = z.parts[i];
@@ -428,8 +444,21 @@ inline void render() {
   const float lean = sinf(z.t * 1.3f) * .05f + (z.mood == LISTEN ? .14f : 0) + (z.mood == THINK ? .08f * sinf(z.t * .9f) : 0) +
                      (z.mood == TALK ? sinf(z.t * 2.1f) * .07f : 0) + z.jig * .12f * sinf(z.t * 18) - z.lx * .05f;
   const float bob = sinf(z.t * 2.2f) * 3 * k + (z.mood == TALK ? z.amp * 9 * k : 0) + (z.mood == SAD ? Rb * .1f : 0);
-  const float cx = z.gx + lean * Rb * 1.6f, cy = gy - 2.25f * Rb + bob - z.hop;
+  float cx = z.gx + lean * Rb * 1.6f, cy = gy - 2.25f * Rb + bob - z.hop;
   const Col glow = warmcol(1);
+#ifdef SPAT_ART
+  // the drawn Spat (LVGL images on top): here only what goes around it, and the light it gives
+  cx = z.bx; cy = z.by;
+  {
+    const float rg = z.br * 2.2f;
+    int ax, ay, bx, by;
+    if (box(cx - rg, cy - rg, cx + rg, cy + rg, ax, ay, bx, by))
+      for (int y = ay; y < by; y++) for (int x = ax; x < bx; x++) {
+        const float u = (x + .5f - cx) / z.br, v = (y + .5f - cy) / z.br, d2 = u * u + v * v;
+        if (d2 < 4.84f) blend(x, y, glow, (.55f + .4f * z.warm) * fminf(1, L) * expf(-d2 * 1.3f));
+      }
+  }
+#endif
 
   // a little ink puddle and the shadow on the floor
   {
@@ -457,6 +486,12 @@ inline void render() {
       stroke_poly(p, 2, 5 * k, glow, .5f + .4f * pl);
     }
 
+#ifdef SPAT_ART
+  z.tipx = z.ttx; z.tipy = z.tty;
+  (void) sx; (void) sy; (void) q;
+  if (false)
+#endif
+  {
   // the legs and big shoes (behind the bulb)
   const float hipy = cy + 1.62f * Rb, footy = gy - 7 * k;
   for (int i = 0; i < 2; i++) {
@@ -570,6 +605,8 @@ inline void render() {
       const float p[4] = {ex + f * 4 * k, ey + 2 * k, ex + f * 4 * k, ey + 9 * k};
       stroke_poly(p, 2, 1.8f * k, blk, 1);
     }
+  }
+
   }
 
   // thinking: little dots of light going round the top
@@ -694,6 +731,87 @@ inline void show_frame() {
   caption();
 }
 
+#ifdef SPAT_ART
+// the drawn Spat: which pose and face, and where (LVGL images; on the main loop, never in the drawing task)
+inline const lv_image_dsc_t *dsc_of(const art::Img *i) {
+  static const art::Img *key[40];
+  static lv_image_dsc_t d[40];
+  static int n = 0;
+  for (int j = 0; j < n; j++) if (key[j] == i) return &d[j];
+  if (n == 40) return nullptr;
+  lv_image_dsc_t &x = d[n];
+  memset(&x, 0, sizeof x);
+  x.header.magic = LV_IMAGE_HEADER_MAGIC;
+  x.header.cf = LV_COLOR_FORMAT_RGB565A8;
+  x.header.w = i->w;
+  x.header.h = i->h;
+  x.header.stride = i->w * 2;
+  x.data = i->px;
+  x.data_size = (uint32_t) i->w * i->h * 3;
+  key[n] = i;
+  return &d[n++];
+}
+inline void put(lv_obj_t *o, const art::Img *i, float cx, float cy) {   // a picture, centred on cx, cy (screen)
+  const lv_image_dsc_t *d = dsc_of(i);
+  if (d == nullptr) return;
+  if (lv_image_get_src(o) != d) lv_image_set_src(o, d);
+  lv_obj_set_pos(o, (int32_t) lroundf(cx - i->w / 2.0f), (int32_t) lroundf(cy - i->h / 2.0f));
+}
+inline void place() {
+  State &z = s();
+  if (z.ib == nullptr) return;
+  const int m = z.mood;
+  int p = m == LISTEN ? art::LISTEN : m == THINK ? art::THINK : m == HAPPY ? art::HAPPY : m == SAD ? art::SAD :
+          m == TALK ? (fmodf(z.st, 5.0f) < 3.4f ? art::TALK : art::NEUTRAL) : art::NEUTRAL;
+  if (z.wave > 0 && m != HAPPY && m != SAD) p = art::CHEEKY;   // tapped: the spray can comes out
+  const art::Pose &P = art::poses[p];
+  const float kd = 2 * z.k;   // the screen's scale (1 on the 600 px high panel); a drawing pixel is 2 screen pixels
+  // moving: breathing, swaying, leaning into what it hears, bouncing with its words, hopping for joy
+  const float sway = (sinf(z.t * 1.3f) * 6 + (m == LISTEN ? 8 : 0) + (m == THINK ? 6 * sinf(z.t * .9f) : 0) +
+                      (m == TALK ? 5 * sinf(z.t * 2.1f) : 0) + z.jig * 9 * sinf(z.t * 18) + z.lx * 4) * kd / 2;
+  const float bob = (sinf(z.t * 2.2f) * 3 + (m == TALK ? z.amp * 7 : 0) + (m == SAD ? 8 + 2 * sinf(z.t * 1.1f) : 0)) * kd / 2;
+  const float gcx = (P.gx0 + P.gx1) / 2.0f, gh = (float) (P.gy1 - P.gy0);
+  const float floor_y = z.cvy + 2 * z.gy;
+  const float x0 = z.cvx + z.W - gcx + sway;   // the body's top left
+  const float y0 = floor_y - P.body->h + bob - z.hop * 2 - (p == art::HAPPY ? 14 * kd / 2 : 0);
+  put(z.ib, P.body, x0 + P.body->w / 2.0f, y0 + P.body->h / 2.0f);
+  // the filament: a glow in the mood colour and a white-hot core, as bright as the light
+  const float L = clampf(z.lit, 0, 1.2f) / 1.2f;
+  const lv_color_t mc = lv_color_make((uint8_t) z.gr, (uint8_t) z.gg, (uint8_t) z.gb);
+  put(z.ifl, P.fil, x0 + P.fx + P.fil->w / 2.0f, y0 + P.fy + P.fil->h / 2.0f);
+  lv_obj_set_style_image_recolor(z.ifl, mc, 0);
+  lv_obj_set_style_image_recolor_opa(z.ifl, (lv_opa_t) (255 * clampf(.55f + z.warm, 0, 1)), 0);
+  lv_obj_set_style_image_opa(z.ifl, (lv_opa_t) (255 * clampf(.5f + .7f * L, 0, 1)), 0);
+  put(z.ic, P.core, x0 + P.fx + P.core->w / 2.0f, y0 + P.fy + P.core->h / 2.0f);
+  lv_obj_set_style_image_recolor(z.ic, mc, 0);
+  lv_obj_set_style_image_recolor_opa(z.ic, (lv_opa_t) (50 * z.warm), 0);
+  lv_obj_set_style_image_opa(z.ic, (lv_opa_t) (255 * clampf(.55f + .45f * L, 0, 1)), 0);
+  // the face, in front of the light
+  const float fx = x0 + gcx + z.lx * 5, ey = y0 + P.gy0 + gh * .30f + z.ly * 3, my = y0 + P.gy0 + gh * .49f + z.ly * 2;
+  const art::Img *eyes = m == HAPPY ? &art::face_joy : z.open < .35f ? &art::face_blink : m == SAD ? &art::face_sad_eyes : &art::face_eyes;
+  const art::Img *mouth = &art::face_smile;
+  switch (m) {
+    case LISTEN: mouth = &art::face_o; break;
+    case THINK: mouth = &art::face_smirk; break;
+    case TALK: mouth = z.amp < .2f ? &art::face_smile : z.amp < .55f ? &art::face_grin : &art::face_open; break;
+    case HAPPY: mouth = &art::face_open; break;
+    case SAD: mouth = &art::face_frown; break;
+    default: break;
+  }
+  if (p == art::CHEEKY) mouth = &art::face_smirk;
+  put(z.ie, eyes, fx, ey);
+  put(z.im, mouth, fx, my);
+  // for the drawing behind it (in drawing pixels): the light, the top (thinking dots), the eyes (tears)
+  z.bx = (fx - z.cvx) / 2;
+  z.by = (y0 + (P.gy0 + P.gy1) / 2.0f - z.cvy) / 2;
+  z.br = (P.gx1 - P.gx0) / 4.0f;
+  z.ttx = z.bx; z.tty = (y0 - z.cvy) / 2 + 6 * z.k;
+  z.tex = z.bx; z.tey = (ey - z.cvy) / 2 + 10 * z.k; z.tew = 22 * z.k;
+}
+#else
+inline void place() {}
+#endif
+
 // time passes: move, draw, show (the simulator, step by step)
 inline void step(float dt) {
   State &z = s();
@@ -701,6 +819,7 @@ inline void step(float dt) {
   apply_tap();
   update(dt);
   if (z.mood == HIDDEN) { hide(); return; }
+  place();
   render();
   show_frame();
 }
@@ -745,6 +864,7 @@ inline void tick_cb(lv_timer_t *) {
   apply_tap();
   update(dt);
   if (z.mood == HIDDEN) { hide(); return; }
+  place();
   z.job.store(1);
   xTaskNotifyGive(z.task);
 #else
@@ -799,6 +919,15 @@ inline void build(int sw, int sh) {
   const int top = (int) (sh * .06f);
   lv_obj_set_pos(z.cv, (sw - 2 * z.W) / 2, top);
   lv_obj_remove_flag(z.cv, LV_OBJ_FLAG_CLICKABLE);
+#ifdef SPAT_ART
+  z.cvx = (sw - 2 * z.W) / 2;
+  z.cvy = top;
+  lv_obj_t **imgs[5] = {&z.ib, &z.ifl, &z.ic, &z.ie, &z.im};
+  for (lv_obj_t **o : imgs) {
+    *o = lv_image_create(z.ov);
+    lv_obj_remove_flag(*o, LV_OBJ_FLAG_CLICKABLE);
+  }
+#endif
   z.cap = lv_label_create(z.ov);
   lv_obj_set_width(z.cap, sw - (int) (160 * kd));
   lv_obj_set_pos(z.cap, (int) (80 * kd), top + 2 * z.H + (int) (6 * kd));
@@ -817,6 +946,9 @@ inline bool alive_() {
   const uint32_t n = lv_obj_get_child_count(lv_layer_top());
   for (uint32_t i = 0; i < n; i++) if (lv_obj_get_child(lv_layer_top(), (int32_t) i) == z.ov) return true;
   z.ov = z.cv = z.cap = nullptr;
+#ifdef SPAT_ART
+  z.ib = z.ifl = z.ic = z.ie = z.im = nullptr;
+#endif
   return false;
 }
 
