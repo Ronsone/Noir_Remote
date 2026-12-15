@@ -58,6 +58,7 @@ struct State {
 #ifdef SPAT_ART
   lv_obj_t *ib{nullptr}, *ifl{nullptr}, *ic{nullptr}, *ie{nullptr}, *im{nullptr};   // body, filament glow and core, eyes, mouth
   lv_obj_t *ig[2]{nullptr, nullptr}, *is[2]{nullptr, nullptr};   // gloves, shoes (left and right on the screen)
+  int gsel[2]{-1, -1}, gk[2]{0, 0};    // the glove each hand shows and which of its turned pictures (it holds on to it)
   float limb[4][7]{};                  // (drawing pixels) arms 0-1, legs 2-3: from x, y, to x, y, length, side, ok
   int cvx{0}, cvy{0};                  // where the drawing sits on the screen
   float bx{0}, by{0}, br{40}, ttx{0}, tty{0}, tex{0}, tey{0}, tew{20};   // (drawing pixels) bulb centre and size, top, eyes
@@ -268,7 +269,7 @@ inline void update(float dt) {
           lf = 6 * z.amp * fmaxf(0, sinf(tt * 4 + (i ? PI_F : 0)));
           break;
         }
-        case HAPPY: tx = sg * (1.05f + .28f * sinf(tt * 14 + sg)); ty = -1.15f; break;   // arms up, waving
+        case HAPPY: tx = sg * (1.45f + .12f * sinf(tt * 9 + sg)); ty = -.7f + .1f * sinf(tt * 9 + sg); break;   // arms up and out, cheering
         case SAD: tx = sg * 1.12f; ty = 1.12f + .03f * sinf(tt * 1.2f + sg); break;   // hanging limp
         default: break;
       }
@@ -333,11 +334,12 @@ inline Col warmcol(float l) {   // white light -> the mood colour
 // where a limb from a towards t ends (it is len long at most) and the control point of its curve
 inline void hose_geo(float ax, float ay, float &tx, float &ty, float len, float sg, float &cx, float &cy) {
   float dx = tx - ax, dy = ty - ay, d = sqrtf(dx * dx + dy * dy);
-  if (d > len) { tx = ax + dx / d * len; ty = ay + dy / d * len; dx = tx - ax; dy = ty - ay; d = len; }
+  const float reach = len * .88f;   // never quite straight: a rubber hose always has a bit of bend
+  if (d > reach) { tx = ax + dx / d * reach; ty = ay + dy / d * reach; dx = tx - ax; dy = ty - ay; d = reach; }
   if (d < 1e-3f) d = 1e-3f;
   float px = -dy / d, py = dx / d;
   if (px * sg < 0) { px = -px; py = -py; }
-  const float b = sqrtf(fmaxf(0, len * len - d * d)) * .45f;
+  const float b = fminf(sqrtf(fmaxf(0, len * len - d * d)) * .45f, d * .45f);   // a hand close by: a soft curve, no loop
   cx = (ax + tx) / 2 + px * b; cy = (ay + ty) / 2 + py * b;
 }
 inline void hose(float ax, float ay, float tx, float ty, float len, float sg, float w, const Col &c, float &ex, float &ey) {
@@ -749,11 +751,11 @@ inline void show_frame() {
 #ifdef SPAT_ART
 // the drawn Spat: which pose and face, and where (LVGL images; on the main loop, never in the drawing task)
 inline const lv_image_dsc_t *dsc_of(const art::Img *i) {
-  static const art::Img *key[256];   // every picture Spat has (lamps, face, shoes, all the turned gloves)
-  static lv_image_dsc_t d[256];
+  static const art::Img *key[320];   // every picture Spat has (lamps, face, shoes, all the turned gloves)
+  static lv_image_dsc_t d[320];
   static int n = 0;
   for (int j = 0; j < n; j++) if (key[j] == i) return &d[j];
-  if (n == 256) return nullptr;
+  if (n == 320) return nullptr;
   lv_image_dsc_t &x = d[n];
   memset(&x, 0, sizeof x);
   x.header.magic = LV_IMAGE_HEADER_MAGIC;
@@ -778,13 +780,16 @@ inline void put_at(lv_obj_t *o, const art::Img *i, int px, int py, float x, floa
   if (lv_image_get_src(o) != d) lv_image_set_src(o, d);
   lv_obj_set_pos(o, (int32_t) lroundf(x - px), (int32_t) lroundf(y - py));
 }
-// a glove turned rot degrees: the nearest of its pre-turned pictures (the panel never turns a picture itself)
-inline void put_glove(lv_obj_t *o, const art::Glove &g, float x, float y, float rot) {
+// a glove turned rot degrees: one of its pre-turned pictures (the panel never turns a picture itself). It keeps the
+// picture it has until the angle is well past the next one, so it does not flick between two.
+inline int glove_frame(const art::Glove &g, float rot, int cur) {
+  const bool round = g.n * g.step >= 360;
+  auto off = [&](int k) { float d = rot - (g.a0 + k * g.step); if (round) { while (d > 180) d -= 360; while (d < -180) d += 360; } return fabsf(d); };
   int k = (int) lroundf((rot - g.a0) / g.step);
-  if (g.n * g.step >= 360) k = ((k % g.n) + g.n) % g.n;
+  if (round) k = ((k % g.n) + g.n) % g.n;
   else k = k < 0 ? 0 : k >= g.n ? g.n - 1 : k;
-  const art::Rot &r = g.rot[k];
-  put_at(o, r.img, r.px, r.py, x, y);
+  if (cur >= 0 && cur < g.n && off(cur) < g.step * .75f) return cur;
+  return k;
 }
 inline float angle_to(float rot) { while (rot > 180) rot -= 360; while (rot < -180) rot += 360; return rot; }
 inline void place() {
@@ -856,8 +861,9 @@ inline void place() {
     const art::Glove &gl = art::gloves[g][i];
     float rot = angle_to(atan2f(ty - cy, tx - cx) * 57.29578f - gl.dir);
     if (g != art::G_OPEN && g != art::G_FIST && g != art::G_POINT) rot = clampf(rot, -45, 45);   // these stay upright
-    if (m == TALK || m == HAPPY) rot += 10 * sinf(z.t * 6 + i * 2);
-    put_glove(z.ig[i], gl, tx, ty, rot);
+    const int k = glove_frame(gl, rot, z.gsel[i] == g ? z.gk[i] : -1);
+    z.gsel[i] = g; z.gk[i] = k;
+    put_at(z.ig[i], gl.rot[k].img, gl.rot[k].px, gl.rot[k].py, tx, ty);
     float *l = z.limb[i];
     l[0] = (ax - z.cvx) / 2; l[1] = (ay - z.cvy) / 2; l[2] = (tx - z.cvx) / 2; l[3] = (ty - z.cvy) / 2; l[4] = len / 2; l[5] = sg; l[6] = 1;
   }
@@ -868,11 +874,11 @@ inline void place() {
     const int sh = hop > 8 * sc ? art::S_JUMP : z.lift[i] > 2 * z.k ? art::S_TAP : art::S_STAND;
     const art::Piece &pc = art::shoes[sh][i];
     float tx = x0 + gcx + sg * 44 * sc - sway * .3f, ty = floor_y - (pc.img->h - pc.py) - z.lift[i] * 2 - hop * .6f, cx, cy;
-    const float len = leg * 1.1f;
-    hose_geo(hx, hy, tx, ty, len, -sg, cx, cy);
+    const float len = leg * 1.35f;
+    hose_geo(hx, hy, tx, ty, len, sg, cx, cy);   // knees out
     put_at(z.is[i], pc.img, pc.px, pc.py, tx, ty);
     float *l = z.limb[2 + i];
-    l[0] = (hx - z.cvx) / 2; l[1] = (hy - z.cvy) / 2; l[2] = (tx - z.cvx) / 2; l[3] = (ty - z.cvy) / 2; l[4] = len / 2; l[5] = -sg; l[6] = 1;
+    l[0] = (hx - z.cvx) / 2; l[1] = (hy - z.cvy) / 2; l[2] = (tx - z.cvx) / 2; l[3] = (ty - z.cvy) / 2; l[4] = len / 2; l[5] = sg; l[6] = 1;
   }
   // for the drawing behind it (in drawing pixels): the light, the top (thinking dots), the eyes (tears)
   z.bx = (fx - z.cvx) / 2;

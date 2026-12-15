@@ -293,11 +293,11 @@ def main():
         src += [c_array(n, l['im']), c_array(n + '_fil', l['fil']), c_array(n + '_core', l['core'])]
         meta.append(f'  {{&{n}, &{n}_fil, &{n}_core, {l["fx"]}, {l["fy"]}, {l["gx0"]}, {l["gy0"]}, {l["gx1"]}, {l["gy1"]}, {l["bx"]}, {l["by"]}}},')
     # gloves come pre-turned in steps (the panel's GPU draws turned RGB565A8 pictures as stripes): free hands all the
-    # way round, the upright ones (thumb, wave, ...) only tilt a little
+    # way round in 15 degree steps, the upright ones (thumb, wave, ...) only tilt a little
     glove_meta = []
     for n, pair in zip(GLOVE_NAMES, G):
         free = n in FREE_GLOVES
-        a0, step, cnt = (-180, 30, 12) if free else (-45, 15, 7)
+        a0, step, cnt = (-180, 15, 24) if free else (-45, 15, 7)
         ent = []
         for side, (p, px, py, dr) in zip('lr', pair):
             rows_ = []
