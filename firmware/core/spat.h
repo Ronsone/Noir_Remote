@@ -749,11 +749,11 @@ inline void show_frame() {
 #ifdef SPAT_ART
 // the drawn Spat: which pose and face, and where (LVGL images; on the main loop, never in the drawing task)
 inline const lv_image_dsc_t *dsc_of(const art::Img *i) {
-  static const art::Img *key[40];
-  static lv_image_dsc_t d[40];
+  static const art::Img *key[256];   // every picture Spat has (lamps, face, shoes, all the turned gloves)
+  static lv_image_dsc_t d[256];
   static int n = 0;
   for (int j = 0; j < n; j++) if (key[j] == i) return &d[j];
-  if (n == 40) return nullptr;
+  if (n == 256) return nullptr;
   lv_image_dsc_t &x = d[n];
   memset(&x, 0, sizeof x);
   x.header.magic = LV_IMAGE_HEADER_MAGIC;
@@ -772,13 +772,19 @@ inline void put(lv_obj_t *o, const art::Img *i, float cx, float cy) {   // a pic
   if (lv_image_get_src(o) != d) lv_image_set_src(o, d);
   lv_obj_set_pos(o, (int32_t) lroundf(cx - i->w / 2.0f), (int32_t) lroundf(cy - i->h / 2.0f));
 }
-inline void put_piece(lv_obj_t *o, const art::Piece &pc, float x, float y, float rot) {   // pivot at x, y; rot degrees
-  const lv_image_dsc_t *d = dsc_of(pc.img);
+inline void put_at(lv_obj_t *o, const art::Img *i, int px, int py, float x, float y) {   // point px, py of it at x, y
+  const lv_image_dsc_t *d = dsc_of(i);
   if (d == nullptr) return;
   if (lv_image_get_src(o) != d) lv_image_set_src(o, d);
-  lv_image_set_pivot(o, pc.px, pc.py);
-  lv_image_set_rotation(o, (int32_t) lroundf(rot * 10));
-  lv_obj_set_pos(o, (int32_t) lroundf(x - pc.px), (int32_t) lroundf(y - pc.py));
+  lv_obj_set_pos(o, (int32_t) lroundf(x - px), (int32_t) lroundf(y - py));
+}
+// a glove turned rot degrees: the nearest of its pre-turned pictures (the panel never turns a picture itself)
+inline void put_glove(lv_obj_t *o, const art::Glove &g, float x, float y, float rot) {
+  int k = (int) lroundf((rot - g.a0) / g.step);
+  if (g.n * g.step >= 360) k = ((k % g.n) + g.n) % g.n;
+  else k = k < 0 ? 0 : k >= g.n ? g.n - 1 : k;
+  const art::Rot &r = g.rot[k];
+  put_at(o, r.img, r.px, r.py, x, y);
 }
 inline float angle_to(float rot) { while (rot > 180) rot -= 360; while (rot < -180) rot += 360; return rot; }
 inline void place() {
@@ -847,11 +853,11 @@ inline void place() {
       default: break;
     }
     if (i == 1 && z.wave > 0 && m != HAPPY && m != SAD) g = art::G_WAVE;
-    const art::Piece &pc = art::gloves[g][i];
-    float rot = angle_to(atan2f(ty - cy, tx - cx) * 57.29578f - pc.dir);
+    const art::Glove &gl = art::gloves[g][i];
+    float rot = angle_to(atan2f(ty - cy, tx - cx) * 57.29578f - gl.dir);
     if (g != art::G_OPEN && g != art::G_FIST && g != art::G_POINT) rot = clampf(rot, -45, 45);   // these stay upright
-    if (m == TALK || m == HAPPY) rot += 8 * sinf(z.t * 6 + i * 2);
-    put_piece(z.ig[i], pc, tx, ty, rot);
+    if (m == TALK || m == HAPPY) rot += 10 * sinf(z.t * 6 + i * 2);
+    put_glove(z.ig[i], gl, tx, ty, rot);
     float *l = z.limb[i];
     l[0] = (ax - z.cvx) / 2; l[1] = (ay - z.cvy) / 2; l[2] = (tx - z.cvx) / 2; l[3] = (ty - z.cvy) / 2; l[4] = len / 2; l[5] = sg; l[6] = 1;
   }
@@ -864,7 +870,7 @@ inline void place() {
     float tx = x0 + gcx + sg * 44 * sc - sway * .3f, ty = floor_y - (pc.img->h - pc.py) - z.lift[i] * 2 - hop * .6f, cx, cy;
     const float len = leg * 1.1f;
     hose_geo(hx, hy, tx, ty, len, -sg, cx, cy);
-    put_piece(z.is[i], pc, tx, ty, 0);
+    put_at(z.is[i], pc.img, pc.px, pc.py, tx, ty);
     float *l = z.limb[2 + i];
     l[0] = (hx - z.cvx) / 2; l[1] = (hy - z.cvy) / 2; l[2] = (tx - z.cvx) / 2; l[3] = (ty - z.cvy) / 2; l[4] = len / 2; l[5] = -sg; l[6] = 1;
   }

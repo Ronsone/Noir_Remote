@@ -229,6 +229,26 @@ def drawn():
     return out
 
 
+FREE_GLOVES = ('open', 'fist', 'point')
+
+
+def turned(im, px, py, a):
+    """The picture turned a degrees clockwise (on the screen) round px, py: the picture, cropped, and where px, py went."""
+    r = int(np.ceil(max(np.hypot(x - px, y - py) for x in (0, im.width) for y in (0, im.height)))) + 2
+    pad = Image.new('RGBA', (2 * r, 2 * r), (0, 0, 0, 0))
+    pad.paste(im, (r - px, r - py))
+    # rotate in premultiplied form, so the see-through edge does not pick up black
+    a_ = np.asarray(pad).astype(np.float32)
+    al = a_[..., 3:4] / 255
+    pm = Image.fromarray(np.concatenate([a_[..., :3] * al, a_[..., 3:4]], -1).round().astype(np.uint8), 'RGBA')
+    rt = np.asarray(pm.rotate(-a, Image.BICUBIC, center=(r, r))).astype(np.float32)
+    al = rt[..., 3:4] / 255
+    rgb = np.where(al > 0, rt[..., :3] / np.maximum(al, 1e-6), 0).clip(0, 255)
+    out = Image.fromarray(np.concatenate([rgb, rt[..., 3:4]], -1).round().astype(np.uint8), 'RGBA')
+    out, bb = crop(out)
+    return out, r - bb[0], r - bb[1]
+
+
 def c_array(name, im):
     a = np.asarray(im.convert('RGBA')).astype(np.uint16)
     r, gg, b, al = a[..., 0], a[..., 1], a[..., 2], a[..., 3]
@@ -264,14 +284,33 @@ def main():
     src = ['#pragma once', "// Spat's drawings, made by tools/spat_art.py from tools/spat/parts.png (body, gloves, shoes) and",
            '// tools/spat/sheet.png (face) - do not edit by hand. Every picture is RGB565A8: w*h RGB565 pixels, then w*h alpha.',
            '#include <cstdint>', 'namespace noir {', 'namespace spat {', 'namespace art {', '',
-           'struct Img { const uint8_t *px; int w, h; };', '']
+           'struct Img { const uint8_t *px; int w, h; };',
+           '// a turned glove: the picture and where its wrist is in it',
+           'struct Rot { const Img *img; int px, py; };', '']
     meta = []
     for i, l in enumerate(L):
         n = 'lamp%d' % i
         src += [c_array(n, l['im']), c_array(n + '_fil', l['fil']), c_array(n + '_core', l['core'])]
         meta.append(f'  {{&{n}, &{n}_fil, &{n}_core, {l["fx"]}, {l["fy"]}, {l["gx0"]}, {l["gy0"]}, {l["gx1"]}, {l["gy1"]}, {l["bx"]}, {l["by"]}}},')
-    part_meta = {}
-    for kind, names, rows in (('glove', GLOVE_NAMES, G), ('shoe', SHOE_NAMES, Sh)):
+    # gloves come pre-turned in steps (the panel's GPU draws turned RGB565A8 pictures as stripes): free hands all the
+    # way round, the upright ones (thumb, wave, ...) only tilt a little
+    glove_meta = []
+    for n, pair in zip(GLOVE_NAMES, G):
+        free = n in FREE_GLOVES
+        a0, step, cnt = (-180, 30, 12) if free else (-45, 15, 7)
+        ent = []
+        for side, (p, px, py, dr) in zip('lr', pair):
+            rows_ = []
+            for k in range(cnt):
+                im, qx, qy = turned(p, px, py, a0 + k * step)
+                nm = f'glove_{n}_{side}_{k}'
+                src.append(c_array(nm, im))
+                rows_.append(f'{{&{nm}, {qx}, {qy}}}')
+            src.append(f'static const Rot glove_{n}_{side}[{cnt}] = {{' + ', '.join(rows_) + '};')
+            ent.append(f'{{{dr}, {cnt}, {a0}, {step}, glove_{n}_{side}}}')
+        glove_meta.append('  {' + ', '.join(ent) + '},')
+    part_meta = {'glove': glove_meta}
+    for kind, names, rows in (('shoe', SHOE_NAMES, Sh),):
         lines = []
         for n, pair in zip(names, rows):
             ent = []
@@ -291,7 +330,10 @@ def main():
             '// direction (degrees, 0 = right, 90 = down) the fingers / toes point in the drawing',
             'struct Piece { const Img *img; int px, py, dir; };',
             'enum { ' + ', '.join('G_' + n.upper() for n in GLOVE_NAMES) + ' };',
-            'static const Piece gloves[%d][2] = {\n' % len(G) + '\n'.join(part_meta['glove']) + '\n};',
+            '// a glove: the direction its fingers point in the drawing, and n pictures turned a0, a0 + step, ... degrees',
+            '// (clockwise on the screen)',
+            'struct Glove { int dir, n, a0, step; const Rot *rot; };',
+            'static const Glove gloves[%d][2] = {\n' % len(G) + '\n'.join(part_meta['glove']) + '\n};',
             'enum { ' + ', '.join('S_' + n.upper() for n in SHOE_NAMES) + ' };',
             'static const Piece shoes[%d][2] = {\n' % len(Sh) + '\n'.join(part_meta['shoe']) + '\n};',
             '', '}  // namespace art', '}  // namespace spat', '}  // namespace noir', '']
