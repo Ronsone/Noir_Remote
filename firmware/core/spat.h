@@ -57,6 +57,8 @@ struct State {
   float hx[2]{-1.25f, 1.25f}, hy[2]{1.05f, 1.05f}, lift[2]{0, 0}, wave{0}, warm{0}, gr{255}, gg{255}, gb{255};   // ... warm: the yellow glow of an idea (thinking)   // hands (globe radii from its centre), feet up, a wave
 #ifdef SPAT_ART
   lv_obj_t *ib{nullptr}, *ifl{nullptr}, *ic{nullptr}, *ie{nullptr}, *im{nullptr};   // body, filament glow and core, eyes, mouth
+  lv_obj_t *ig[2]{nullptr, nullptr}, *is[2]{nullptr, nullptr};   // gloves, shoes (left and right on the screen)
+  float limb[4][7]{};                  // (drawing pixels) arms 0-1, legs 2-3: from x, y, to x, y, length, side, ok
   int cvx{0}, cvy{0};                  // where the drawing sits on the screen
   float bx{0}, by{0}, br{40}, ttx{0}, tty{0}, tex{0}, tey{0}, tew{20};   // (drawing pixels) bulb centre and size, top, eyes
 #endif
@@ -253,11 +255,11 @@ inline void update(float dt) {
       float tx = sg * 1.25f, ty = 1.05f + .07f * sinf(tt * 1.6f + sg), lf = 0;
       switch (z.mood) {
         case LISTEN:   // a hand at the ear, the other on the hip; on tiptoe
-          if (i == 1) { tx = 1.08f; ty = -.38f + .04f * sinf(tt * 5); lf = 5; }
+          if (i == 1) { tx = 1.22f; ty = -.02f + .04f * sinf(tt * 5); lf = 5; }
           else { tx = -1.2f; ty = .9f; }
           break;
         case THINK:    // a hand at the chin (tapping), the other holding the elbow; a foot taps
-          if (i == 1) { tx = .25f; ty = .62f + .05f * fmaxf(0, sinf(tt * 7)); lf = 9 * fmaxf(0, sinf(tt * 8)); }
+          if (i == 1) { tx = .42f; ty = 1.02f + .05f * fmaxf(0, sinf(tt * 7)); lf = 9 * fmaxf(0, sinf(tt * 8)); }
           else { tx = -.45f; ty = .95f; }
           break;
         case TALK: {   // both hands talk along, a little dance step
@@ -267,7 +269,7 @@ inline void update(float dt) {
           break;
         }
         case HAPPY: tx = sg * (1.05f + .28f * sinf(tt * 14 + sg)); ty = -1.15f; break;   // arms up, waving
-        case SAD: tx = sg * 1.0f; ty = 1.62f + .03f * sinf(tt * 1.2f + sg); break;   // hanging limp
+        case SAD: tx = sg * 1.12f; ty = 1.12f + .03f * sinf(tt * 1.2f + sg); break;   // hanging limp
         default: break;
       }
       if (i == 1 && z.wave > 0 && z.mood != HAPPY) { tx = 1.3f + .22f * sinf(tt * 16); ty = -.85f; }   // tapped: hello!
@@ -328,14 +330,19 @@ inline Col warmcol(float l) {   // white light -> the mood colour
   return {(w.r + (y.r - w.r) * z.warm) * l, (w.g + (y.g - w.g) * z.warm) * l, (w.b + (y.b - w.b) * z.warm) * l};
 }
 // a rubber-hose limb: a soft curve from a to t, bulging to the side sg when it has slack
-inline void hose(float ax, float ay, float tx, float ty, float len, float sg, float w, const Col &c, float &ex, float &ey) {
+// where a limb from a towards t ends (it is len long at most) and the control point of its curve
+inline void hose_geo(float ax, float ay, float &tx, float &ty, float len, float sg, float &cx, float &cy) {
   float dx = tx - ax, dy = ty - ay, d = sqrtf(dx * dx + dy * dy);
   if (d > len) { tx = ax + dx / d * len; ty = ay + dy / d * len; dx = tx - ax; dy = ty - ay; d = len; }
   if (d < 1e-3f) d = 1e-3f;
   float px = -dy / d, py = dx / d;
   if (px * sg < 0) { px = -px; py = -py; }
   const float b = sqrtf(fmaxf(0, len * len - d * d)) * .45f;
-  const float cx = (ax + tx) / 2 + px * b, cy = (ay + ty) / 2 + py * b;
+  cx = (ax + tx) / 2 + px * b; cy = (ay + ty) / 2 + py * b;
+}
+inline void hose(float ax, float ay, float tx, float ty, float len, float sg, float w, const Col &c, float &ex, float &ey) {
+  float cx, cy;
+  hose_geo(ax, ay, tx, ty, len, sg, cx, cy);
   float p[2 * 9];
   for (int i = 0; i < 9; i++) {
     const float u = i / 8.0f, v = 1 - u;
@@ -487,6 +494,14 @@ inline void render() {
     }
 
 #ifdef SPAT_ART
+  // arms and legs: rubber hoses, black with a white line around them (the gloves and shoes are on top)
+  for (int i = 0; i < 4; i++) {
+    const float *l = z.limb[i];
+    if (l[6] == 0) continue;
+    float ex, ey;
+    hose(l[0], l[1], l[2], l[3], l[4], l[5], 15 * k, W, ex, ey);
+    hose(l[0], l[1], l[2], l[3], l[4], l[5], 9 * k, rgb(0x000000), ex, ey);
+  }
   z.tipx = z.ttx; z.tipy = z.tty;
   (void) sx; (void) sy; (void) q;
   if (false)
@@ -757,24 +772,32 @@ inline void put(lv_obj_t *o, const art::Img *i, float cx, float cy) {   // a pic
   if (lv_image_get_src(o) != d) lv_image_set_src(o, d);
   lv_obj_set_pos(o, (int32_t) lroundf(cx - i->w / 2.0f), (int32_t) lroundf(cy - i->h / 2.0f));
 }
+inline void put_piece(lv_obj_t *o, const art::Piece &pc, float x, float y, float rot) {   // pivot at x, y; rot degrees
+  const lv_image_dsc_t *d = dsc_of(pc.img);
+  if (d == nullptr) return;
+  if (lv_image_get_src(o) != d) lv_image_set_src(o, d);
+  lv_image_set_pivot(o, pc.px, pc.py);
+  lv_image_set_rotation(o, (int32_t) lroundf(rot * 10));
+  lv_obj_set_pos(o, (int32_t) lroundf(x - pc.px), (int32_t) lroundf(y - pc.py));
+}
+inline float angle_to(float rot) { while (rot > 180) rot -= 360; while (rot < -180) rot += 360; return rot; }
 inline void place() {
   State &z = s();
   if (z.ib == nullptr) return;
   const int m = z.mood;
-  int p = m == LISTEN ? art::LISTEN : m == THINK ? art::THINK : m == HAPPY ? art::HAPPY : m == SAD ? art::SAD :
-          m == TALK ? (fmodf(z.st, 5.0f) < 3.4f ? art::TALK : art::NEUTRAL) : art::NEUTRAL;
-  if (z.wave > 0 && m != HAPPY && m != SAD) p = art::CHEEKY;   // tapped: the spray can comes out
-  const art::Pose &P = art::poses[p];
-  const float kd = 2 * z.k;   // the screen's scale (1 on the 600 px high panel); a drawing pixel is 2 screen pixels
+  const float sc = 2 * z.k;   // the screen's scale (1 on the 600 px high panel); a drawing pixel is 2 screen pixels
   // moving: breathing, swaying, leaning into what it hears, bouncing with its words, hopping for joy
   const float sway = (sinf(z.t * 1.3f) * 6 + (m == LISTEN ? 8 : 0) + (m == THINK ? 6 * sinf(z.t * .9f) : 0) +
-                      (m == TALK ? 5 * sinf(z.t * 2.1f) : 0) + z.jig * 9 * sinf(z.t * 18) + z.lx * 4) * kd / 2;
-  const float bob = (sinf(z.t * 2.2f) * 3 + (m == TALK ? z.amp * 7 : 0) + (m == SAD ? 8 + 2 * sinf(z.t * 1.1f) : 0)) * kd / 2;
-  const float gcx = (P.gx0 + P.gx1) / 2.0f, gh = (float) (P.gy1 - P.gy0);
-  const float floor_y = z.cvy + 2 * z.gy;
-  const float x0 = z.cvx + z.W - gcx + sway;   // the body's top left
-  const float y0 = floor_y - P.body->h + bob - z.hop * 2 - (p == art::HAPPY ? 14 * kd / 2 : 0);
-  put(z.ib, P.body, x0 + P.body->w / 2.0f, y0 + P.body->h / 2.0f);
+                      (m == TALK ? 6 * sinf(z.t * 2.1f) : 0) + z.jig * 9 * sinf(z.t * 18) + z.lx * 4) * sc;
+  const float bob = (sinf(z.t * 2.2f) * 3 + (m == TALK ? z.amp * 7 : 0) + (m == SAD ? 10 + 2 * sinf(z.t * 1.1f) : 0)) * sc;
+  // the cap turns with the way it leans
+  const int li = m == LISTEN || sway > 7 * sc ? art::CAP_RIGHTER : sway < -7 * sc ? art::CAP_LEFT : art::CAP_RIGHT;
+  const art::Lamp &P = art::lamps[li];
+  const float gcx = (P.gx0 + P.gx1) / 2.0f, gh = (float) (P.gy1 - P.gy0), gw = (float) (P.gx1 - P.gx0);
+  const float floor_y = z.cvy + 2 * z.gy, leg = 88 * sc, hop = z.hop * 2;
+  const float x0 = z.cvx + z.W - gcx + sway;            // the lamp's top left
+  const float y0 = floor_y - leg - P.by + bob - hop;
+  put(z.ib, P.img, x0 + P.img->w / 2.0f, y0 + P.img->h / 2.0f);
   // the filament: a glow in the mood colour and a white-hot core, as bright as the light
   const float L = clampf(z.lit, 0, 1.2f) / 1.2f;
   const lv_color_t mc = lv_color_make((uint8_t) z.gr, (uint8_t) z.gg, (uint8_t) z.gb);
@@ -787,7 +810,7 @@ inline void place() {
   lv_obj_set_style_image_recolor_opa(z.ic, (lv_opa_t) (50 * z.warm), 0);
   lv_obj_set_style_image_opa(z.ic, (lv_opa_t) (255 * clampf(.55f + .45f * L, 0, 1)), 0);
   // the face, in front of the light
-  const float fx = x0 + gcx + z.lx * 5, ey = y0 + P.gy0 + gh * .30f + z.ly * 3, my = y0 + P.gy0 + gh * .49f + z.ly * 2;
+  const float fx = x0 + gcx + z.lx * 6, ey = y0 + P.gy0 + gh * .36f + z.ly * 3, my = y0 + P.gy0 + gh * .56f + z.ly * 2;
   const art::Img *eyes = m == HAPPY ? &art::face_joy : z.open < .35f ? &art::face_blink : m == SAD ? &art::face_sad_eyes : &art::face_eyes;
   const art::Img *mouth = &art::face_smile;
   switch (m) {
@@ -798,15 +821,59 @@ inline void place() {
     case SAD: mouth = &art::face_frown; break;
     default: break;
   }
-  if (p == art::CHEEKY) mouth = &art::face_smirk;
+  if (z.wave > 0 && m != HAPPY && m != SAD) mouth = &art::face_smirk;
   put(z.ie, eyes, fx, ey);
   put(z.im, mouth, fx, my);
+  // the arms: from the sides of the glass to the hands (where update() wants them, in glass radii), gloves on the end
+  const float gx = x0 + gcx, gy = y0 + (P.gy0 + P.gy1) / 2.0f, Rs = gw / 2;
+  const int talk_hand = (int) (z.t / 1.4f) % 4;
+  for (int i = 0; i < 2; i++) {
+    const float sg = i == 0 ? -1.0f : 1.0f;
+    const float ax = gx + sg * (Rs - 10 * sc), ay = y0 + P.gy0 + gh * .74f;
+    float tx = gx + z.hx[i] * Rs, ty = gy + z.hy[i] * Rs, cx, cy;
+    const float len = Rs * 1.45f;
+    hose_geo(ax, ay, tx, ty, len, sg, cx, cy);
+    int g = art::G_OPEN;
+    switch (m) {
+      case LISTEN: g = i == 1 ? art::G_CUP : art::G_OPEN; break;
+      case THINK: g = art::G_FIST; break;
+      case TALK: {
+        static const int seq[4] = {art::G_OPEN, art::G_POINT, art::G_OPEN, art::G_THUMB};
+        g = i == 1 ? seq[talk_hand] : art::G_OPEN;
+        if (i == 1 && fmodf(z.st, 9.0f) > 7.2f) g = art::G_CAN;   // a little tag in between
+        break;
+      }
+      case HAPPY: g = i == 1 ? art::G_PEACE : art::G_FIST; break;
+      default: break;
+    }
+    if (i == 1 && z.wave > 0 && m != HAPPY && m != SAD) g = art::G_WAVE;
+    const art::Piece &pc = art::gloves[g][i];
+    float rot = angle_to(atan2f(ty - cy, tx - cx) * 57.29578f - pc.dir);
+    if (g != art::G_OPEN && g != art::G_FIST && g != art::G_POINT) rot = clampf(rot, -45, 45);   // these stay upright
+    if (m == TALK || m == HAPPY) rot += 8 * sinf(z.t * 6 + i * 2);
+    put_piece(z.ig[i], pc, tx, ty, rot);
+    float *l = z.limb[i];
+    l[0] = (ax - z.cvx) / 2; l[1] = (ay - z.cvy) / 2; l[2] = (tx - z.cvx) / 2; l[3] = (ty - z.cvy) / 2; l[4] = len / 2; l[5] = sg; l[6] = 1;
+  }
+  // the legs: from under the base to the shoes on the floor (a foot taps, both leave the floor when it jumps)
+  for (int i = 0; i < 2; i++) {
+    const float sg = i == 0 ? -1.0f : 1.0f;
+    const float hx = x0 + P.bx + sg * 9 * sc, hy = y0 + P.by - 6 * sc;
+    const int sh = hop > 8 * sc ? art::S_JUMP : z.lift[i] > 2 * z.k ? art::S_TAP : art::S_STAND;
+    const art::Piece &pc = art::shoes[sh][i];
+    float tx = x0 + gcx + sg * 44 * sc - sway * .3f, ty = floor_y - (pc.img->h - pc.py) - z.lift[i] * 2 - hop * .6f, cx, cy;
+    const float len = leg * 1.1f;
+    hose_geo(hx, hy, tx, ty, len, -sg, cx, cy);
+    put_piece(z.is[i], pc, tx, ty, 0);
+    float *l = z.limb[2 + i];
+    l[0] = (hx - z.cvx) / 2; l[1] = (hy - z.cvy) / 2; l[2] = (tx - z.cvx) / 2; l[3] = (ty - z.cvy) / 2; l[4] = len / 2; l[5] = -sg; l[6] = 1;
+  }
   // for the drawing behind it (in drawing pixels): the light, the top (thinking dots), the eyes (tears)
   z.bx = (fx - z.cvx) / 2;
-  z.by = (y0 + (P.gy0 + P.gy1) / 2.0f - z.cvy) / 2;
-  z.br = (P.gx1 - P.gx0) / 4.0f;
+  z.by = (gy - z.cvy) / 2;
+  z.br = Rs / 2;
   z.ttx = z.bx; z.tty = (y0 - z.cvy) / 2 + 6 * z.k;
-  z.tex = z.bx; z.tey = (ey - z.cvy) / 2 + 10 * z.k; z.tew = 22 * z.k;
+  z.tex = z.bx; z.tey = (ey - z.cvy) / 2 + 10 * z.k; z.tew = 26 * z.k;
 }
 #else
 inline void place() {}
@@ -922,7 +989,7 @@ inline void build(int sw, int sh) {
 #ifdef SPAT_ART
   z.cvx = (sw - 2 * z.W) / 2;
   z.cvy = top;
-  lv_obj_t **imgs[5] = {&z.ib, &z.ifl, &z.ic, &z.ie, &z.im};
+  lv_obj_t **imgs[9] = {&z.ib, &z.ifl, &z.ic, &z.ie, &z.im, &z.is[0], &z.is[1], &z.ig[0], &z.ig[1]};
   for (lv_obj_t **o : imgs) {
     *o = lv_image_create(z.ov);
     lv_obj_remove_flag(*o, LV_OBJ_FLAG_CLICKABLE);
@@ -948,6 +1015,7 @@ inline bool alive_() {
   z.ov = z.cv = z.cap = nullptr;
 #ifdef SPAT_ART
   z.ib = z.ifl = z.ic = z.ie = z.im = nullptr;
+  z.ig[0] = z.ig[1] = z.is[0] = z.is[1] = nullptr;
 #endif
   return false;
 }
