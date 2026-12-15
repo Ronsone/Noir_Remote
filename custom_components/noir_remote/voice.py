@@ -5,7 +5,8 @@ songs in your library), and after it the music stops. NOIR catches "speel ..." f
 sentence trigger does; the assistant must handle commands locally first when it is an AI agent) and searches:
 
 - a playlist or album with that name: all of it
-- an artist: its songs (search results, shuffled; up to 50); too few of them: the artist's radio
+- an artist: its songs (search results, shuffled; up to 25; the first plays at once, the rest is added after it);
+  too few of them: the artist's radio
 - a song: that song, with radio after it (similar music)
 
 The TV's sources from the NOIR Builder (PS5, Netflix, ...) get their own fixed sentences: "zet de tv op ps5",
@@ -22,6 +23,7 @@ from datetime import timedelta
 import logging
 import random
 import re
+import time
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
@@ -33,7 +35,7 @@ from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 KINDS = ("playlist", "artist", "album", "track")   # a name that fits several: in this order
-MAX_SONGS = 50
+MAX_SONGS = 25   # an artist: this many of its songs (the search asks for this many of each kind)
 WORDS = {"nl": (("speel {wat}", "speel muziek van {wat}", "speel iets van {wat}", "speel de playlist {wat}",
                  "speel playlist {wat}", "speel het album {wat}", "speel album {wat}", "speel het nummer {wat}"),
                 "Ik speel {}", "Ik kan {} niet vinden", "Er is geen speaker van Music Assistant"),
@@ -162,27 +164,46 @@ async def _search(hass: HomeAssistant, q: str) -> dict | None:
 
 async def play_said(hass: HomeAssistant, said: str, player: str, context=None) -> str | None:
     """Play what was said on player; the name of what plays, or None when nothing was found."""
+    t0 = time.monotonic()
     found = await _search(hass, said)
+    t_search = time.monotonic() - t0
     hit = choose(found or {}, spoken(said))
     if hit is None:
+        _LOGGER.info("NOIR voice: nothing found for %s (search %.1f s)", said, t_search)
         return None
     kind, it = hit
     name, uri = str(it.get("name") or said), str(it.get("uri") or "")
     call = {"entity_id": player, "enqueue": "replace"}
+    rest: list[str] = []
     if kind == "artist":
         songs = artist_songs(found, spoken(name))
-        # enough songs: those (up to 50, a few hours); else the artist's radio (its songs and alike) right away
-        call.update({"media_id": songs, "media_type": "track"} if len(songs) >= 5 else
-                    {"media_id": uri, "media_type": "artist", "radio_mode": True})
+        if len(songs) >= 5:   # the first song at once, the rest after it (Music Assistant looks up every song it gets)
+            call.update({"media_id": songs[0], "media_type": "track"})
+            rest = songs[1:]
+        else:                 # too few: the artist's radio (its songs and alike)
+            call.update({"media_id": uri, "media_type": "artist", "radio_mode": True})
     elif kind == "track":
         call.update({"media_id": uri, "media_type": "track", "radio_mode": True})
         if artists := it.get("artists"):
             name = f"{name} - {artists[0].get('name', '')}".strip(" -")
     else:   # a playlist or an album: all of it
         call.update({"media_id": uri, "media_type": kind})
-    _LOGGER.info("NOIR voice: %s %s on %s (%s)", kind, name, player,
-                 f"{len(call['media_id'])} songs" if isinstance(call["media_id"], list) else call["media_id"])
-    await hass.services.async_call(noir_music.MA, "play_media", call, blocking=False, context=context)
+    _LOGGER.info("NOIR voice: %s %s on %s (%s; search %.1f s)", kind, name, player,
+                 f"1 + {len(rest)} songs" if rest else call["media_id"], t_search)
+
+    async def go() -> None:
+        t1 = time.monotonic()
+        try:
+            await hass.services.async_call(noir_music.MA, "play_media", call, blocking=True, context=context)
+            _LOGGER.info("NOIR voice: playing after %.1f s", time.monotonic() - t1)
+            if rest:
+                await hass.services.async_call(noir_music.MA, "play_media", {
+                    "entity_id": player, "media_id": rest, "media_type": "track", "enqueue": "add"},
+                    blocking=True, context=context)
+                _LOGGER.info("NOIR voice: %d more songs queued after %.1f s", len(rest), time.monotonic() - t1)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("NOIR voice: play %s failed: %s", name, err)
+    hass.async_create_task(go())
     return name
 
 
