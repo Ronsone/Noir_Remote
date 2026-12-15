@@ -18,8 +18,18 @@ from scipy import ndimage as nd
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SHEET = os.path.join(ROOT, 'tools', 'spat', 'sheet.png')
 OUT = os.path.join(ROOT, 'firmware', 'core', 'spat_art.h')
-BODY_CENTRES = [130, 360, 578, 780, 990, 1205, 1400]          # x of the 7 bodies on the sheet
-BODY_NAMES = ['neutral', 'listen', 'think', 'talk', 'happy', 'sad', 'cheeky']
+PARTS = os.path.join(ROOT, 'tools', 'spat', 'parts.png')
+PART_BODIES = [(165, 15, 500, 450), (585, 15, 920, 450), (1035, 15, 1385, 450)]
+# glove: box on the parts sheet, (pivot x, y as part of the picture, direction of the fingers), mirror for the left
+GLOVE_NAMES = ['open', 'fist', 'point', 'thumb', 'wave', 'cup', 'peace', 'can']
+GLOVES = {'open': ((15, 440, 240, 640), (.5, .95, 270), True), 'fist': ((240, 440, 400, 640), (.5, .95, 270), True),
+          'point': ((420, 440, 595, 640), (.1, .62, 0), False), 'thumb': ((600, 440, 745, 640), (.5, .95, 270), True),
+          'wave': ((765, 440, 960, 640), (.5, .95, 270), True), 'cup': ((960, 440, 1120, 640), (.5, .95, 270), False),
+          'peace': ((1120, 440, 1295, 640), (.5, .95, 270), True), 'can': ((1300, 430, 1480, 660), (.45, .95, 270), True)}
+SHOE_NAMES = ['stand', 'tap', 'jump']
+SHOES = {'stand': ((45, 670, 335, 930), (.68, .22, 180), False), 'tap': ((410, 670, 690, 930), (.62, .25, 200), False),
+         'jump': ((1210, 670, 1440, 930), (.4, .12, 120), True)}
+BODY_SCALE, GLOVE_SCALE, SHOE_SCALE, FACE_SCALE = .6, .42, .34, 1.15
 FACES = {'eyes': (15, 690, 228, 840), 'sad_eyes': (615, 690, 835, 840), 'grin': (990, 690, 1150, 855),
          'open': (1165, 680, 1330, 860), 'smirk': (1350, 690, 1505, 850)}
 EYE_W, MOUTH_W = 90, 50      # face parts, scaled to the glass (about 135 px wide on the sheet)
@@ -29,9 +39,9 @@ GLASS_ALPHA = 0.6            # dark glass that lets the glow behind it (drawn by
 g = np.asarray(Image.open(SHEET).convert('L')).astype(np.int16)
 
 
-def cut(x0, y0, x1, y1, dk):
+def cut(x0, y0, x1, y1, dk, src=None):
     """The drawing in a box: black (<= dk) and white (>= 200) lines, minus the background, holes filled."""
-    c = g[y0:y1, x0:x1]
+    c = (g if src is None else src)[y0:y1, x0:x1]
     core = (c <= dk) | (c >= 200)
     lab, n = nd.label(core)
     border = set(np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) - {0}
@@ -47,6 +57,30 @@ def cut(x0, y0, x1, y1, dk):
         good = np.array([False] + [fr < .35 or s < 350 for fr, s in zip(frac, hs)])
         m = m | good[holes]
     m = nd.binary_closing(m, iterations=1) | m
+    return c, m
+
+
+def cut_white(x0, y0, x1, y1, src, largest=False):
+    """For a sheet with a (near) black background: start from the white, fill it, add the black line around it and
+    the black drips that hang from it."""
+    c = src[y0:y1, x0:x1]
+    b = nd.binary_closing(c >= 190, iterations=2)
+    f = nd.binary_fill_holes(b)
+    lab, n = nd.label(f)
+    sz = nd.sum(np.ones_like(lab), lab, range(1, n + 1))
+    f = np.isin(lab, [i + 1 for i in range(n) if sz[i] >= 150])
+    if largest:   # only the piece in the middle: the white parts close together with the most white
+        gr, gn = nd.label(nd.binary_dilation(f, iterations=10))
+        f &= gr == int(np.argmax(nd.sum(f, gr, range(1, gn + 1)))) + 1
+    m = f | (nd.binary_dilation(f, iterations=7) & (c <= 70))
+    m = nd.binary_fill_holes(m)
+    dk, dn = nd.label((c <= 14) & ~m)
+    near = nd.binary_dilation(m, iterations=2)
+    edge = set(np.unique(np.concatenate([dk[0], dk[-1], dk[:, 0], dk[:, -1]]))) - {0}
+    dsz = nd.sum(np.ones_like(dk), dk, range(1, dn + 1))
+    for i in range(1, dn + 1):
+        if i not in edge and dsz[i - 1] < 2500 and (near & (dk == i)).any():
+            m |= dk == i
     return c, m
 
 
@@ -66,56 +100,81 @@ def crop(im):
     return im.crop(bb), bb
 
 
-def bodies():
-    c, m = cut(0, 150, 1536, 640, 14)
-    lab, n = nd.label(m)
-    com = nd.center_of_mass(m, lab, range(1, n + 1))
-    own = np.full(n + 1, -1)
-    for i, (cy, cx) in enumerate(com):
-        own[i + 1] = int(np.argmin([abs(cx - q) for q in BODY_CENTRES]))
-    out = []
-    for f in range(7):
-        mm = (own[lab] == f) & m
-        # the glass: the biggest dark area inside the white outline, in the upper part
-        dk = mm & (c <= 40)
-        dark, dn = nd.label(nd.binary_opening(dk, iterations=6))   # thin links (to the arms and legs) broken
-        sizes = nd.sum(np.ones_like(dark), dark, range(1, dn + 1))
-        gl = dark == (int(np.argmax(sizes)) + 1)
-        gl = nd.binary_fill_holes(nd.binary_dilation(gl, iterations=7) & dk) & mm & (c <= 120)
-        # the filament: cut out as its own picture (with a soft halo), so Spat can light it in the colour of its mood
-        hull = nd.binary_fill_holes(nd.binary_closing(gl, iterations=6))
-        ys, xs = np.where(gl)
-        cx, gy0, gy1, gw = (xs.min() + xs.max()) / 2, ys.min(), ys.max(), xs.max() - xs.min()
-        wl, wn = nd.label(hull & ~gl & mm)
-        c = c.copy()
-        fil = np.zeros_like(mm)
-        for i, (py, px) in enumerate(nd.center_of_mass(wl, wl, range(1, wn + 1))):
-            comp = wl == i + 1
-            if abs(px - cx) < gw * .3 and py > gy0 + (gy1 - gy0) * .4 and comp.sum() < gw * gw * .2:
-                fill = nd.binary_dilation(comp, iterations=2) & hull
-                fil |= comp
-                c[fill] = 8
-                gl = gl | fill
-        alpha = mm * 255.0
-        alpha[gl] = 255 * GLASS_ALPHA
-        im, bb = crop(rgba(c, mm, alpha))
-        ys, xs = np.where(gl)
-        # the filament: white lines on a soft halo, white (the code tints it)
-        P = 30
-        fy, fx = np.where(fil)
-        y0, x0, y1, x1 = fy.min() - P, fx.min() - P, fy.max() + P + 1, fx.max() + P + 1
-        fm = fil[y0:y1, x0:x1].astype(np.float32)
-        line = np.asarray(Image.fromarray((fm * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(.7))).astype(np.float32)
-        near = np.asarray(Image.fromarray((nd.binary_dilation(fm > 0, iterations=2) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(5))).astype(np.float32)
-        far = np.asarray(Image.fromarray((nd.binary_dilation(fm > 0, iterations=6) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(14))).astype(np.float32)
-        a = np.maximum(line, np.maximum(near * .6, far * .4))
-        a = np.minimum(a, nd.binary_dilation(hull, iterations=0)[y0:y1, x0:x1] * 255 + line)   # the light stays in the glass
-        w8 = np.full(fm.shape, 255, np.uint8)
-        fim = Image.merge('RGBA', [Image.fromarray(w8)] * 3 + [Image.fromarray(a.clip(0, 255).astype(np.uint8))])
-        core = Image.merge('RGBA', [Image.fromarray(w8)] * 3 + [Image.fromarray(line.clip(0, 255).astype(np.uint8))])
-        out.append(dict(im=im, gx0=xs.min() - bb[0], gy0=ys.min() - bb[1], gx1=xs.max() - bb[0], gy1=ys.max() - bb[1],
-                        fil=fim, core=core, fx=x0 - bb[0], fy=y0 - bb[1]))
+def lamp(c, mm):
+    """A bulb: the picture (dark glass a little see-through), its filament cut out (glow + core), the glass box and the
+    bottom of the screw base (where the legs go)."""
+    dk = mm & (c <= 40)
+    dark, dn = nd.label(nd.binary_opening(dk, iterations=6))   # thin links broken
+    sizes = nd.sum(np.ones_like(dark), dark, range(1, dn + 1))
+    gl = dark == (int(np.argmax(sizes)) + 1)
+    gl = nd.binary_fill_holes(nd.binary_dilation(gl, iterations=7) & dk) & mm & (c <= 120)
+    hull = nd.binary_fill_holes(nd.binary_closing(gl, iterations=18)) & ~nd.binary_dilation(~nd.binary_fill_holes(mm), iterations=2)
+    ys, xs = np.where(gl)
+    cx, gy0, gy1, gw = (xs.min() + xs.max()) / 2, ys.min(), ys.max(), xs.max() - xs.min()
+    # the filament: the white in the middle of the lower glass (zigzag and its wires)
+    yy, xx = np.mgrid[0:c.shape[0], 0:c.shape[1]]
+    band = (np.abs(xx - cx) < gw * .34) & (yy > gy0 + (gy1 - gy0) * .36)
+    fil = hull & band & (c >= 150)
+    c = c.copy()
+    c[nd.binary_dilation(fil, iterations=2) & hull & band] = 8
+    gl = hull & ~(c >= 150)
+    alpha = mm * 255.0
+    alpha[gl] = 255 * GLASS_ALPHA
+    im, bb = crop(rgba(c, mm, alpha))
+    ys, xs = np.where(gl)
+    P = 30
+    fy, fx = np.where(fil)
+    y0, x0, y1, x1 = fy.min() - P, fx.min() - P, fy.max() + P + 1, fx.max() + P + 1
+    fm = np.zeros((y1 - y0, x1 - x0), np.float32)
+    sy0, sx0 = max(0, y0), max(0, x0)
+    fm[sy0 - y0:sy0 - y0 + min(y1, fil.shape[0]) - sy0, sx0 - x0:sx0 - x0 + min(x1, fil.shape[1]) - sx0] = fil[sy0:y1, sx0:x1]
+    hl = np.zeros_like(fm, bool)
+    hl[sy0 - y0:sy0 - y0 + min(y1, fil.shape[0]) - sy0, sx0 - x0:sx0 - x0 + min(x1, fil.shape[1]) - sx0] = hull[sy0:y1, sx0:x1]
+    line = np.asarray(Image.fromarray((fm * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(.7))).astype(np.float32)
+    near = np.asarray(Image.fromarray((nd.binary_dilation(fm > 0, iterations=2) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(5))).astype(np.float32)
+    far = np.asarray(Image.fromarray((nd.binary_dilation(fm > 0, iterations=6) * 255).astype(np.uint8)).filter(ImageFilter.GaussianBlur(14))).astype(np.float32)
+    a = np.maximum(line, np.maximum(near * .6, far * .4))
+    a = np.minimum(a, hl * 255 + line)   # the light stays in the glass
+    w8 = np.full(fm.shape, 255, np.uint8)
+    fim = Image.merge('RGBA', [Image.fromarray(w8)] * 3 + [Image.fromarray(a.clip(0, 255).astype(np.uint8))])
+    core = Image.merge('RGBA', [Image.fromarray(w8)] * 3 + [Image.fromarray(line.clip(0, 255).astype(np.uint8))])
+    my, mx = np.where(mm)
+    bot = my.max()
+    bxs = mx[my >= bot - 6]
+    return dict(im=im, gx0=xs.min() - bb[0], gy0=ys.min() - bb[1], gx1=xs.max() - bb[0], gy1=ys.max() - bb[1],
+                fil=fim, core=core, fx=x0 - bb[0], fy=y0 - bb[1], bx=int(bxs.mean()) - bb[0], by=bot - bb[1])
+
+
+def scaled(d, f):
+    """A lamp dict, scaled by f (pictures and coordinates)."""
+    out = {}
+    for k, v in d.items():
+        if isinstance(v, Image.Image):
+            out[k] = v.resize((max(1, round(v.width * f)), max(1, round(v.height * f))), Image.LANCZOS)
+        else:
+            out[k] = int(round(v * f))
     return out
+
+
+def parts():
+    """The parts sheet: 3 bulbs (cap to the right, more to the right, to the left), 8 gloves, shoes."""
+    src = np.asarray(Image.open(PARTS).convert('L')).astype(np.int16)
+    lamps = []
+    for box in PART_BODIES:
+        c, m = cut_white(*box, src)
+        lamps.append(scaled(lamp(c, m), BODY_SCALE))
+    def piece(box, f, piv, flip):
+        c, m = cut_white(*box, src, largest=True)
+        im, _ = crop(rgba(c, m))
+        im = im.resize((max(1, round(im.width * f)), max(1, round(im.height * f))), Image.LANCZOS)
+        px, py, dr = piv
+        a = (im, round(px * im.width), round(py * im.height), dr)
+        mi = im.transpose(Image.FLIP_LEFT_RIGHT)
+        b = (mi, im.width - 1 - a[1], a[2], (180 - dr) % 360)
+        return (b, a) if flip else (a, b)   # [0]: for the hand / foot on the left of the screen, [1]: on the right
+    gloves = [piece(GLOVES[k][0], GLOVE_SCALE, GLOVES[k][1], GLOVES[k][2]) for k in GLOVE_NAMES]
+    shoes = [piece(SHOES[k][0], SHOE_SCALE, SHOES[k][1], SHOES[k][2]) for k in SHOE_NAMES]
+    return lamps, gloves, shoes
 
 
 def faces():
@@ -182,59 +241,62 @@ def c_array(name, im):
 
 
 def main():
-    B = bodies()
+    L, G, Sh = parts()
     F = faces()
     F.update(drawn())
+    F = {k: v.resize((max(1, round(v.width * FACE_SCALE)), max(1, round(v.height * FACE_SCALE))), Image.LANCZOS) for k, v in F.items()}
     if '--preview' in sys.argv:
-        prev(B, F, sys.argv[sys.argv.index('--preview') + 1])
+        out = sys.argv[sys.argv.index('--preview') + 1]
+        im = Image.new('RGB', (1500, 700), (60, 90, 140))
+        x = 10
+        for l in L:
+            im.paste(l['im'], (x, 10), l['im']); x += l['im'].width + 20
+        x = 10
+        for row, y in ((G, 330), (Sh, 480)):
+            x = 10
+            for pair in row:
+                for (p, px, py, dr) in pair:
+                    im.paste(p, (x, y), p)
+                    ImageDraw.Draw(im).ellipse([x + px - 3, y + py - 3, x + px + 3, y + py + 3], fill=(255, 0, 0))
+                    x += p.width + 12
+        im.save(out)
         return
-    src = ['#pragma once', "// Spat's drawings, made by tools/spat_art.py from tools/spat/sheet.png - do not edit by hand.",
-           '// Every picture is RGB565A8: w*h RGB565 pixels, then w*h alpha bytes.',
+    src = ['#pragma once', "// Spat's drawings, made by tools/spat_art.py from tools/spat/parts.png (body, gloves, shoes) and",
+           '// tools/spat/sheet.png (face) - do not edit by hand. Every picture is RGB565A8: w*h RGB565 pixels, then w*h alpha.',
            '#include <cstdint>', 'namespace noir {', 'namespace spat {', 'namespace art {', '',
            'struct Img { const uint8_t *px; int w, h; };', '']
     meta = []
-    for i, b in enumerate(B):
-        n = BODY_NAMES[i]
-        src.append(c_array('body_' + n, b['im']))
-        src.append(c_array('fil_' + n, b['fil']))
-        src.append(c_array('core_' + n, b['core']))
-        meta.append(f'  {{&body_{n}, &fil_{n}, &core_{n}, {b["fx"]}, {b["fy"]}, {b["gx0"]}, {b["gy0"]}, {b["gx1"]}, {b["gy1"]}}},')
+    for i, l in enumerate(L):
+        n = 'lamp%d' % i
+        src += [c_array(n, l['im']), c_array(n + '_fil', l['fil']), c_array(n + '_core', l['core'])]
+        meta.append(f'  {{&{n}, &{n}_fil, &{n}_core, {l["fx"]}, {l["fy"]}, {l["gx0"]}, {l["gy0"]}, {l["gx1"]}, {l["gy1"]}, {l["bx"]}, {l["by"]}}},')
+    part_meta = {}
+    for kind, names, rows in (('glove', GLOVE_NAMES, G), ('shoe', SHOE_NAMES, Sh)):
+        lines = []
+        for n, pair in zip(names, rows):
+            ent = []
+            for side, (p, px, py, dr) in zip('lr', pair):
+                nm = f'{kind}_{n}_{side}'
+                src.append(c_array(nm, p))
+                ent.append(f'{{&{nm}, {px}, {py}, {dr}}}')
+            lines.append('  {' + ', '.join(ent) + '},')
+        part_meta[kind] = lines
     for k, im in F.items():
         src.append(c_array('face_' + k, im))
-    src.append('// a pose: the body, its filament (white, lit in the colour of the mood) at fx, fy, and the box of the glass')
-    src.append('// fil: the filament with its glow (tinted), core: only its lines (white hot); both at fx, fy in the body')
-    src.append('struct Pose { const Img *body, *fil, *core; int fx, fy, gx0, gy0, gx1, gy1; };')
-    src.append('enum { NEUTRAL, LISTEN, THINK, TALK, HAPPY, SAD, CHEEKY };')
-    src.append('static const Pose poses[7] = {\n' + '\n'.join(meta) + '\n};')
-    src += ['', '}  // namespace art', '}  // namespace spat', '}  // namespace noir', '']
+    src += ['// a lamp: the picture, its filament (glow, tinted / core, white hot) at fx, fy, the glass box, the bottom of the base',
+            'struct Lamp { const Img *img, *fil, *core; int fx, fy, gx0, gy0, gx1, gy1, bx, by; };',
+            'enum { CAP_RIGHT, CAP_RIGHTER, CAP_LEFT };',
+            'static const Lamp lamps[3] = {\n' + '\n'.join(meta) + '\n};',
+            '// a glove or a shoe, for the left and the right of the screen: the picture, its pivot (wrist / ankle) and the',
+            '// direction (degrees, 0 = right, 90 = down) the fingers / toes point in the drawing',
+            'struct Piece { const Img *img; int px, py, dir; };',
+            'enum { ' + ', '.join('G_' + n.upper() for n in GLOVE_NAMES) + ' };',
+            'static const Piece gloves[%d][2] = {\n' % len(G) + '\n'.join(part_meta['glove']) + '\n};',
+            'enum { ' + ', '.join('S_' + n.upper() for n in SHOE_NAMES) + ' };',
+            'static const Piece shoes[%d][2] = {\n' % len(Sh) + '\n'.join(part_meta['shoe']) + '\n};',
+            '', '}  // namespace art', '}  // namespace spat', '}  // namespace noir', '']
     open(OUT, 'w').write('\n'.join(src))
     print('wrote', OUT, os.path.getsize(OUT) // 1024, 'KB source')
-
-
-def prev(B, F, path):
-    cols = [(79, 182, 255), (255, 210, 58), (92, 242, 196), (255, 158, 44), (106, 114, 255), (255, 255, 255), (255, 255, 255)]
-    looks = [('neutral', 'eyes', 'smile'), ('listen', 'eyes', 'o'), ('think', 'eyes', 'smirk'), ('talk', 'eyes', 'open'),
-             ('happy', 'joy', 'open'), ('sad', 'sad_eyes', 'frown'), ('cheeky', 'eyes', 'smirk')]
-    order = [1, 2, 3, 4, 5, 6, 0]
-    im = Image.new('RGB', (300 * 7, 440), (0, 0, 0))
-    for j, i in enumerate(order):
-        b = B[i]; col = cols[[1, 2, 3, 4, 5, 6, 0].index(i)] if i else (255, 255, 255)
-        name, eyes, mouth = looks[i]
-        ox = j * 300 + 150 - (b['gx0'] + b['gx1']) // 2; oy = 420 - b['im'].height
-        gcx, gcy = ox + (b['gx0'] + b['gx1']) / 2, oy + (b['gy0'] + b['gy1']) / 2
-        im.paste(b['im'], (ox, oy), b['im'])
-        f = b['fil']; fa = f.getchannel('A')
-        tint = Image.merge('RGBA', [Image.new('L', f.size, v) for v in col] + [fa])
-        lines = Image.merge('RGBA', [Image.new('L', f.size, min(255, v // 2 + 140)) for v in col] + [fa.point(lambda q: 255 if q > 200 else 0)])
-        im.paste(tint, (ox + b['fx'], oy + b['fy']), tint)
-        im.paste(lines, (ox + b['fx'], oy + b['fy']), lines)
-        gh = b['gy1'] - b['gy0']
-        e = F[eyes]; mo = F[mouth]
-        ex, ey = gcx, oy + b['gy0'] + gh * .36
-        mx, my = gcx, oy + b['gy0'] + gh * .58
-        im.paste(e, (int(ex - e.width / 2), int(ey - e.height / 2)), e)
-        im.paste(mo, (int(mx - mo.width / 2), int(my - mo.height / 2)), mo)
-    im.save(path)
 
 
 if __name__ == '__main__':
