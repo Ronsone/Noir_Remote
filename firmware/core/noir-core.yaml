@@ -27,6 +27,7 @@ esphome:
   includes:
     - core/mdi_icons.h
     - core/spat.h
+    - core/spat_art.h   # its drawings (made by tools/spat_art.py), only used on the panel
     - core/noir-ui.h
     - core/modules   # every feature is a module (core, home, lights, scenes, tv, audio, airco, nav)
     - core/noir-app.h
