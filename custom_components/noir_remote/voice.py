@@ -5,33 +5,50 @@ songs in your library), and after it the music stops. NOIR catches "speel ..." f
 sentence trigger does; the assistant must handle commands locally first when it is an AI agent) and searches:
 
 - a playlist or album with that name: all of it
-- an artist: its songs (search results, shuffled; up to 50); too few of them: the artist's radio
+- an artist: its songs (search results, shuffled; up to 25; the first plays at once, the rest is added after it);
+  too few of them: the artist's radio
 - a song: that song, with radio after it (similar music)
 
-It plays on the Music Assistant player in the room of the device you spoke to, else the one that plays, else the room
+The TV's sources from the NOIR Builder (PS5, Netflix, ...) get their own fixed sentences: "zet de tv op ps5",
+"zet de ps5 aan", "start de ps5", "ga naar ps5" (and "speel ps5"): the TV goes on and to that source, the speaker too.
+Fixed, not "zet {anything} aan", so "zet de lamp aan" still goes to Home Assistant.
+
+Music plays on the Music Assistant player in the room of the device you spoke to, else the one that plays, else the room
 last chosen on a NOIR music screen.
 """
 from __future__ import annotations
 
+import asyncio
+from datetime import timedelta
 import logging
 import random
 import re
+import time
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers.event import async_track_time_interval
 
 from . import music as noir_music
+from .const import DOMAIN
 
 _LOGGER = logging.getLogger(__name__)
 KINDS = ("playlist", "artist", "album", "track")   # a name that fits several: in this order
-MAX_SONGS = 50
+MAX_SONGS = 25   # an artist: this many of its songs (the search asks for this many of each kind)
 WORDS = {"nl": (("speel {wat}", "speel muziek van {wat}", "speel iets van {wat}", "speel de playlist {wat}",
                  "speel playlist {wat}", "speel het album {wat}", "speel album {wat}", "speel het nummer {wat}"),
                 "Ik speel {}", "Ik kan {} niet vinden", "Er is geen speaker van Music Assistant"),
          "en": (("play {wat}", "play music by {wat}", "play something by {wat}", "play the playlist {wat}",
                  "play playlist {wat}", "play the album {wat}", "play album {wat}", "play the song {wat}"),
                 "Playing {}", "I can't find {}", "There is no Music Assistant speaker")}
+
+
+TV_WORDS = {"nl": ("zet [de] tv op [de] {}", "[zet] [de] tv naar [de] {}", "zet [de] {} aan", "start [de] {}",
+                    "ga naar [de] {}", "schakel [de] tv [om] naar [de] {}", "[de] {} aan", "Ik zet de tv op {}"),
+            "en": ("[switch|turn|put] [the] tv (to|on) [the] {}", "turn on [the] {}", "turn [the] {} on", "start [the] {}",
+                   "go to [the] {}", "switch to [the] {}", "{} on", "Switching the TV to {}")}
+LOGO_SAID = {"playstation": ("playstation", "playstation 5"), "xbox": ("xbox",), "nintendo": ("switch", "nintendo")}
 
 
 def spoken(name: str) -> str:
@@ -63,6 +80,53 @@ def artist_songs(found: dict, name: str) -> list[str]:
     songs = list(dict.fromkeys(songs))[:MAX_SONGS]
     random.shuffle(songs)
     return songs
+
+
+def _tv(hass: HomeAssistant) -> dict:
+    nd = hass.data.get(DOMAIN)
+    return (getattr(nd, "model", None) or {}).get("tv") or {}
+
+
+def tv_names(app: dict) -> list[str]:
+    """The ways to say a TV source: its name ("PS5" -> "ps5", "ps 5"), and for some logos the console's name."""
+    out = []
+    for n in (app.get("name", ""), app.get("source", "")):
+        n = spoken(n)
+        for v in (n, re.sub(r"(?<=[a-z])(?=\d)|(?<=\d)(?=[a-z])", " ", n)):
+            if v and len(v) <= 30 and v not in out:
+                out.append(v)
+    for v in LOGO_SAID.get(str(app.get("logo", "")), ()):
+        if v not in out:
+            out.append(v)
+    return out
+
+
+def tv_app(hass: HomeAssistant, said: str) -> dict | None:
+    """The TV source that was said ("de ps5" too), or None."""
+    said = re.sub(r"^(de|het|the|naar|to) ", "", spoken(said))
+    for app in _tv(hass).get("apps") or []:
+        if said in tv_names(app):
+            return app
+    return None
+
+
+async def tv_to(hass: HomeAssistant, app: dict, context=None) -> None:
+    """TV on and to the source, the TV speaker to the TV (as the remote does)."""
+    tv = _tv(hass)
+    ent, speaker, sp_src = tv.get("entity", ""), tv.get("speaker", ""), tv.get("speaker_source", "")
+    if not ent:
+        return
+    st = hass.states.get(ent)
+    if st is None or st.state in ("off", "standby", "unavailable", "unknown"):
+        await hass.services.async_call("media_player", "turn_on", {"entity_id": ent}, blocking=True, context=context)
+        await asyncio.sleep(4)   # a TV takes a moment before it takes a source
+    await hass.services.async_call("media_player", "select_source", {"entity_id": ent, "source": app["source"]},
+                                   blocking=False, context=context)
+    if speaker:
+        await hass.services.async_call("media_player", "select_source" if sp_src else "turn_on",
+                                       {"entity_id": speaker, **({"source": sp_src} if sp_src else {})},
+                                       blocking=False, context=context)
+    _LOGGER.info("NOIR voice: TV %s to %s", ent, app["source"])
 
 
 def pick_player(hass: HomeAssistant, device_id: str | None) -> str:
@@ -100,27 +164,46 @@ async def _search(hass: HomeAssistant, q: str) -> dict | None:
 
 async def play_said(hass: HomeAssistant, said: str, player: str, context=None) -> str | None:
     """Play what was said on player; the name of what plays, or None when nothing was found."""
+    t0 = time.monotonic()
     found = await _search(hass, said)
+    t_search = time.monotonic() - t0
     hit = choose(found or {}, spoken(said))
     if hit is None:
+        _LOGGER.info("NOIR voice: nothing found for %s (search %.1f s)", said, t_search)
         return None
     kind, it = hit
     name, uri = str(it.get("name") or said), str(it.get("uri") or "")
     call = {"entity_id": player, "enqueue": "replace"}
+    rest: list[str] = []
     if kind == "artist":
         songs = artist_songs(found, spoken(name))
-        # enough songs: those (up to 50, a few hours); else the artist's radio (its songs and alike) right away
-        call.update({"media_id": songs, "media_type": "track"} if len(songs) >= 5 else
-                    {"media_id": uri, "media_type": "artist", "radio_mode": True})
+        if len(songs) >= 5:   # the first song at once, the rest after it (Music Assistant looks up every song it gets)
+            call.update({"media_id": songs[0], "media_type": "track"})
+            rest = songs[1:]
+        else:                 # too few: the artist's radio (its songs and alike)
+            call.update({"media_id": uri, "media_type": "artist", "radio_mode": True})
     elif kind == "track":
         call.update({"media_id": uri, "media_type": "track", "radio_mode": True})
         if artists := it.get("artists"):
             name = f"{name} - {artists[0].get('name', '')}".strip(" -")
     else:   # a playlist or an album: all of it
         call.update({"media_id": uri, "media_type": kind})
-    _LOGGER.info("NOIR voice: %s %s on %s (%s)", kind, name, player,
-                 f"{len(call['media_id'])} songs" if isinstance(call["media_id"], list) else call["media_id"])
-    await hass.services.async_call(noir_music.MA, "play_media", call, blocking=False, context=context)
+    _LOGGER.info("NOIR voice: %s %s on %s (%s; search %.1f s)", kind, name, player,
+                 f"1 + {len(rest)} songs" if rest else call["media_id"], t_search)
+
+    async def go() -> None:
+        t1 = time.monotonic()
+        try:
+            await hass.services.async_call(noir_music.MA, "play_media", call, blocking=True, context=context)
+            _LOGGER.info("NOIR voice: playing after %.1f s", time.monotonic() - t1)
+            if rest:
+                await hass.services.async_call(noir_music.MA, "play_media", {
+                    "entity_id": player, "media_id": rest, "media_type": "track", "enqueue": "add"},
+                    blocking=True, context=context)
+                _LOGGER.info("NOIR voice: %d more songs queued after %.1f s", len(rest), time.monotonic() - t1)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("NOIR voice: play %s failed: %s", name, err)
+    hass.async_create_task(go())
     return name
 
 
@@ -137,12 +220,19 @@ def start(hass: HomeAssistant):
     """Catch "speel ..." from now on. Returns the stop function."""
     lang = "nl" if (hass.config.language or "").lower().startswith("nl") else "en"
     sentences, ok, missing, no_player = WORDS[lang]
+    tv_words = TV_WORDS[lang]
     detach: list = []
+    tv_detach: list = []
+    tv_now: list = []   # the source names the sentences were made for
 
     async def action(run_variables, context=None):
         from homeassistant.helpers.script import ScriptRunResult
         trig = (run_variables or {}).get("trigger") or {}
         said = str((trig.get("slots") or {}).get("wat") or "").strip()
+        if (app := tv_app(hass, said)) is not None:   # "speel ps5": the TV source, not music
+            hass.async_create_task(tv_to(hass, app, context))
+            return ScriptRunResult(conversation_response=tv_words[-1].format(app["name"]), service_response=None,
+                                   variables={})
         player = pick_player(hass, trig.get("device_id"))
         if not player:
             text = no_player
@@ -158,9 +248,47 @@ def start(hass: HomeAssistant):
         except Exception as err:  # noqa: BLE001
             _LOGGER.warning("NOIR voice: sentences failed: %s", err)
 
+    def tv_action(app: dict):
+        async def action(run_variables, context=None):
+            from homeassistant.helpers.script import ScriptRunResult
+            hass.async_create_task(tv_to(hass, app, context))
+            return ScriptRunResult(conversation_response=tv_words[-1].format(app["name"]), service_response=None,
+                                   variables={})
+        return action
+
+    async def tv_refresh(*_) -> None:
+        """Sentences for the TV sources as they are in the NOIR Builder now (checked every 2 minutes)."""
+        apps = [a for a in _tv(hass).get("apps") or [] if a.get("source")]
+        names = [(a["source"], tuple(tv_names(a))) for a in apps]
+        if names == tv_now:
+            return
+        while tv_detach:
+            try:
+                tv_detach.pop()()
+            except Exception:  # noqa: BLE001
+                pass
+        for app in apps:
+            forms = [f.format(n) for n in tv_names(app) for f in tv_words[:-1]]
+            if not forms:
+                continue
+            try:
+                tv_detach.append(await _register(hass, forms, tv_action(app)))
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.warning("NOIR voice: sentences for %s failed: %s", app.get("name"), err)
+        tv_now[:] = names
+        _LOGGER.info("NOIR voice: TV sources by voice: %s", ", ".join(n for _s, ns in names for n in ns[:1]))
+
     hass.async_create_task(attach())
+    hass.async_create_task(tv_refresh())
+    stop_timer = async_track_time_interval(hass, tv_refresh, timedelta(minutes=2))
 
     def stop() -> None:
+        stop_timer()
+        while tv_detach:
+            try:
+                tv_detach.pop()()
+            except Exception:  # noqa: BLE001
+                pass
         while detach:
             try:
                 detach.pop()()
