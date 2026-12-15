@@ -47,6 +47,10 @@ TV_WORDS = {"nl": ("zet [de] tv op [de] {}", "[zet] [de] tv naar [de] {}", "zet 
                     "ga naar [de] {}", "schakel [de] tv [om] naar [de] {}", "[de] {} aan", "Ik zet de tv op {}"),
             "en": ("[switch|turn|put] [the] tv (to|on) [the] {}", "turn on [the] {}", "turn [the] {} on", "start [the] {}",
                    "go to [the] {}", "switch to [the] {}", "{} on", "Switching the TV to {}")}
+NUMBER_WORDS = ({"0": "nul", "1": "een", "2": "twee", "3": "drie", "4": "vier", "5": "vijf", "6": "zes", "7": "zeven",
+                 "8": "acht", "9": "negen", "10": "tien"},
+                {"0": "zero", "1": "one", "2": "two", "3": "three", "4": "four", "5": "five", "6": "six", "7": "seven",
+                 "8": "eight", "9": "nine", "10": "ten"})
 LOGO_SAID = {"playstation": ("playstation", "playstation 5"), "xbox": ("xbox",), "nintendo": ("switch", "nintendo")}
 
 
@@ -104,6 +108,13 @@ def tv_names(app: dict) -> list[str]:
     for v in LOGO_SAID.get(str(app.get("logo", "")), ()):
         if v not in out:
             out.append(v)
+    # digits as words too: speech to text writes "ps vijf" / "ps five" as often as "ps5"
+    for v in list(out):
+        if re.search(r"\d", v):
+            for words in NUMBER_WORDS:
+                w = re.sub(r"\d+", lambda m: words.get(m.group(), m.group()), re.sub(r"(?<=[a-z])(?=\d)", " ", v))
+                if w not in out and len(w) <= 30:
+                    out.append(w)
     return out
 
 
