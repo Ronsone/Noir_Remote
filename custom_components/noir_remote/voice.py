@@ -5,9 +5,8 @@ songs in your library), and after it the music stops. NOIR catches "speel ..." f
 sentence trigger does; the assistant must handle commands locally first when it is an AI agent) and searches:
 
 - a playlist or album with that name: all of it
-- an artist: its songs (search results, shuffled; up to 25; the first plays at once, the rest is added after it);
-  too few of them: the artist's radio
-- a song: that song, with radio after it (similar music)
+- an artist: its songs (search results, shuffled; up to 25; the first plays at once, the rest is added after it)
+- a song: that song, with radio (similar music) added once it plays
 
 The TV's sources from the NOIR Builder (PS5, Netflix, ...) get their own fixed sentences: "zet de tv op ps5",
 "zet de ps5 aan", "start de ps5", "ga naar ps5" (and "speel ps5"): the TV goes on and to that source, the speaker too.
@@ -56,6 +55,11 @@ def spoken(name: str) -> str:
     return re.sub(r"\s+", " ", "".join(c if c.isalnum() else " " for c in (name or "").lower())).strip()
 
 
+def bare(name: str) -> str:
+    """spoken(), without "the" / "de" / "het" in front ("The Offspring" and "offspring" are the same)."""
+    return re.sub(r"^(the|de|het) ", "", spoken(name))
+
+
 def _artists(it: dict) -> list[str]:
     return [spoken(a.get("name", "")) for a in it.get("artists", []) or [] if isinstance(a, dict)]
 
@@ -65,7 +69,7 @@ def choose(found: dict, said: str) -> tuple[str, dict] | None:
     A name that is exactly what you said wins (playlist, artist, album, song in that order), else the first result."""
     for kind in KINDS:
         for it in found.get(kind + "s", []) or []:
-            if spoken(it.get("name", "")) == said:
+            if bare(it.get("name", "")) == bare(said):
                 return kind, it
     for kind in ("artist", "playlist", "album", "track"):   # nothing exact: the search's own best guess
         items = found.get(kind + "s", []) or []
@@ -76,7 +80,9 @@ def choose(found: dict, said: str) -> tuple[str, dict] | None:
 
 def artist_songs(found: dict, name: str) -> list[str]:
     """The uris of the songs in a search that are by this artist (at most MAX_SONGS, shuffled)."""
-    songs = [str(it.get("uri")) for it in found.get("tracks", []) or [] if it.get("uri") and name in _artists(it)]
+    name = bare(name)
+    songs = [str(it.get("uri")) for it in found.get("tracks", []) or []
+             if it.get("uri") and name in [bare(a) for a in _artists(it)]]
     songs = list(dict.fromkeys(songs))[:MAX_SONGS]
     random.shuffle(songs)
     return songs
@@ -148,59 +154,67 @@ def pick_player(hass: HomeAssistant, device_id: str | None) -> str:
     return noir_music.last_sel if noir_music.last_sel in pls else pls[0]
 
 
-async def _search(hass: HomeAssistant, q: str) -> dict | None:
+async def _search(hass: HomeAssistant, q: str, library_only: bool) -> dict | None:
     entries = [e for e in hass.config_entries.async_entries(noir_music.MA) if e.state is ConfigEntryState.LOADED]
     if not entries:
         return None
     try:
         r = await hass.services.async_call(noir_music.MA, "search", {
-            "config_entry_id": entries[0].entry_id, "name": q, "media_type": list(KINDS), "limit": MAX_SONGS},
-            blocking=True, return_response=True)
+            "config_entry_id": entries[0].entry_id, "name": q, "media_type": list(KINDS), "limit": MAX_SONGS,
+            "library_only": library_only}, blocking=True, return_response=True)
     except Exception as err:  # noqa: BLE001
         _LOGGER.warning("NOIR voice: search for %s failed: %s", q, err)
         return None
     return r or {}
 
 
+def _exact(found: dict, said: str) -> bool:
+    return any(bare(it.get("name", "")) == bare(said) for k in KINDS for it in found.get(k + "s", []) or [])
+
+
 async def play_said(hass: HomeAssistant, said: str, player: str, context=None) -> str | None:
-    """Play what was said on player; the name of what plays, or None when nothing was found."""
+    """Play what was said on player; the name of what plays, or None when nothing was found.
+    It starts with just what was found (quick, like Home Assistant's own way); once that plays, more is added behind it:
+    the artist's other songs, or radio (similar music) after a song. Radio straight away waits until Music Assistant has
+    made the whole list - that took minutes."""
     t0 = time.monotonic()
-    found = await _search(hass, said)
+    found = await _search(hass, said, True) or {}   # your library first: quick
+    where = "library"
+    if not _exact(found, said):                     # not there by that name: the music services too
+        found = await _search(hass, said, False) or found
+        where = "everywhere"
     t_search = time.monotonic() - t0
-    hit = choose(found or {}, spoken(said))
+    hit = choose(found, said)
     if hit is None:
         _LOGGER.info("NOIR voice: nothing found for %s (search %.1f s)", said, t_search)
         return None
     kind, it = hit
     name, uri = str(it.get("name") or said), str(it.get("uri") or "")
-    call = {"entity_id": player, "enqueue": "replace"}
-    rest: list[str] = []
+    first = {"entity_id": player, "enqueue": "replace", "media_id": uri, "media_type": kind}
+    after: dict | None = None
     if kind == "artist":
-        songs = artist_songs(found, spoken(name))
-        if len(songs) >= 5:   # the first song at once, the rest after it (Music Assistant looks up every song it gets)
-            call.update({"media_id": songs[0], "media_type": "track"})
-            rest = songs[1:]
-        else:                 # too few: the artist's radio (its songs and alike)
-            call.update({"media_id": uri, "media_type": "artist", "radio_mode": True})
+        songs = artist_songs(found, name)
+        if songs:   # one of its songs at once, the others behind it
+            first.update({"media_id": songs[0], "media_type": "track"})
+            if len(songs) > 1:
+                after = {"media_id": songs[1:], "media_type": "track"}
+        else:       # no songs in the search: the artist itself (Music Assistant picks its songs)
+            after = None
     elif kind == "track":
-        call.update({"media_id": uri, "media_type": "track", "radio_mode": True})
+        after = {"media_id": uri, "media_type": "track", "radio_mode": True}   # similar music after it
         if artists := it.get("artists"):
             name = f"{name} - {artists[0].get('name', '')}".strip(" -")
-    else:   # a playlist or an album: all of it
-        call.update({"media_id": uri, "media_type": kind})
-    _LOGGER.info("NOIR voice: %s %s on %s (%s; search %.1f s)", kind, name, player,
-                 f"1 + {len(rest)} songs" if rest else call["media_id"], t_search)
+    _LOGGER.info("NOIR voice: %s %s on %s (%s; search %.1f s in %s)", kind, name, player, first["media_id"], t_search, where)
 
     async def go() -> None:
         t1 = time.monotonic()
         try:
-            await hass.services.async_call(noir_music.MA, "play_media", call, blocking=True, context=context)
+            await hass.services.async_call(noir_music.MA, "play_media", first, blocking=True, context=context)
             _LOGGER.info("NOIR voice: playing after %.1f s", time.monotonic() - t1)
-            if rest:
-                await hass.services.async_call(noir_music.MA, "play_media", {
-                    "entity_id": player, "media_id": rest, "media_type": "track", "enqueue": "add"},
-                    blocking=True, context=context)
-                _LOGGER.info("NOIR voice: %d more songs queued after %.1f s", len(rest), time.monotonic() - t1)
+            if after:
+                await hass.services.async_call(noir_music.MA, "play_media", {"entity_id": player, "enqueue": "add", **after},
+                                               blocking=True, context=context)
+                _LOGGER.info("NOIR voice: more queued after %.1f s", time.monotonic() - t1)
         except Exception as err:  # noqa: BLE001
             _LOGGER.warning("NOIR voice: play %s failed: %s", name, err)
     hass.async_create_task(go())
