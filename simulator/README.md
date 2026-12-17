@@ -15,6 +15,8 @@ Mitsubishi Heavy infrared) · Settings (mode, skin) · Button test.
 
 `--demo` walks every screen and saves a screenshot of each (`demo-*.bmp`); `--en` shows the English screens.
 Without a screen (CI, servers): `SDL_VIDEODRIVER=dummy ./build/noir-simulator --demo`.
+`--bench` times full-screen and tile-sized redraws per screen (PC numbers: only the ratios mean something);
+`--p4` leaves the stretched wallpaper out, like the ESP32-P4 wall panel. Example: `--size 1024x600 --bench --p4`.
 
 ## Build
 

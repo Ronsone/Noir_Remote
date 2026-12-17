@@ -1,3 +1,4 @@
+#include <chrono>
 // NOIR simulator - the remote's screens (firmware/core/noir-ui.h, the same code as the firmware) in a window on your PC
 // (LVGL 9.5 + SDL2). Home Assistant, the TV and infrared are simulated: what the remote would send is printed.
 //
@@ -86,7 +87,7 @@ static const char *LAMPS = "Woonkamer=light.woonkamer|Eettafel=light.eettafel|Ke
 static const char *LAMPS_EN = "Living room=light.woonkamer|Dining table=light.eettafel|Kitchen=light.keuken|Hall=switch.gang";
 
 static JsonDocument g_home, g_scenes;
-static bool g_demo = false, g_grid = false, g_spat = false;
+static bool g_demo = false, g_grid = false, g_spat = false, g_bench = false, g_p4 = false;
 static int g_w = 240, g_h = 320, g_hh = -1, g_mm = 0;
 
 // ---------------------------------------------------------------- Home Assistant
@@ -661,12 +662,43 @@ static void spat_cb(lv_timer_t *tm) {
   screenshot(fn);
 }
 
+
+// --bench: render each screen N times from scratch (whole screen invalidated) and print the mean time per frame.
+// The PC is much faster than the ESP32-P4: only the ratios between screens/settings mean something here.
+static double bench_screen(int n) {
+  lv_refr_now(nullptr);
+  const auto t0 = std::chrono::steady_clock::now();
+  for (int i = 0; i < n; i++) { lv_obj_invalidate(lv_screen_active()); lv_refr_now(nullptr); }
+  return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / n;
+}
+static double bench_area(int n, int w, int h) {   // one tile-sized area (a tap on a tile, a value that changes)
+  lv_refr_now(nullptr);
+  const auto t0 = std::chrono::steady_clock::now();
+  for (int i = 0; i < n; i++) { lv_area_t a{100, 120, 100 + w - 1, 120 + h - 1}; lv_obj_invalidate_area(lv_screen_active(), &a); lv_refr_now(nullptr); }
+  return std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - t0).count() / n;
+}
+static void bench_cb(lv_timer_t *tm) {
+  lv_timer_delete(tm);
+  const int N = 10;
+  struct S { int action; const char *name; };
+  const S list[] = {{HOME, "home"}, {LIGHTS, "lights"}, {AUDIO, "audio"}, {TV, "tv"}, {AIRCO, "airco"}, {MUSIC, "music"}};
+  std::printf("bench %dx%d, %d frames each (ms per full frame | ms per 300x200 tile area)\n", g_w, g_h, N);
+  for (const S &x : list) {
+    action(x.action);
+    for (int i = 0; i < 5; i++) lv_timer_handler();
+    std::fflush(stdout); std::printf("  %-8s full %6.2f ms   tile %5.2f ms\n", x.name, bench_screen(N), bench_area(N, 300, 200));
+  }
+  std::exit(0);
+}
+
 int main(int argc, char **argv) {
   for (int i = 1; i < argc; i++) {
     if (!strcmp(argv[i], "--demo")) g_demo = true;
     if (!strcmp(argv[i], "--en")) english() = true;   // English screens
     if (!strcmp(argv[i], "--grid")) g_grid = true;
     if (!strcmp(argv[i], "--spat")) g_spat = true;   // Spat through one conversation (frames)
+    if (!strcmp(argv[i], "--bench")) g_bench = true;   // time full-screen renders per screen (relative numbers)
+    if (!strcmp(argv[i], "--p4")) g_p4 = true;   // like the wall panel: no stretched wallpaper (img_transform_ok() is false there)
     if (!strcmp(argv[i], "--size") && i + 1 < argc) std::sscanf(argv[++i], "%dx%d", &g_w, &g_h);
     if (!strcmp(argv[i], "--clock") && i + 1 < argc) std::sscanf(argv[++i], "%d:%d", &g_hh, &g_mm);
   }
@@ -715,7 +747,7 @@ int main(int argc, char **argv) {
   Fonts f{&inter12, &inter14, &inter16, &mdi20, &inter20, &inter48};
   if (lay().u != 1.0f) f = scaled_fonts();
   ImageSet bl;
-  bl.wall = &wall;
+  bl.wall = g_p4 ? nullptr : &wall;
   bl.tv = &ic_tv; bl.audio = &ic_audio; bl.light = &ic_light; bl.scenes = &ic_scenes;
   sim_logos();
   if (!g_web) tv_mouse() = true;   // the demo TV is an LG
@@ -753,6 +785,7 @@ int main(int argc, char **argv) {
   clock_cb(nullptr);
   if (g_demo) lv_timer_create(demo_cb, 400, nullptr);
   if (g_spat) lv_timer_create(spat_cb, 1, nullptr);
+  if (g_bench) lv_timer_create(bench_cb, 500, nullptr);
   std::printf("NOIR simulator: mouse = finger, arrows/Enter/Backspace = D-pad/OK/Back, H = Home,\n"
               "space = play/pause, +/-/M = volume, P = screenshot, Q = quit.\n");
 #ifdef __EMSCRIPTEN__
