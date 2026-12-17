@@ -112,7 +112,22 @@ Zie `compare.png` en de vijf `v2-*.png`.
 
 **Spat** krijgt een vaste rol: klein linksonder als microfoonknop ("Zeg Okay Nabu of tik op Spat"), groot in een gesprek met de tekst als chat-bubbels en knoppen voor het antwoord ("Ja, om 8 uur"), slapend in de nachtstand, en hij reageert op gebeurtenissen (deurbel: kijkt naar de deur). De voorgerenderde Spat-frames van nu blijven bruikbaar.
 
-**Schermen in de mockups**
+### Drie ontwerprichtingen (los van NOIR) – `directions.png`
+
+Je gaf vrije hand in het uiterlijk. Daarom drie echt verschillende richtingen, met wat ze kosten op de P4:
+
+| | **A · Aurora** (advies) | **B · Papier** | **C · Speels** |
+|---|---|---|---|
+| Gevoel | Sfeervolle kleurlucht die **de dag volgt** (ochtend perzik, middag blauw, avond paars, nacht inkt), "glazen" kaarten | Warm, licht, rustig, als een mooi tijdschrift; schreefletter voor klok en datum | Spat's wereld: felle kleurblokken, dikke vormen, Spat groot en pratend |
+| Past bij | Woonkamer, avond | Keuken/hal overdag | Gezin, kinderen |
+| Snel op de P4? | **Ja, met een truc**: echte vervaging kan het paneel niet live. HA rekent de lucht én een vervaagde versie uit; de "glazen" kaart is gewoon het uitsnijdsel van die vervaagde versie → **één dekkend plaatje**, geen mengwerk | Ja: effen vlakken, nauwelijks mengen | Ja: effen vlakken; emoji worden kleine plaatjes (LVGL kan geen kleur-emoji) |
+| Nacht | Lucht wordt inkt, gedimde klok | Schakelt 's avonds automatisch naar donker | Spat gaat slapen, kleuren dimmen |
+
+Advies: **A · Aurora** als basis, met **B** als lichte daglook (automatisch wisselen op tijd of zon) en de **speelsheid van C in Spat** (groot en pratend in gesprekken). De thema's zijn alleen kleuren, lettertypes en achtergronden: de schermen eronder zijn hetzelfde, dus kiezen kost geen dubbel werk. In de NOIR Builder kies je het thema (zoals de skins nu).
+
+Beelden: `dir-aurora-home.png`, `dir-aurora-room.png`, `dir-paper-home.png`, `dir-playful-home.png`. Bron: `directions.html`. Lettertypes (Manrope, Fraunces, Baloo 2) zijn vrij (OFL), net als Inter.
+
+**Schermen in de mockups (donkere variant)**
 - `v2-home.png` – Thuis: klok/weer/straks, kamers, Nu-kaart, sferen.
 - `v2-room.png` – Kamer: rail, lampschuiven, klimaat, muziek van die kamer, sferen van die kamer.
 - `v2-media.png` – Muziek: grote hoes, achtergrond uit HA, wachtrij/bibliotheek/radio (Music Assistant zoals nu).
@@ -147,5 +162,6 @@ Regel: wijzigingen verzamelen, **één testbuild per mijlpaal**, alleen na jouw 
 ## 5 · Wat ik van je wil weten
 
 1. **Architectuur**: C (advies), A of B?
-2. **Richting UI**: kamers eerst zoals in de mockups, of de huidige tegels houden maar in de nieuwe stijl?
-3. **M0**: mag ik de meet-testbuild maken (alleen meten, niets aan de UI)?
+2. **Uiterlijk**: A · Aurora (advies, met Papier als daglook), B · Papier, C · Speels, of de donkere variant?
+3. **Indeling**: kamers eerst zoals in de mockups, of de huidige tegels houden maar in de nieuwe stijl?
+4. **M0**: mag ik de meet-testbuild maken (alleen meten, niets aan de UI)?

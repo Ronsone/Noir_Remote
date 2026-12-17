@@ -1,0 +1,258 @@
+<!doctype html>
+<html lang="nl">
+<head>
+<meta charset="utf-8">
+<title>Wall v2 – ontwerprichtingen</title>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@300;400;500;600;700&family=Fraunces:opsz,wght@9..144,300;9..144,400;9..144,600&family=Inter:wght@400;500;600&family=Baloo+2:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#222}
+.screen{width:1024px;height:600px;position:relative;overflow:hidden;margin:0 0 24px}
+.ico{width:22px;height:22px;stroke:currentColor;fill:none;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.abs{position:absolute}
+
+/* ---------- A · AURORA: atmosphere that follows the day, "glass" cards ---------- */
+.au{font-family:Manrope,sans-serif;color:#fff}
+.au .sky{position:absolute;inset:0}
+.au .glass{position:absolute;border-radius:28px;background:rgba(255,255,255,.12);backdrop-filter:blur(28px) saturate(140%);-webkit-backdrop-filter:blur(28px) saturate(140%);box-shadow:inset 0 1px 0 rgba(255,255,255,.25),0 20px 40px rgba(0,0,0,.18)}
+.au .lbl{font-size:13px;letter-spacing:.16em;text-transform:uppercase;opacity:.7;font-weight:600}
+.au .pill{display:inline-flex;align-items:center;gap:10px;height:54px;padding:0 22px;border-radius:27px;background:rgba(255,255,255,.14);backdrop-filter:blur(20px);font-size:17px;font-weight:600}
+
+/* ---------- B · PAPIER: warm light during the day, calm and homely ---------- */
+.pa{font-family:Inter,sans-serif;color:#2B2621;background:#F3EEE6}
+.pa .serif{font-family:Fraunces,serif}
+.pa .card{position:absolute;background:#FBF8F3;border-radius:20px;box-shadow:0 1px 0 rgba(0,0,0,.04),0 8px 24px rgba(80,60,30,.07)}
+.pa .lbl{font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#9A8F82;font-weight:600}
+.pa .mute{color:#8C8378}
+
+/* ---------- C · SPEELS: Spat's world, bold colour, chunky shapes ---------- */
+.sp{font-family:"Baloo 2",sans-serif;color:#1C1530;background:#FFF5E8}
+.sp .blk{position:absolute;border-radius:34px}
+.sp .lbl{font-size:15px;font-weight:700;letter-spacing:.04em;opacity:.65}
+</style>
+</head>
+<body>
+
+<!-- ===================== A1 · AURORA – avond, Thuis ===================== -->
+<div class="screen au" id="aurora-home">
+  <div class="sky" style="background:
+    radial-gradient(60% 80% at 15% 20%,#ff8a5c 0%,transparent 60%),
+    radial-gradient(70% 90% at 85% 15%,#7a4bd6 0%,transparent 60%),
+    radial-gradient(80% 90% at 60% 100%,#1d3f8f 0%,transparent 65%),
+    linear-gradient(160deg,#3a1d55,#151a3a)"></div>
+  <div class="abs" style="left:44px;top:40px">
+    <div style="font-size:16px;font-weight:600;opacity:.85">Goedenavond</div>
+    <div style="font-size:124px;font-weight:300;letter-spacing:-5px;line-height:1;margin-top:6px">19:42</div>
+    <div style="font-size:19px;opacity:.85;margin-top:6px">woensdag 2 december · 6° bewolkt</div>
+  </div>
+  <!-- glance chips -->
+  <div class="abs" style="left:44px;top:262px;display:flex;flex-direction:column;gap:10px;width:340px">
+    <div class="glass" style="position:relative;height:72px;border-radius:22px;display:flex;align-items:center;gap:14px;padding:0 18px">
+      <div style="width:40px;height:40px;border-radius:12px;background:rgba(255,255,255,.2);display:grid;place-items:center"><svg viewBox="0 0 24 24" class="ico"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></svg></div>
+      <div><div style="font-size:17px;font-weight:600">22:00 Voetbal kijken</div><div style="font-size:14px;opacity:.75">over 2 uur 18 min</div></div>
+    </div>
+    <div class="glass" style="position:relative;height:72px;border-radius:22px;display:flex;align-items:center;gap:14px;padding:0 18px">
+      <div style="width:40px;height:40px;border-radius:12px;background:rgba(120,230,170,.3);display:grid;place-items:center"><svg viewBox="0 0 24 24" class="ico"><path d="M5 12l5 5L20 7"/></svg></div>
+      <div><div style="font-size:17px;font-weight:600">Wasmachine klaar</div><div style="font-size:14px;opacity:.75">12 min geleden</div></div>
+    </div>
+  </div>
+  <!-- Spat -->
+  <div class="abs" style="left:44px;bottom:30px;display:flex;align-items:center;gap:12px">
+    <svg width="46" height="52" viewBox="0 0 54 60"><defs><radialGradient id="a1" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#fff" stop-opacity=".9"/><stop offset=".5" stop-color="#cfd8ff" stop-opacity=".55"/><stop offset="1" stop-color="#8a7cff" stop-opacity=".5"/></radialGradient></defs>
+      <path d="M27 2 C27 2 6 26 6 38 a21 21 0 0 0 42 0 C48 26 27 2 27 2z" fill="url(#a1)"/>
+      <ellipse cx="20" cy="38" rx="3.6" ry="5" fill="#1b1440"/><ellipse cx="34" cy="38" rx="3.6" ry="5" fill="#1b1440"/></svg>
+    <div style="font-size:14px;opacity:.8">„Okay Nabu”</div>
+  </div>
+  <!-- right: rooms grid -->
+  <div class="abs lbl" style="left:420px;top:44px">Kamers</div>
+  <div class="glass" style="left:420px;top:72px;width:270px;height:150px;background:rgba(255,200,130,.28)">
+    <div class="abs" style="left:20px;top:18px;width:42px;height:42px;border-radius:50%;background:#FFD08A;display:grid;place-items:center;color:#5a3500"><svg viewBox="0 0 24 24" class="ico"><path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/></svg></div>
+    <div class="abs" style="right:20px;top:24px;font-size:22px;font-weight:300">21,5°</div>
+    <div class="abs" style="left:20px;bottom:40px;font-size:21px;font-weight:700">Woonkamer</div>
+    <div class="abs" style="left:20px;bottom:18px;font-size:14px;opacity:.85">2 lampen aan · muziek</div>
+  </div>
+  <div class="glass" style="left:704px;top:72px;width:276px;height:150px">
+    <div class="abs" style="left:20px;top:18px;width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,.18);display:grid;place-items:center"><svg viewBox="0 0 24 24" class="ico"><path d="M4 11h16M6 11V7a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v4M5 11v8M19 11v8"/></svg></div>
+    <div class="abs" style="right:20px;top:24px;font-size:22px;font-weight:300">20,1°</div>
+    <div class="abs" style="left:20px;bottom:40px;font-size:21px;font-weight:700">Keuken</div>
+    <div class="abs" style="left:20px;bottom:18px;font-size:14px;opacity:.7">Alles uit</div>
+  </div>
+  <div class="glass" style="left:420px;top:236px;width:270px;height:150px">
+    <div class="abs" style="left:20px;top:18px;width:42px;height:42px;border-radius:50%;background:rgba(255,255,255,.18);display:grid;place-items:center"><svg viewBox="0 0 24 24" class="ico"><path d="M3 18v-6a3 3 0 0 1 3-3h12a3 3 0 0 1 3 3v6M3 14h18M5 9V6h14v3"/></svg></div>
+    <div class="abs" style="right:20px;top:24px;font-size:22px;font-weight:300">18,4°</div>
+    <div class="abs" style="left:20px;bottom:40px;font-size:21px;font-weight:700">Slaapkamer</div>
+    <div class="abs" style="left:20px;bottom:18px;font-size:14px;opacity:.7">Alles uit</div>
+  </div>
+  <!-- now playing -->
+  <div class="glass" style="left:704px;top:236px;width:276px;height:150px">
+    <div class="abs" style="left:18px;top:18px;width:64px;height:64px;border-radius:14px;background:linear-gradient(135deg,#7b3fe4,#e0457b 60%,#f39c4a)"></div>
+    <div class="abs" style="left:96px;top:22px;font-size:17px;font-weight:700">Midnight City</div>
+    <div class="abs" style="left:96px;top:46px;font-size:14px;opacity:.75">M83</div>
+    <div class="abs" style="left:18px;right:18px;bottom:22px;display:flex;justify-content:space-between;align-items:center">
+      <svg viewBox="0 0 24 24" class="ico" style="width:26px;height:26px"><path d="M18 6 9 12l9 6zM6 6v12"/></svg>
+      <div style="width:50px;height:50px;border-radius:50%;background:#fff;display:grid;place-items:center"><svg viewBox="0 0 24 24" style="width:22px;height:22px"><rect x="7" y="5" width="3.4" height="14" rx="1" fill="#2a1a50"/><rect x="13.6" y="5" width="3.4" height="14" rx="1" fill="#2a1a50"/></svg></div>
+      <svg viewBox="0 0 24 24" class="ico" style="width:26px;height:26px"><path d="m6 6 9 6-9 6zM18 6v12"/></svg>
+    </div>
+  </div>
+  <!-- scenes -->
+  <div class="abs" style="left:420px;top:410px;display:flex;gap:10px;flex-wrap:wrap;width:570px">
+    <div class="pill">🎬&nbsp;Film</div><div class="pill">🍝&nbsp;Diner</div><div class="pill">🌙&nbsp;Slapen</div><div class="pill" style="background:rgba(0,0,0,.25)">Alles uit</div>
+  </div>
+  <div class="abs" style="left:420px;top:486px;font-size:13px;opacity:.6">De lucht volgt de tijd: ochtend perzik · middag helder blauw · avond paars · nacht inkt</div>
+</div>
+
+<!-- ===================== A2 · AURORA – Kamer ===================== -->
+<div class="screen au" id="aurora-room">
+  <div class="sky" style="background:
+    radial-gradient(60% 80% at 15% 20%,#ff8a5c 0%,transparent 60%),
+    radial-gradient(70% 90% at 85% 15%,#7a4bd6 0%,transparent 60%),
+    radial-gradient(80% 90% at 60% 100%,#1d3f8f 0%,transparent 65%),
+    linear-gradient(160deg,#3a1d55,#151a3a)"></div>
+  <div class="abs" style="left:40px;top:30px;display:flex;align-items:center;gap:16px">
+    <div style="width:52px;height:52px;border-radius:50%;background:rgba(255,255,255,.16);display:grid;place-items:center"><svg viewBox="0 0 24 24" class="ico"><path d="M15 18l-6-6 6-6"/></svg></div>
+    <div><div style="font-size:32px;font-weight:700">Woonkamer</div><div style="font-size:15px;opacity:.8">21,5° · 48% · muziek speelt</div></div>
+  </div>
+  <!-- room switcher -->
+  <div class="abs" style="right:40px;top:40px;display:flex;gap:8px">
+    <div class="pill" style="height:44px;background:#fff;color:#2a1a50">Woonkamer</div><div class="pill" style="height:44px">Keuken</div><div class="pill" style="height:44px">Slaapkamer</div>
+  </div>
+  <!-- big round light controls -->
+  <div class="abs" style="left:40px;top:128px;display:flex;gap:16px">
+    <div class="glass" style="position:relative;width:214px;height:300px;overflow:hidden">
+      <div class="abs" style="left:0;right:0;bottom:0;height:70%;background:linear-gradient(180deg,rgba(255,214,150,.95),rgba(255,160,80,.9))"></div>
+      <div class="abs" style="left:20px;top:20px;font-size:34px;font-weight:300">70<span style="font-size:18px">%</span></div>
+      <div class="abs" style="left:20px;bottom:22px;font-size:19px;font-weight:700;color:#4a2800">Bank</div>
+    </div>
+    <div class="glass" style="position:relative;width:214px;height:300px;overflow:hidden">
+      <div class="abs" style="left:0;right:0;bottom:0;height:40%;background:linear-gradient(180deg,rgba(255,214,150,.95),rgba(255,160,80,.9))"></div>
+      <div class="abs" style="left:20px;top:20px;font-size:34px;font-weight:300">40<span style="font-size:18px">%</span></div>
+      <div class="abs" style="left:20px;bottom:22px;font-size:19px;font-weight:700;color:#4a2800">Eettafel</div>
+    </div>
+    <div class="glass" style="position:relative;width:214px;height:300px">
+      <div class="abs" style="left:20px;top:20px;font-size:34px;font-weight:300;opacity:.6">uit</div>
+      <div class="abs" style="left:20px;bottom:22px;font-size:19px;font-weight:700">Leeslamp</div>
+    </div>
+  </div>
+  <div class="glass" style="left:730px;top:128px;width:254px;height:300px">
+    <div class="abs lbl" style="left:22px;top:22px">Klimaat</div>
+    <div class="abs" style="left:0;right:0;top:80px;text-align:center;font-size:72px;font-weight:300;letter-spacing:-2px">22°</div>
+    <div class="abs" style="left:0;right:0;top:170px;text-align:center;font-size:15px;opacity:.8">nu 21,5° · verwarmen</div>
+    <div class="abs" style="left:22px;right:22px;bottom:22px;display:flex;justify-content:space-between">
+      <div style="width:90px;height:54px;border-radius:27px;background:rgba(255,255,255,.18);display:grid;place-items:center;font-size:26px">−</div>
+      <div style="width:90px;height:54px;border-radius:27px;background:rgba(255,255,255,.18);display:grid;place-items:center;font-size:26px">+</div>
+    </div>
+  </div>
+  <div class="abs" style="left:40px;top:452px;display:flex;gap:10px">
+    <div class="pill">🎬&nbsp;Film</div><div class="pill">📖&nbsp;Lezen</div><div class="pill">✨&nbsp;Gezellig</div><div class="pill" style="background:rgba(0,0,0,.25)">Kamer uit</div>
+  </div>
+</div>
+
+<!-- ===================== B · PAPIER – overdag ===================== -->
+<div class="screen pa" id="paper-home">
+  <div class="abs" style="left:48px;top:40px">
+    <div class="serif" style="font-size:120px;font-weight:300;letter-spacing:-3px;line-height:1">10:24</div>
+    <div class="serif" style="font-size:24px;font-style:italic;margin-top:8px;color:#6E655B">woensdag 2 december</div>
+  </div>
+  <div class="card" style="left:48px;top:236px;width:330px;height:150px">
+    <div class="abs lbl" style="left:22px;top:20px">Weer</div>
+    <div class="abs serif" style="left:22px;top:46px;font-size:54px;font-weight:300">6°</div>
+    <div class="abs" style="left:120px;top:58px;font-size:16px">Bewolkt, vanmiddag droog</div>
+    <div class="abs mute" style="left:120px;top:82px;font-size:14px">3° / 8° · wind 3</div>
+    <div class="abs" style="left:22px;right:22px;bottom:18px;display:flex;justify-content:space-between;font-size:13px" ><span class="mute">11u 6°</span><span class="mute">13u 8°</span><span class="mute">15u 7°</span><span class="mute">17u 5°</span></div>
+  </div>
+  <div class="card" style="left:48px;top:400px;width:330px;height:168px">
+    <div class="abs lbl" style="left:22px;top:20px">Vandaag</div>
+    <div class="abs" style="left:22px;top:48px;font-size:16px"><b style="font-weight:600">12:30</b>&nbsp; Lunch met Sanne</div>
+    <div class="abs" style="left:22px;top:80px;font-size:16px"><b style="font-weight:600">22:00</b>&nbsp; Voetbal kijken</div>
+    <div class="abs mute" style="left:22px;top:114px;font-size:14px">Morgen 08:30 · Tandarts</div>
+  </div>
+  <!-- rooms as a list with inline controls -->
+  <div class="abs lbl" style="left:410px;top:48px">Huis</div>
+  <div class="card" style="left:410px;top:74px;width:566px;height:312px;overflow:hidden">
+    <div style="display:flex;align-items:center;height:78px;padding:0 22px;border-bottom:1px solid #EFE8DD">
+      <div style="width:12px;height:12px;border-radius:50%;background:#E9A23B;box-shadow:0 0 0 6px rgba(233,162,59,.18)"></div>
+      <div style="margin-left:18px;flex:1"><div style="font-size:19px;font-weight:600">Woonkamer</div><div class="mute" style="font-size:14px">2 lampen · 21,5° · muziek</div></div>
+      <div style="width:150px;height:10px;border-radius:5px;background:#EFE8DD;margin-right:18px"><div style="width:62%;height:100%;border-radius:5px;background:#E9A23B"></div></div>
+      <div style="width:56px;height:32px;border-radius:16px;background:#2B2621;position:relative"><div style="position:absolute;right:4px;top:4px;width:24px;height:24px;border-radius:50%;background:#F3EEE6"></div></div>
+    </div>
+    <div style="display:flex;align-items:center;height:78px;padding:0 22px;border-bottom:1px solid #EFE8DD">
+      <div style="width:12px;height:12px;border-radius:50%;background:#D8D0C4"></div>
+      <div style="margin-left:18px;flex:1"><div style="font-size:19px;font-weight:600">Keuken</div><div class="mute" style="font-size:14px">uit · 20,1°</div></div>
+      <div style="width:56px;height:32px;border-radius:16px;background:#E4DDD2;position:relative"><div style="position:absolute;left:4px;top:4px;width:24px;height:24px;border-radius:50%;background:#fff"></div></div>
+    </div>
+    <div style="display:flex;align-items:center;height:78px;padding:0 22px;border-bottom:1px solid #EFE8DD">
+      <div style="width:12px;height:12px;border-radius:50%;background:#D8D0C4"></div>
+      <div style="margin-left:18px;flex:1"><div style="font-size:19px;font-weight:600">Slaapkamer</div><div class="mute" style="font-size:14px">uit · 18,4°</div></div>
+      <div style="width:56px;height:32px;border-radius:16px;background:#E4DDD2;position:relative"><div style="position:absolute;left:4px;top:4px;width:24px;height:24px;border-radius:50%;background:#fff"></div></div>
+    </div>
+    <div style="display:flex;align-items:center;height:78px;padding:0 22px">
+      <div style="width:12px;height:12px;border-radius:50%;background:#7FB89A"></div>
+      <div style="margin-left:18px;flex:1"><div style="font-size:19px;font-weight:600">Tuin</div><div class="mute" style="font-size:14px">sproeier om 18:00</div></div>
+    </div>
+  </div>
+  <div class="card" style="left:410px;top:400px;width:566px;height:96px;display:flex;align-items:center;gap:16px;padding:0 18px">
+    <div style="width:60px;height:60px;border-radius:12px;background:linear-gradient(135deg,#7b3fe4,#e0457b 60%,#f39c4a)"></div>
+    <div style="flex:1"><div style="font-size:17px;font-weight:600">Midnight City</div><div class="mute" style="font-size:14px">M83 · Woonkamer</div></div>
+    <div style="width:50px;height:50px;border-radius:50%;background:#2B2621;display:grid;place-items:center"><svg viewBox="0 0 24 24" style="width:22px;height:22px"><rect x="7" y="5" width="3.4" height="14" rx="1" fill="#F3EEE6"/><rect x="13.6" y="5" width="3.4" height="14" rx="1" fill="#F3EEE6"/></svg></div>
+  </div>
+  <div class="abs" style="left:410px;top:514px;display:flex;gap:10px;font-size:16px;font-weight:500">
+    <div style="height:50px;padding:0 22px;border-radius:25px;background:#2B2621;color:#F3EEE6;display:flex;align-items:center">Film</div>
+    <div style="height:50px;padding:0 22px;border-radius:25px;border:1.5px solid #CFC5B7;display:flex;align-items:center">Diner</div>
+    <div style="height:50px;padding:0 22px;border-radius:25px;border:1.5px solid #CFC5B7;display:flex;align-items:center">Slapen</div>
+    <div style="height:50px;padding:0 22px;border-radius:25px;border:1.5px solid #CFC5B7;display:flex;align-items:center">Alles uit</div>
+  </div>
+</div>
+
+<!-- ===================== C · SPEELS – Spat's wereld ===================== -->
+<div class="screen sp" id="playful-home">
+  <!-- Spat big and present -->
+  <div class="blk" style="left:28px;top:28px;width:360px;height:544px;background:#2B1E5C;color:#fff;overflow:hidden">
+    <div class="abs" style="left:-60px;bottom:-80px;width:420px;height:300px;border-radius:50%;background:#3A2A78"></div>
+    <div class="abs" style="left:30px;top:26px;font-size:96px;font-weight:700;line-height:1;letter-spacing:-2px">15:16</div>
+    <div class="abs" style="left:32px;top:126px;font-size:20px;font-weight:600;opacity:.8">woensdag 2 december · 6° ☁️</div>
+    <!-- speech bubble -->
+    <div class="abs" style="left:30px;top:186px;right:30px;background:#fff;color:#1C1530;border-radius:24px 24px 24px 6px;padding:16px 18px;font-size:18px;font-weight:600;line-height:1.3">Om 22:00 is het voetbal. Zal ik dan de film-sfeer aanzetten? ⚽</div>
+    <svg width="190" height="210" viewBox="0 0 54 60" style="position:absolute;left:84px;top:318px">
+      <defs><radialGradient id="c1" cx=".35" cy=".3" r=".85"><stop offset="0" stop-color="#7AD7FF"/><stop offset=".6" stop-color="#3B7BFF"/><stop offset="1" stop-color="#2440B8"/></radialGradient></defs>
+      <path d="M27 2 C27 2 6 26 6 38 a21 21 0 0 0 42 0 C48 26 27 2 27 2z" fill="url(#c1)" stroke="#1C1530" stroke-width="1.6"/>
+      <ellipse cx="20" cy="36" rx="4.6" ry="6.2" fill="#fff" stroke="#1C1530" stroke-width=".8"/><ellipse cx="34" cy="36" rx="4.6" ry="6.2" fill="#fff" stroke="#1C1530" stroke-width=".8"/>
+      <circle cx="21.5" cy="37.5" r="2.4" fill="#1C1530"/><circle cx="35.5" cy="37.5" r="2.4" fill="#1C1530"/>
+      <path d="M21 46 q6 5 12 0" stroke="#1C1530" stroke-width="1.6" fill="#ff7aa8" stroke-linecap="round"/>
+      <ellipse cx="17" cy="22" rx="3" ry="6" fill="rgba(255,255,255,.45)" transform="rotate(25 17 22)"/>
+    </svg>
+  </div>
+  <!-- chunky colour blocks -->
+  <div class="blk" style="left:404px;top:28px;width:288px;height:196px;background:#FFC94D">
+    <div class="abs" style="left:24px;top:20px;font-size:40px">💡</div>
+    <div class="abs" style="left:24px;bottom:46px;font-size:28px;font-weight:800">Woonkamer</div>
+    <div class="abs lbl" style="left:24px;bottom:20px;opacity:.75">2 lampen aan · 21°</div>
+  </div>
+  <div class="blk" style="left:708px;top:28px;width:288px;height:196px;background:#9BE3C1">
+    <div class="abs" style="left:24px;top:20px;font-size:40px">🍳</div>
+    <div class="abs" style="left:24px;bottom:46px;font-size:28px;font-weight:800">Keuken</div>
+    <div class="abs lbl" style="left:24px;bottom:20px">alles uit</div>
+  </div>
+  <div class="blk" style="left:404px;top:240px;width:288px;height:196px;background:#FF9DBB">
+    <div class="abs" style="left:24px;top:20px;font-size:40px">🛏️</div>
+    <div class="abs" style="left:24px;bottom:46px;font-size:28px;font-weight:800">Slaapkamer</div>
+    <div class="abs lbl" style="left:24px;bottom:20px">alles uit · 18°</div>
+  </div>
+  <div class="blk" style="left:708px;top:240px;width:288px;height:196px;background:#1C1530;color:#fff">
+    <div class="abs" style="left:22px;top:22px;width:76px;height:76px;border-radius:20px;background:linear-gradient(135deg,#7b3fe4,#e0457b 60%,#f39c4a)"></div>
+    <div class="abs" style="left:114px;top:26px;font-size:21px;font-weight:700;line-height:1.1">Midnight City</div>
+    <div class="abs" style="left:114px;top:56px;font-size:16px;opacity:.7">M83</div>
+    <div class="abs" style="left:22px;bottom:22px;display:flex;gap:10px">
+      <div style="width:58px;height:58px;border-radius:50%;background:#FFC94D;display:grid;place-items:center"><svg viewBox="0 0 24 24" style="width:24px;height:24px"><rect x="7" y="5" width="3.4" height="14" rx="1" fill="#1C1530"/><rect x="13.6" y="5" width="3.4" height="14" rx="1" fill="#1C1530"/></svg></div>
+      <div style="width:58px;height:58px;border-radius:50%;background:rgba(255,255,255,.14);display:grid;place-items:center"><svg viewBox="0 0 24 24" class="ico"><path d="m6 6 9 6-9 6zM18 6v12"/></svg></div>
+    </div>
+  </div>
+  <div class="abs" style="left:404px;top:452px;display:flex;gap:12px">
+    <div class="blk" style="position:relative;width:138px;height:120px;background:#fff;box-shadow:inset 0 0 0 3px #1C1530;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:19px;font-weight:700"><span style="font-size:32px">🎬</span>Film</div>
+    <div class="blk" style="position:relative;width:138px;height:120px;background:#fff;box-shadow:inset 0 0 0 3px #1C1530;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:19px;font-weight:700"><span style="font-size:32px">🍝</span>Diner</div>
+    <div class="blk" style="position:relative;width:138px;height:120px;background:#fff;box-shadow:inset 0 0 0 3px #1C1530;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:19px;font-weight:700"><span style="font-size:32px">🌙</span>Slapen</div>
+    <div class="blk" style="position:relative;width:138px;height:120px;background:#1C1530;color:#fff;display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:19px;font-weight:700"><span style="font-size:32px">⏻</span>Alles uit</div>
+  </div>
+</div>
+
+</body>
+</html>
