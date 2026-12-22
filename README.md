@@ -22,7 +22,7 @@
 
 <p align="center"><img src="docs/screens.png" width="100%" alt="Home, TV, Audio, Airco, Lights"></p>
 
-## What it does (version 0.7)
+## What it does (remote 0.7 · wall panel 0.2 · dock 0.1)
 
 | | |
 |---|---|
@@ -32,12 +32,15 @@
 | **Scenes** | Your scenes and scripts, plus *All off*. |
 | **Audio** | Your speaker: on/off, its sources, volume, subwoofer and what is playing. Play/pause and next with the remote's keys. |
 | **Airco** | One or more aircos (rooms): a dial around the temperature, modes, fan and swing. Any airco in Home Assistant, or the remote's own infrared (Mitsubishi Heavy). |
+| **Thermostat** | Your heating (any climate entity, e.g. a generic thermostat on a boiler): a dial with the set and the room temperature – a flame while it heats, snow while it cools. **Slide the knob over the ring** to set it (touch), or tap – and + (half a degree per tap). |
+| **Music** | Music Assistant: now playing with cover, your playlists, albums and radio, search, a chip per room. |
+| **Voice** | "Okay Nabu" on the wall panel, with **Spat** – a small animated character on the screen. NOIR adds its own sentences to Home Assistant Assist: **"speel <artist / playlist / song>"** plays it from Music Assistant and keeps playing ("play …" in English), **"zet de tv op PS5"** switches the TV to that input (also "…playstation vijf"), turning the TV on first. Turn on *Prefer handling commands locally* when your Assist agent is an AI. |
 | **Vacuum** | Any robot vacuum in Home Assistant: status and battery, start/pause, back to the dock, locate. Optional settings you tap through on the remote – cleaning mode (vacuum, mop or both), suction, mop water – and up to 8 room tiles (room number for Dreame, Xiaomi, Roborock; a script for any other brand). |
 | **Keys** | **Home (41)**: on the TV screen once = the TV's Home menu, twice = NOIR Home; elsewhere NOIR Home. **Key 45**: once = the TV mouse, twice = switch between mouse and keyboard. Volume and mute reach your speaker or TV on every screen. |
 | **D-pad** | The screen you see decides: on the TV screen the arrows go to the TV, on the Airco screen they set temperature and mode, everywhere else a focus ring moves over the buttons and sliders – OK presses, hold OK = long press, left/right moves a slider. |
 | **Your look** | In the NOIR Builder (*Look*): your own accent colour, your own background, and a picture per tile and per TV source. Upload your own. For a matching set the Builder writes a prompt for any chatbot that makes pictures (ChatGPT, Gemini, Copilot, …): your style plus every tile with the shape it has on your screen. The remote fetches the pictures at its own size. |
 | **Settings** | On the remote: **Full** (always ready) or **Eco** (longer battery), four skins, Wi-Fi, a button test. |
-| **Battery** | Never runs flat: below 5 % it says *Battery almost empty – charge me* and sleeps (Wi-Fi and screen off). The power key wakes it; it also looks every 15 minutes and starts by itself once it is charging or has enough again. Plug in the charger and a **charging screen** shows the clock and the battery % (a tap or key closes it). In Home Assistant: battery %, voltage, charge rate, and *Test battery sleep*. |
+| **Battery** | Never runs flat: below 5 % it says *Battery almost empty – charge me* and sleeps (Wi-Fi and screen off). The power key wakes it; it also looks every 15 minutes and starts by itself once it is charging or has enough again. Put it in the **dock** (or plug in the charger) and a **charging screen** shows within a second – read from the charger chip itself: the clock, the battery % and a ring that **pulses while it charges** and stands still at *Full*. A flat remote that sleeps wakes up as soon as it goes in the dock. A tap or key closes it. In Home Assistant: battery %, voltage, charge rate, *Charging*, and *Test battery sleep*. |
 
 What comes next – updating locally through Home Assistant, more remotes, Italian, heating – is in the [roadmap](docs/roadmap.md). Which tiles your home screen shows is up to you: add and remove them in the NOIR Builder.
 
@@ -50,6 +53,8 @@ No programming, no files, no keys to copy.
 NOIR runs on the **OpenRemote Rev6** (ESP32-S3). Older OMOTE / OpenRemote boards (Rev4 and earlier, the original ESP32 without PSRAM) are not supported.
 
 **Wall panel (new, test):** the same NOIR on an **Elecrow CrowPanel Advanced 10.1"** (ESP32-P4, 1024 × 600 touch) – install it with the second button of the [installer](https://ronsone.github.io/Noir_Remote/); it is set up via `noir-wall setup` and gets its own home screen in the NOIR Builder. Board file: `firmware/boards/crowpanel101.yaml` (V1.1 and newer).
+
+**Dock (new, test):** the **OpenRemote Rev6 dock** (ESP32-C3 with four IR LEDs and a CC1101 433 MHz radio) as a NOIR device: always on, always on Wi-Fi, it sends infrared and 433 MHz signals for Home Assistant – and learns 433 MHz remotes (gate, garage, sockets). Flash it once over USB (`firmware/dock/beta/firmware.factory.bin` with [ESPHome Web](https://web.esphome.io)), join `noir-dock setup`, add it in Home Assistant. The remote's own IR, voice and the wall panel sending through the dock follow in a next version. Firmware: `firmware/noir-dock.yaml`.
 
 ### 1 · Home Assistant
 1. Click this button – it opens HACS in your own Home Assistant with NOIR Remote filled in:
@@ -155,12 +160,14 @@ Only then do the installer and the remotes on Stable get it. Tick **pre-release*
 ```
 firmware/
   noir-remote.yaml    the remote = core + boards/rev6.yaml (name, version, update channel)
+  noir-wall.yaml      the wall panel = core + boards/crowpanel101.yaml + core/voice.yaml (Okay Nabu, Spat)
+  noir-dock.yaml      the dock: infrared + 433 MHz for Home Assistant (no screen, no core)
   core/               the same on every NOIR device – the core knows no boards, only capabilities
     noir-core.yaml    Home Assistant link, updates, Wi-Fi setup, fonts, LVGL
     noir-ui.h         the screens (shared with the simulator)
     mdi_icons.h       the icons NOIR Builder offers (tools/check_icons.py keeps the font in sync)
     noir-app.h        starts the modules
-    modules/          one file per feature: core, home, lights, scenes, tv, audio, airco, mouse (+ keyboard), vacuum, pictures, info, power, nav
+    modules/          one file per feature: core, home, lights, scenes, tv, audio, music, airco, thermostat, calendar, mouse (+ keyboard), vacuum, pictures, info, power, nav
   boards/rev6.yaml    OpenRemote Rev6 hardware: display, touch, keys, infrared, battery + its capabilities
   boards/crowpanel101.yaml  Elecrow CrowPanel Advanced 10.1" (ESP32-P4): the wall panel (noir-wall.yaml)
   components/         Rev6 drivers (from ESPHomeRemote by Aggro600)
@@ -170,6 +177,8 @@ custom_components/noir_remote/
   link.py             links the remote by itself (confirm, actions, host + key)
   follow.py           the app follows the release the remotes run
   images.py           your pictures (tiles, background), served at each device's size
+  music.py            Music Assistant for the Music screen
+  voice.py            the Assist sentences: "speel …" (Music Assistant) and "zet de tv op …"
   frontend/           the NOIR Builder (one file, noir-builder.js)
   profiles.json       infrared codes per TV brand
   languages/          language packs (de, fr, es) – texts of NOIR Builder and the remote
