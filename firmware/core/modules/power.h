@@ -5,7 +5,7 @@
 // 15 minutes it wakes for a moment - BEFORE Wi-Fi starts (board on_boot, priority 950) - and reads the fuel gauge:
 // charging or enough battery again -> it starts as usual; otherwise straight back to sleep. A flat battery used to
 // leave it restarting over and over (Wi-Fi pulls the voltage down), which ESPHome's safe mode then locked.
-// The power key wakes it from this sleep too. A normal start (reset, power key, a flash, USB) always starts normally -
+// The power key wakes it from this sleep too, and so does the charger (board with a charge pin: put in the dock). A normal start (reset, power key, a flash, USB) always starts normally -
 // only a timer wake from this sleep checks first.
 // Boards without a battery report battery -1 and never sleep.
 #include "core.h"
@@ -28,7 +28,7 @@ namespace power {
 
 static const uint32_t CHECK_MIN = 15;                  // wake every 15 minutes to look
 
-struct Pins { int vsw{-1}, vsw_off{1}, backlight{-1}, backlight_off{1}, wake{-1}; };
+struct Pins { int vsw{-1}, vsw_off{1}, backlight{-1}, backlight_off{1}, wake{-1}, charge{-1}; };   // charge: low = charging
 // The power key wakes it too (wake = the keypad's interrupt line, low = a key). If that line turns out to pull low by
 // itself while the display power is off (a wake within 2 s of falling asleep), the key wake is left off from then on
 // and the 15-minute timer does it alone.
@@ -58,6 +58,15 @@ inline void sleep_now() {
     esp_rom_delay_us(2000);
     if (rtc_gpio_get_level(w) == 1) esp_sleep_enable_ext0_wakeup(w, 0);   // already low: no key wake (would wake at once)
   }
+  if (p.charge >= 0 && rtc_gpio_is_valid_gpio((gpio_num_t) p.charge)) {   // the charger goes in: wake and start
+    const gpio_num_t c = (gpio_num_t) p.charge;
+    rtc_gpio_init(c);
+    rtc_gpio_set_direction(c, RTC_GPIO_MODE_INPUT_ONLY);
+    rtc_gpio_pulldown_dis(c);
+    rtc_gpio_pullup_en(c);
+    esp_rom_delay_us(2000);
+    if (rtc_gpio_get_level(c) == 1) esp_sleep_enable_ext1_wakeup(1ULL << p.charge, ESP_EXT1_WAKEUP_ANY_LOW);
+  }
 #endif
   slept_at_us = esp_rtc_get_time_us();
   esp_sleep_enable_timer_wakeup((uint64_t) CHECK_MIN * 60ULL * 1000000ULL);
@@ -69,14 +78,17 @@ inline void sleep_now() {
 // MAX17048 (address addr). Releases the pins held during sleep; after a wake from our own sleep, reads the fuel
 // gauge and sleeps again when the battery is still almost empty and not charging. Any read error: start normally.
 template <typename Bus>
-inline void early(Bus *bus, uint8_t addr, int vsw, int vsw_off, int backlight, int backlight_off, int wake = -1) {
-  pins() = Pins{vsw, vsw_off, backlight, backlight_off, wake};
+inline void early(Bus *bus, uint8_t addr, int vsw, int vsw_off, int backlight, int backlight_off, int wake = -1,
+                  int charge = -1) {
+  pins() = Pins{vsw, vsw_off, backlight, backlight_off, wake, charge};
 #if NOIR_SLEEP_PINS
   gpio_deep_sleep_hold_dis();
   for (int pin : {vsw, backlight}) if (pin >= 0) gpio_hold_dis((gpio_num_t) pin);
   if (wake >= 0 && rtc_gpio_is_valid_gpio((gpio_num_t) wake)) rtc_gpio_deinit((gpio_num_t) wake);   // back to the keypad
+  if (charge >= 0 && rtc_gpio_is_valid_gpio((gpio_num_t) charge)) rtc_gpio_deinit((gpio_num_t) charge);
 #endif
   const esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
+  if (cause == ESP_SLEEP_WAKEUP_EXT1) return;   // the charger went in: start (the charging screen shows)
   if (cause == ESP_SLEEP_WAKEUP_EXT0) {
     if (esp_rtc_get_time_us() - slept_at_us < 2000000ULL) {   // not a hand: the line pulls low on its own
       key_wake_off = 1;
@@ -86,6 +98,12 @@ inline void early(Bus *bus, uint8_t addr, int vsw, int vsw_off, int backlight, i
     return;   // the power key: start normally (still empty -> the message, then sleep again)
   }
   if (cause != ESP_SLEEP_WAKEUP_TIMER || bus == nullptr) return;
+  if (charge >= 0) {   // charging (the charger's own line): start
+    gpio_set_direction((gpio_num_t) charge, GPIO_MODE_INPUT);
+    gpio_set_pull_mode((gpio_num_t) charge, GPIO_PULLUP_ONLY);
+    esp_rom_delay_us(500);
+    if (gpio_get_level((gpio_num_t) charge) == 0) return;
+  }
   if (vsw >= 0) { gpio_set_direction((gpio_num_t) vsw, GPIO_MODE_OUTPUT); gpio_set_level((gpio_num_t) vsw, !vsw_off); }
   esp_rom_delay_us(5000);   // the I2C pull-ups hang on the display power
   auto word = [&](uint8_t reg, uint16_t &v) {

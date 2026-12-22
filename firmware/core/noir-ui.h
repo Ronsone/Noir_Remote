@@ -3924,6 +3924,7 @@ inline Charge &charge() { static Charge c; return c; }
 inline bool charge_open() { return charge().over != nullptr; }
 inline void charge_hide() {
   Charge &c = charge();
+  if (c.arc != nullptr) lv_anim_delete(c.arc, nullptr);
   if (c.over != nullptr) lv_obj_delete_async(c.over);
   c = Charge();
 }
@@ -3932,6 +3933,22 @@ inline void charge_update(int pct) {
   if (c.over == nullptr) return;
   const int p = std::max(0, std::min(100, pct));
   lv_arc_set_value(c.arc, p);
+  // charging: the ring breathes (current is going in); full: it stands still
+  const bool pulse = p < 99, pulsing = lv_anim_get(c.arc, nullptr) != nullptr;
+  if (pulse && !pulsing) {
+    lv_anim_t an;
+    lv_anim_init(&an);
+    lv_anim_set_var(&an, c.arc);
+    lv_anim_set_values(&an, 90, 255);
+    lv_anim_set_duration(&an, 900);
+    lv_anim_set_reverse_duration(&an, 900);
+    lv_anim_set_repeat_count(&an, LV_ANIM_REPEAT_INFINITE);
+    lv_anim_set_exec_cb(&an, [](void *o, int32_t v) { lv_obj_set_style_arc_opa((lv_obj_t *) o, (lv_opa_t) v, LV_PART_INDICATOR); });
+    lv_anim_start(&an);
+  } else if (!pulse && pulsing) {
+    lv_anim_delete(c.arc, nullptr);
+    lv_obj_set_style_arc_opa(c.arc, LV_OPA_COVER, LV_PART_INDICATOR);
+  }
   lv_label_set_text_fmt(c.pct, "%d", p);   // the large font has digits only; the % is in the line below
   std::string t = p >= 99 ? std::string(tr("Vol")) : std::string(tr("Opladen")) + " \xC2\xB7 " + std::to_string(p) + "%";
   lv_label_set_text(c.text, t.c_str());
