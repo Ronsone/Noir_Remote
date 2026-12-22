@@ -3080,19 +3080,32 @@ inline void show() {
   effect_(on_screen() ? fx_of(n) : FX_NONE);   // only while you look at it
 }
 
-// - and + : one step of the thermostat (0.5 or 1 degree); sent when you stop tapping
+// - and + : one step of the thermostat - at least half a degree (a thermostat that steps by 0.1 would take a hundred
+// taps from 7 to 20 degrees); sent when you stop tapping
 inline lv_timer_t *&timer_() { static lv_timer_t *t = nullptr; return t; }
-inline void step(int dir) {
+inline float step_of(const Unit &n) { return std::max(0.5f, n.step); }
+inline void set_(float t, uint32_t wait_ms) {
   Unit &n = u();
-  if (!n.known || n.target < -999) return;
-  const float s = std::max(0.1f, n.step);
-  n.target = std::max(n.tmin, std::min(n.tmax, roundf(n.target / s + dir) * s));
+  const float s = step_of(n);
+  n.target = std::max(n.tmin, std::min(n.tmax, roundf(t / s) * s));
   n.changed = lv_tick_get();
   show();
   info_refresh({cur()});
-  if (timer_() != nullptr) { lv_timer_reset(timer_()); return; }
-  timer_() = lv_timer_create([](lv_timer_t *) { timer_() = nullptr; if (sender()) sender()(cur(), u().target); }, 700, nullptr);
+  if (timer_() != nullptr) lv_timer_delete(timer_());
+  timer_() = lv_timer_create([](lv_timer_t *) { timer_() = nullptr; if (sender()) sender()(cur(), u().target); }, wait_ms, nullptr);
   lv_timer_set_repeat_count(timer_(), 1);
+}
+inline void step(int dir) {
+  const Unit &n = u();
+  if (!n.known || n.target < -999) return;
+  set_(n.target + dir * step_of(n), 700);
+}
+// Sliding over the ring (touch): the set temperature follows the finger in half degrees; sent when you let go
+inline void drag(int v, bool released) {
+  const Unit &n = u();
+  if (!n.known || n.target < -999) { show(); return; }
+  const float span = std::max(0.5f, n.tmax - n.tmin);
+  set_(n.tmin + v * span / 1000.0f, released ? 150 : 60000);
 }
 
 // The Home tile: name, set temperature, what it does and the room temperature; a small round badge with a flame
@@ -3149,8 +3162,19 @@ inline void cv_build(lv_obj_t *layer_obj, const Fonts &f) {
   lv_obj_set_pos(x.ring, sc(cx - D / 2), sc(top));
   lv_arc_set_bg_angles(x.ring, 135, 45);
   lv_arc_set_range(x.ring, 0, 1000);
-  lv_obj_remove_style(x.ring, nullptr, LV_PART_KNOB);
-  lv_obj_remove_flag(x.ring, LV_OBJ_FLAG_CLICKABLE);
+  // touch: slide the knob over the ring (the knob's padding makes the ring wide enough for a finger)
+  lv_obj_remove_flag(x.ring, LV_OBJ_FLAG_GESTURE_BUBBLE);   // a slide over the ring is not a swipe to another screen
+  lv_obj_set_style_bg_color(x.ring, k(TEXT), LV_PART_KNOB);
+  lv_obj_set_style_bg_opa(x.ring, 255, LV_PART_KNOB);
+  lv_obj_set_style_pad_all(x.ring, sc(big ? 7 : 5), LV_PART_KNOB);
+  lv_obj_set_style_shadow_width(x.ring, sc(8), LV_PART_KNOB);
+  lv_obj_set_style_shadow_opa(x.ring, 90, LV_PART_KNOB);
+  lv_obj_add_event_cb(x.ring, [](lv_event_t *e) {
+    const lv_event_code_t c = lv_event_get_code(e);
+    lv_obj_t *r = (lv_obj_t *) lv_event_get_target(e);
+    if (c == LV_EVENT_VALUE_CHANGED) cv::drag(lv_arc_get_value(r), false);
+    else if (c == LV_EVENT_RELEASED || c == LV_EVENT_PRESS_LOST) cv::drag(lv_arc_get_value(r), true);
+  }, LV_EVENT_ALL, nullptr);
   lv_obj_set_style_arc_width(x.ring, sc(rw), LV_PART_MAIN);
   lv_obj_set_style_arc_color(x.ring, k(BORDER), LV_PART_MAIN);
   lv_obj_set_style_arc_opa(x.ring, 170, LV_PART_MAIN);
@@ -3924,6 +3948,7 @@ inline Charge &charge() { static Charge c; return c; }
 inline bool charge_open() { return charge().over != nullptr; }
 inline void charge_hide() {
   Charge &c = charge();
+  if (c.arc != nullptr) lv_anim_delete(c.arc, nullptr);
   if (c.over != nullptr) lv_obj_delete_async(c.over);
   c = Charge();
 }
@@ -3932,6 +3957,22 @@ inline void charge_update(int pct) {
   if (c.over == nullptr) return;
   const int p = std::max(0, std::min(100, pct));
   lv_arc_set_value(c.arc, p);
+  // charging: the ring breathes (current is going in); full: it stands still
+  const bool pulse = p < 99, pulsing = lv_anim_get(c.arc, nullptr) != nullptr;
+  if (pulse && !pulsing) {
+    lv_anim_t an;
+    lv_anim_init(&an);
+    lv_anim_set_var(&an, c.arc);
+    lv_anim_set_values(&an, 90, 255);
+    lv_anim_set_duration(&an, 900);
+    lv_anim_set_reverse_duration(&an, 900);
+    lv_anim_set_repeat_count(&an, LV_ANIM_REPEAT_INFINITE);
+    lv_anim_set_exec_cb(&an, [](void *o, int32_t v) { lv_obj_set_style_arc_opa((lv_obj_t *) o, (lv_opa_t) v, LV_PART_INDICATOR); });
+    lv_anim_start(&an);
+  } else if (!pulse && pulsing) {
+    lv_anim_delete(c.arc, nullptr);
+    lv_obj_set_style_arc_opa(c.arc, LV_OPA_COVER, LV_PART_INDICATOR);
+  }
   lv_label_set_text_fmt(c.pct, "%d", p);   // the large font has digits only; the % is in the line below
   std::string t = p >= 99 ? std::string(tr("Vol")) : std::string(tr("Opladen")) + " \xC2\xB7 " + std::to_string(p) + "%";
   lv_label_set_text(c.text, t.c_str());

@@ -1,0 +1,72 @@
+# Testplan – testbuild december 2026
+
+Versies: **remote 0.7.23**, **wand 0.2.11**, **app 0.11.37**, **dock 0.1.0** (nieuw).
+Bijwerken: HACS (app, "bèta tonen") → Home Assistant herstarten → NOIR Builder → Remote / Wand → Bijwerken (Test).
+
+Vink af wat werkt; noteer bij een fout wat je deed, wat je zag, en zo mogelijk een schermfoto of log.
+
+## 1. Laadscherm in de dock (remote)
+
+| # | Stap | Verwacht | OK? |
+|---|------|----------|-----|
+| 1.1 | Remote aan, scherm aan, zet hem in de dock | Binnen ~1 s het laadscherm: ring met %, "Opladen · xx%" | |
+| 1.2 | Kijk naar de ring | De ring "ademt" (pulseert) zolang hij laadt | |
+| 1.3 | Remote met scherm uit (na de time-out) in de dock zetten | Scherm gaat aan met het laadscherm | |
+| 1.4 | Tik op het laadscherm | Laadscherm gaat weg, normale remote | |
+| 1.5 | Haal hem uit de dock | Laadscherm gaat weg (bij een volle batterij kan dat ~1 min duren) | |
+| 1.6 | Laat hem in de dock tot vol | Ring staat stil, tekst **Vol** | |
+| 1.7 | Home Assistant → noir-remote | Nieuwe sensoren **Charger** en **Charging**: aan in de dock, uit eruit | |
+| 1.8 | (optioneel) Lege remote (slaapt diep) in de dock | Wordt meteen wakker en toont het laadscherm | |
+
+## 2. Thermostaat (remote en wand)
+
+| # | Stap | Verwacht | OK? |
+|---|------|----------|-----|
+| 2.1 | Open het thermostaatscherm | Wit bolletje op de ring bij de ingestelde temperatuur | |
+| 2.2 | Druk één keer op + | Temperatuur +0,5° (niet meer 0,1°) | |
+| 2.3 | Sleep het bolletje over de ring | Getal loopt mee in halve graden; 7 → 20° in één veeg | |
+| 2.4 | Laat los, wacht 2 s | Home Assistant toont de nieuwe temperatuur; de CV reageert | |
+| 2.5 | Sleep op de ring | Er wordt **niet** naar een ander scherm geveegd | |
+| 2.6 | Hetzelfde op de wand | Werkt ook op het wandpaneel | |
+| 2.7 | Thermostaattegel op Home | Toont de nieuwe temperatuur | |
+
+## 3. Spraak: tv-bron (app 0.11.37)
+
+Eerst: Instellingen → Systeem → Logboeken → NOIR Remote debug aan, integratie herladen.
+
+| # | Stap | Verwacht | OK? |
+|---|------|----------|-----|
+| 3.1 | Kijk in het log | Regel `NOIR voice: TV sources by voice: …` met o.a. PS5 | |
+| 3.2 | "Okay Nabu, zet de tv op PS5" (tv aan) | Tv schakelt naar PS5; antwoord "Ik zet de tv op PS5" | |
+| 3.3 | Zelfde met de tv uit | Tv gaat aan en daarna naar PS5 | |
+| 3.4 | "Okay Nabu, zet de tv op playstation vijf" | Ook PS5 | |
+| 3.5 | "Okay Nabu, speel doe maar" | Muziek start snel en blijft doorspelen | |
+
+Werkt 3.2 niet: stuur de Assist-debug (spraakherkenning + "Lokaal verwerkt") en de log-regel van 3.1.
+
+## 4. Wandpaneel algemeen (wand 0.2.11)
+
+| # | Stap | Verwacht | OK? |
+|---|------|----------|-----|
+| 4.1 | Bijwerken naar 0.2.11 | Start normaal, geen crash | |
+| 4.2 | Spat bekijken (een paar minuten) | Handen geen strepen, geen crash | |
+| 4.3 | Muziek-, lampen-, Home-tegels | Werken zoals voorheen | |
+
+## 5. Dock (eerste versie, firmware 0.1.0)
+
+Let op: hiermee gaat de OpenRemote-firmware van de dock af (terugzetten kan altijd via OpenRemote Studio).
+Eerste keer via USB flashen: `https://ronsone.github.io/Noir_Remote/firmware/dock/beta/firmware.factory.bin`
+met ESPHome Web (web.esphome.io) → Connect → Install. Lukt de verbinding niet: BOOT ingedrukt houden, RESET tikken,
+BOOT loslaten.
+
+| # | Stap | Verwacht | OK? |
+|---|------|----------|-----|
+| 5.1 | Flashen via USB | Gelukt | |
+| 5.2 | Wifi-netwerk **noir-dock setup** → je wifi kiezen | Dock komt op je wifi | |
+| 5.3 | Home Assistant → Apparaten | "NOIR Dock" gevonden → toevoegen | |
+| 5.4 | Druk op de knop van de dock | Sensor "Button" gaat even aan in HA | |
+| 5.5 | Ontwikkelhulpmiddelen → Acties → `esphome.noir_dock_noir_ir_nec` met het adres en commando van je tv (aan/uit, staat in de NOIR Builder bij TV) | Tv reageert | |
+| 5.6 | Zelfde van een paar meter afstand / van opzij | Bereik is goed | |
+| 5.7 | `esphome.noir_dock_noir_rf_learn`, binnen 15 s een knop van een 433 MHz-afstandsbediening indrukken | In HA → Ontwikkelhulpmiddelen → Gebeurtenissen (luister naar `esphome.noir_dock_rf`) komt een gebeurtenis met `timings` | |
+
+Nog niet in deze build: IR van remote / spraak / wand automatisch via de dock (volgt; #37).
