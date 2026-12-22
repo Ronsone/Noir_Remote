@@ -1,0 +1,249 @@
+# =============================================================================
+# NOIR Dock - the OpenRemote Rev6 dock (ESP32-C3 Super Mini on the Rev6 dock PCB) as a NOIR device.
+# Always on, always on Wi-Fi: it sends the infrared and 433 MHz signals for the remote, for voice ("zet de tv op ps5")
+# and for the wall panel. Home Assistant (NOIR Remote) tells it what to send; it has no screen and no own setup.
+# Set up like the other NOIR devices: Wi-Fi on its own network "noir-dock setup", then Home Assistant adds it.
+#
+# Hardware (from the OpenRemote dock, firmware 1.84 - same pins):
+#   IR      GPIO0  -> 100R -> FS8205A MOSFETs -> 4 IR LEDs from 5 V (active high)
+#   433 MHz CC1101 on SPI: SCK 4, MISO 5, MOSI 6, CS 7, GDO0 10 (data in/out), GDO2 20; VCC 3V3 only
+#   LEDs    GPIO8 blue on the Super Mini (active low), GPIO1 D5 on the Rev6 PCB (active high) - both show the same
+#   Buttons GPIO9 BOOT on the Super Mini, GPIO3 SW1 on the Rev6 PCB
+# =============================================================================
+
+substitutions:
+  device_name: noir-dock
+  friendly_name: NOIR Dock
+  version: "0.1.0"
+  manifest: https://ronsone.github.io/Noir_Remote/firmware/dock/manifest.json
+
+esphome:
+  name: ${device_name}
+  friendly_name: ${friendly_name}
+  name_add_mac_suffix: false
+  project:
+    name: ronsone.noir-dock
+    version: ${version}
+
+esp32:
+  board: esp32-c3-devkitm-1
+  variant: esp32c3
+  flash_size: 4MB
+  framework:
+    type: esp-idf
+
+logger:
+  hardware_uart: USB_SERIAL_JTAG   # the Super Mini has no USB-serial chip: the C3's own USB port
+
+wifi:
+  power_save_mode: none   # mains powered: the radio never sleeps, so a command is sent at once
+  ap:
+    ssid: "${device_name} setup"   # first start: connect your phone to this network and choose your Wi-Fi
+
+captive_portal:
+
+safe_mode:
+
+http_request:
+  timeout: 10s
+
+ota:
+  - platform: esphome           # Home Assistant / ESPHome dashboard
+  - platform: http_request      # updates from GitHub (update: below)
+
+update:
+  - platform: http_request
+    id: firmware_update
+    name: Firmware
+    source: ${manifest}
+    update_interval: 6h
+
+# ---- What Home Assistant (NOIR Remote) can ask ---------------------------------------------------------------------
+api:
+  encryption: {}   # no fixed key: Home Assistant sets one when it adds the dock
+  actions:
+    # Infrared, NEC (the TV profiles of NOIR Builder): address and command as the remote sends them
+    - action: noir_ir_nec
+      variables: {address: int, command: int, repeats: int}
+      then:
+        - script.execute: {id: flash}
+        - lambda: |-
+            auto call = id(ir_tx).transmit();
+            esphome::remote_base::NECData d;
+            d.address = (uint16_t) ((address & 0xFF) | ((~address & 0xFF) << 8));
+            d.command = (uint16_t) ((command & 0xFF) | ((~command & 0xFF) << 8));
+            d.command_repeats = 1;
+            esphome::remote_base::NECProtocol().encode(call.get_data(), d);
+            call.set_send_times(1 + (repeats < 0 ? 0 : repeats > 10 ? 10 : repeats));
+            call.perform();
+    # Infrared, raw timings in microseconds (+ = light on, - = off) at a carrier, e.g. an airco frame
+    - action: noir_ir_raw
+      variables:
+        timings: int[]
+        carrier: int
+      then:
+        - script.execute: {id: flash}
+        - lambda: |-
+            if (timings.empty()) return;
+            auto call = id(ir_tx).transmit();
+            call.get_data()->set_carrier_frequency(carrier > 0 ? carrier : 38000);
+            call.get_data()->set_data(std::vector<int32_t>(timings.begin(), timings.end()));
+            call.perform();
+    # 433 MHz, raw timings in microseconds (a gate, garage door or socket remote, as learned below)
+    - action: noir_rf_raw
+      variables:
+        timings: int[]
+        repeats: int
+      then:
+        - script.execute: {id: flash}
+        - lambda: |-
+            if (timings.empty()) return;
+            auto call = id(rf_tx).transmit();
+            call.get_data()->set_carrier_frequency(0);
+            call.get_data()->set_data(std::vector<int32_t>(timings.begin(), timings.end()));
+            call.set_send_times(1 + (repeats < 0 ? 0 : repeats > 20 ? 20 : repeats));
+            call.perform();
+    # 433 MHz learning: listen for 15 s; every signal heard goes to Home Assistant as the event
+    # esphome.noir_dock_rf {timings: "..."} (NOIR Builder shows it and keeps the one you pick)
+    - action: noir_rf_learn
+      then:
+        - lambda: 'id(learning) = true;'
+        - script.execute: {id: learn_blink}
+        - delay: 15s
+        - lambda: 'id(learning) = false;'
+        - script.stop: learn_blink
+        - light.turn_off: status
+
+globals:
+  - {id: learning, type: bool, initial_value: 'false'}
+
+# ---- Infrared -----------------------------------------------------------------------------------------------------------
+remote_transmitter:
+  - id: ir_tx
+    pin: GPIO0                   # MOSFET gate: high = the LEDs light
+    carrier_duty_percent: 50%    # the carrier comes from the RMT hardware: exact, whatever Wi-Fi does
+    non_blocking: true
+  # ---- 433 MHz: the CC1101 sends what this pin does (no carrier: the CC1101 makes the radio wave) -----------------------
+  - id: rf_tx
+    pin: GPIO10                  # CC1101 GDO0
+    carrier_duty_percent: 100%
+    on_transmit:
+      then:
+        - cc1101.begin_tx: rf
+    on_complete:
+      then:
+        - cc1101.begin_rx: rf
+
+spi:
+  clk_pin: GPIO4
+  miso_pin: GPIO5
+  mosi_pin: GPIO6
+
+cc1101:
+  id: rf
+  cs_pin: GPIO7
+  frequency: 433.92MHz
+  modulation_type: ASK/OOK
+
+remote_receiver:
+  id: rf_rx
+  pin: GPIO20                    # CC1101 GDO2: what it hears
+  dump: []
+  tolerance: 50%
+  filter: 250us
+  idle: 4ms
+  buffer_size: 2kb
+  on_raw:
+    then:
+      - if:
+          condition:
+            lambda: 'return id(learning) && x.size() > 20;'
+          then:
+            - homeassistant.event:
+                event: esphome.noir_dock_rf
+                data:
+                  timings: !lambda |-
+                    std::string s;
+                    for (size_t i = 0; i < x.size() && s.size() < 3000; i++) s += (i ? "," : "") + std::to_string(x[i]);
+                    return s;
+
+# Never run. ESPHome only builds the infrared protocols it sees in this file; noir_ir_nec uses NEC.
+script:
+  - id: ir_protocols
+    then:
+      - remote_transmitter.transmit_nec: {transmitter_id: ir_tx, address: 0, command: 0}
+  # a short flash of the LEDs for every signal sent
+  - id: flash
+    mode: restart
+    then:
+      - light.turn_on: {id: status, brightness: 100%}
+      - delay: 120ms
+      - light.turn_off: status
+  - id: learn_blink
+    mode: restart
+    then:
+      - while:
+          condition:
+            lambda: 'return true;'
+          then:
+            - light.toggle: status
+            - delay: 250ms
+
+# ---- LEDs and buttons -------------------------------------------------------------------------------------------------
+output:
+  - platform: ledc
+    id: led_mini
+    pin: {number: GPIO8, inverted: true}   # Super Mini, active low
+  - platform: ledc
+    id: led_pcb
+    pin: GPIO1                             # Rev6 PCB D5, active high
+  - platform: template
+    id: led_both
+    type: float
+    write_action:
+      - output.set_level: {id: led_mini, level: !lambda 'return state;'}
+      - output.set_level: {id: led_pcb, level: !lambda 'return state;'}
+
+light:
+  - platform: monochromatic
+    id: status
+    name: Status LED
+    output: led_both
+    default_transition_length: 0s
+    restore_mode: ALWAYS_OFF
+
+binary_sensor:
+  - platform: gpio
+    id: button_mini
+    pin: {number: GPIO9, mode: INPUT_PULLUP, inverted: true}   # BOOT on the Super Mini
+    name: Button
+    on_click:
+      - min_length: 50ms
+        max_length: 1s
+        then:
+          - script.execute: {id: flash}   # "it is me": a short flash
+  - platform: gpio
+    id: button_pcb
+    pin: {number: GPIO3, mode: INPUT_PULLUP, inverted: true}   # SW1 on the Rev6 PCB
+    name: Menu button
+    on_click:
+      - min_length: 50ms
+        max_length: 1s
+        then:
+          - script.execute: {id: flash}
+
+sensor:
+  - platform: wifi_signal
+    name: Wi-Fi signal
+    update_interval: 60s
+    entity_category: diagnostic
+  - platform: uptime
+    name: Uptime
+    update_interval: 60s
+    entity_category: diagnostic
+
+text_sensor:
+  - platform: version
+    name: ESPHome version
+    hide_timestamp: true
+    entity_category: diagnostic
