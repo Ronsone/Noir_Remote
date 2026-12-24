@@ -156,11 +156,11 @@ inline void dock_nec(int address, int cmd, int repeats) {
 
 inline void ir_nec(int address, int cmd, int repeats = 0) {
   if (address < 0 || cmd < 0) return;
-  const DockLink &d = dock();
-  if (!d.svc.empty()) {
+  const DockLink &dk = dock();
+  if (!dk.svc.empty()) {
     dock_nec(address, cmd, repeats);
 #ifdef NOIR_HAS_IR
-    if (d.via == "dock") return;   // "dock only": the remote's own infrared stays dark
+    if (dk.via == "dock") return;   // "dock only": the remote's own infrared stays dark
 #endif
   }
 #ifdef NOIR_HAS_IR
