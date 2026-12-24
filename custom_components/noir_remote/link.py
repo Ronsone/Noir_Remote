@@ -46,6 +46,7 @@ def start(hass: HomeAssistant, device: str, host_of, key: str, update_url=lambda
     sent: set[str] = set()
     busy: set[str] = set()
     was_online: dict[str, bool] = {}
+    sent_url: dict[str, str] = {}   # update channel URL last sent to the dock
     rounds = [0]
 
     def online(dev: str) -> bool:
@@ -130,12 +131,20 @@ def start(hass: HomeAssistant, device: str, host_of, key: str, update_url=lambda
             now_online = online(dev)
             if now_online and not was_online.get(dev, False):
                 sent.discard(svc)
+                sent_url.pop(f"{d['slug']}_noir_channel", None)
             was_online[dev] = now_online
             if f"allowed:{dev}" not in sent and allow_actions(hass, None, dev):   # 433 MHz learning sends events
                 sent.add(f"allowed:{dev}")
             if svc not in sent and hass.services.has_service(ESPHOME, svc):
                 sent.add(svc)
                 hass.async_create_task(send_token(svc))
+            # its update channel too (test builds of the dock live in firmware/dock/beta)
+            base = update_url("")
+            url = base.replace("/firmware/", "/firmware/dock/") if base else ""
+            chan = f"{d['slug']}_noir_channel"
+            if now_online and sent_url.get(chan) != url and hass.services.has_service(ESPHOME, chan):
+                sent_url[chan] = url
+                hass.async_create_task(send_channel(chan, url))
 
     async def send_token(svc: str) -> None:
         try:

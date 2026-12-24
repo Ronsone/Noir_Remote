@@ -14,7 +14,7 @@
 substitutions:
   device_name: noir-dock
   friendly_name: NOIR Dock
-  version: "0.2.0"
+  version: "0.2.1"
   manifest: https://ronsone.github.io/Noir_Remote/firmware/dock/manifest.json
 
 esphome:
@@ -24,6 +24,10 @@ esphome:
   project:
     name: ronsone.noir-dock
     version: ${version}
+  on_boot:
+    - priority: -100
+      then:
+        - lambda: 'if (!id(noir_update_url).empty()) id(firmware_update)->set_source_url(id(noir_update_url));'
 
 esp32:
   board: esp32-c3-devkitm-1
@@ -68,6 +72,15 @@ api:
       then:
         - script.execute: {id: send_nec, address: !lambda 'return address;', command: !lambda 'return command;', repeats: !lambda 'return repeats;'}
     # NOIR Remote (Home Assistant) after adding the dock: the token the remote and the wall panel send with ESP-NOW
+    # NOIR Remote: where updates come from (stable / test channel); "" = the default (stable). Kept in flash.
+    - action: noir_channel
+      variables: {url: string}
+      then:
+        - lambda: |-
+            if (url == id(noir_update_url)) return;
+            id(noir_update_url) = url;
+            id(firmware_update)->set_source_url(url.empty() ? std::string("${manifest}") : url);
+            id(firmware_update)->update();
     - action: noir_token
       variables: {token: int}
       then:
@@ -113,6 +126,7 @@ api:
 globals:
   - {id: learning, type: bool, initial_value: 'false'}
   - {id: dock_token, type: uint32_t, restore_value: true, initial_value: '0'}
+  - {id: noir_update_url, type: std::string, restore_value: true, initial_value: '""'}
 
 # ---- ESP-NOW: TV keys straight from the remote and the wall panel (they fall back to Home Assistant) ---------------------
 # Packet: "NOIR" 1 | token (4, big endian) | address | command | repeats. Without the right token it is ignored.
