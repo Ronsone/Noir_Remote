@@ -31,6 +31,7 @@ from . import follow, link, pointer
 from . import vacuum as noir_vacuum
 from . import images as noir_images
 from . import music as noir_music
+from . import dock as noir_dock
 from . import voice as noir_voice
 from . import firmware as noir_firmware
 from .autoadd import maybe_add
@@ -127,7 +128,9 @@ class NoirData:
 
     def payload(self, device: str = "") -> dict:
         device = device or self.device
-        p = payload(self.model, self.version, device, self.device, self.info(device))
+        p = payload(self.model, self.version, device, self.device, self.info(device),
+                    noir_dock.block(self.hass, self.key, self.model["tv"].get("ir_via", "both")
+                                    if "ir" in self.info(device).get("caps", []) else "dock"))   # no infrared of its own: the dock
         sp = self.hass.states.get(p["audio"]["speaker"]) if p["audio"]["speaker"] else None
         if sp is not None:   # name on the Audio screen: the speaker as Home Assistant calls it
             p["audio"]["name"] = str(sp.attributes.get("friendly_name") or "")[:24]
@@ -283,6 +286,7 @@ async def ws_get(hass, connection, msg):
     profiles = [{"key": k, "name": v["name"], "tested": v.get("tested", "")} for k, v in PROFILES.items()]
     devices = [{"name": d, "primary": d == nd.device, **nd.info(d)} for d in nd.names()]
     connection.send_result(msg["id"], {"model": nd.model, "version": nd.version, "device": nd.device, "devices": devices,
+                                       "dock": bool(noir_dock.find(hass)),
                                        "boards": {k: {"name": v["name"]} for k, v in BOARDS.items()},
                                        "profiles": profiles, "logos": logo_list(),
                                        "airco_ir": [{"key": k, "name": v} for k, v in AIRCO_IR.items()],

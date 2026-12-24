@@ -1,6 +1,6 @@
 # Testplan – testbuild december 2026
 
-Versies: **remote 0.7.23**, **wand 0.2.11**, **app 0.11.37**, **dock 0.1.0** (nieuw).
+Versies: **remote 0.7.24**, **wand 0.2.13**, **app 0.11.39**, **dock 0.2.0**.
 Bijwerken: HACS (app, "bèta tonen") → Home Assistant herstarten → NOIR Builder → Remote / Wand → Bijwerken (Test).
 
 Vink af wat werkt; noteer bij een fout wat je deed, wat je zag, en zo mogelijk een schermfoto of log.
@@ -69,4 +69,16 @@ BOOT loslaten.
 | 5.6 | Zelfde van een paar meter afstand / van opzij | Bereik is goed | |
 | 5.7 | `esphome.noir_dock_noir_rf_learn`, binnen 15 s een knop van een 433 MHz-afstandsbediening indrukken | In HA → Ontwikkelhulpmiddelen → Gebeurtenissen (luister naar `esphome.noir_dock_rf`) komt een gebeurtenis met `timings` | |
 
-Nog niet in deze build: IR van remote / spraak / wand automatisch via de dock (volgt; #37).
+## 6. Dock gekoppeld (remote 0.7.24, wand 0.2.13, app 0.11.39, dock 0.2.0)
+
+Eerst: dock bijwerken naar 0.2.0 (Home Assistant → NOIR Dock → Firmware → Installeren), app bijwerken + herstarten.
+
+| # | Stap | Verwacht | OK? |
+|---|------|----------|-----|
+| 6.1 | NOIR Builder → TV | Onder "Aanzetten en toetsen": **Infrarood via** – Remote en dock / Alleen dock / Alleen remote | |
+| 6.2 | Kies **Alleen dock**, Opslaan. Remote **niet** op de tv richten, tv aan/uit | Tv reageert (de dock zendt) | |
+| 6.3 | Kies **Remote en dock**, Opslaan, tv-toetsen proberen | Werkt vanaf elke plek in de kamer | |
+| 6.4 | Wandpaneel → TV → aan/uit | Tv reageert via de dock | |
+| 6.5 | Tv helemaal uit (stekker 1 min eruit en terug), "Okay Nabu, zet de tv op PS5" | Tv gaat aan via de dock en daarna naar PS5 | |
+| 6.6 | Home Assistant → Logboeken (debug NOIR Remote) | `NOIR Dock: token sent` | |
+| 6.7 | Dock even zonder stroom, tv-toets op de remote | Tv reageert niet (dock uit) – geen vastloper; daarna dock terug → werkt weer | |

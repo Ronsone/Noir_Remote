@@ -65,6 +65,7 @@ struct Tv : Module {
     speaker = tv["speaker"] | (tv["kef"] | "");          // "kef" = name before 0.2
     speaker_source = tv["speaker_source"] | "";
     if (noir::audio::d().speaker_e.empty()) noir::speaker_e::entity_ref() = speaker;   // volume keys -> the speaker (Audio's speaker wins)
+    dock_configure(tv["dock"]);   // TV infrared through the NOIR Dock too (core.h)
     JsonObjectConst r = tv["ir"];
     ir = Ir{r["p"] | "", r["a"] | -1};
     on = r["on"] | -1; off = r["off"] | -1; power = r["power"] | -1;

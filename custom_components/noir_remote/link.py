@@ -18,6 +18,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.event import async_track_time_interval
 
+from . import dock as noir_dock
 from .autoadd import ESPHOME, allow_actions
 
 _LOGGER = logging.getLogger(__name__)
@@ -120,6 +121,29 @@ def start(hass: HomeAssistant, device: str, host_of, key: str, update_url=lambda
             if chan not in sent and hass.services.has_service(ESPHOME, chan):
                 sent.add(chan)
                 hass.async_create_task(send_channel(chan, update_url(dev)))
+
+        # 5. the NOIR Dock: the token it accepts ESP-NOW packets with (dock.py)
+        d = noir_dock.find(hass)
+        if d:
+            dev = d["slug"].replace("_", "-")
+            svc = f"{d['slug']}_noir_token"
+            now_online = online(dev)
+            if now_online and not was_online.get(dev, False):
+                sent.discard(svc)
+            was_online[dev] = now_online
+            if f"allowed:{dev}" not in sent and allow_actions(hass, None, dev):   # 433 MHz learning sends events
+                sent.add(f"allowed:{dev}")
+            if svc not in sent and hass.services.has_service(ESPHOME, svc):
+                sent.add(svc)
+                hass.async_create_task(send_token(svc))
+
+    async def send_token(svc: str) -> None:
+        try:
+            await hass.services.async_call(ESPHOME, svc, {"token": noir_dock.token(key)}, blocking=True)
+            _LOGGER.info("NOIR Dock: token sent (%s)", svc)
+        except Exception as err:  # noqa: BLE001 - offline: it goes again when the dock is back
+            sent.discard(svc)
+            _LOGGER.debug("%s not sent yet: %s", svc, err)
 
     tick()
     return async_track_time_interval(hass, tick, INTERVAL)

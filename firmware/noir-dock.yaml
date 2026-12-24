@@ -14,7 +14,7 @@
 substitutions:
   device_name: noir-dock
   friendly_name: NOIR Dock
-  version: "0.1.0"
+  version: "0.2.0"
   manifest: https://ronsone.github.io/Noir_Remote/firmware/dock/manifest.json
 
 esphome:
@@ -66,16 +66,12 @@ api:
     - action: noir_ir_nec
       variables: {address: int, command: int, repeats: int}
       then:
-        - script.execute: {id: flash}
-        - lambda: |-
-            auto call = id(ir_tx).transmit();
-            esphome::remote_base::NECData d;
-            d.address = (uint16_t) ((address & 0xFF) | ((~address & 0xFF) << 8));
-            d.command = (uint16_t) ((command & 0xFF) | ((~command & 0xFF) << 8));
-            d.command_repeats = 1;
-            esphome::remote_base::NECProtocol().encode(call.get_data(), d);
-            call.set_send_times(1 + (repeats < 0 ? 0 : repeats > 10 ? 10 : repeats));
-            call.perform();
+        - script.execute: {id: send_nec, address: !lambda 'return address;', command: !lambda 'return command;', repeats: !lambda 'return repeats;'}
+    # NOIR Remote (Home Assistant) after adding the dock: the token the remote and the wall panel send with ESP-NOW
+    - action: noir_token
+      variables: {token: int}
+      then:
+        - lambda: 'id(dock_token) = (uint32_t) token;' 
     # Infrared, raw timings in microseconds (+ = light on, - = off) at a carrier, e.g. an airco frame
     - action: noir_ir_raw
       variables:
@@ -116,6 +112,20 @@ api:
 
 globals:
   - {id: learning, type: bool, initial_value: 'false'}
+  - {id: dock_token, type: uint32_t, restore_value: true, initial_value: '0'}
+
+# ---- ESP-NOW: TV keys straight from the remote and the wall panel (they fall back to Home Assistant) ---------------------
+# Packet: "NOIR" 1 | token (4, big endian) | address | command | repeats. Without the right token it is ignored.
+espnow:
+  id: noir_espnow
+  auto_add_peer: false
+  on_unknown_peer:
+    - then:
+        - lambda: |-
+            if (size < 12 || memcmp(data, "NOIR", 4) != 0 || data[4] != 1) return;
+            const uint32_t t = (uint32_t) data[5] << 24 | (uint32_t) data[6] << 16 | (uint32_t) data[7] << 8 | data[8];
+            if (id(dock_token) == 0 || t != id(dock_token)) { ESP_LOGW("dock", "ESP-NOW packet with a wrong token - ignored"); return; }
+            id(send_nec).execute(data[9], data[10], data[11]);
 
 # ---- Infrared -----------------------------------------------------------------------------------------------------------
 remote_transmitter:
@@ -169,6 +179,20 @@ remote_receiver:
 
 # Never run. ESPHome only builds the infrared protocols it sees in this file; noir_ir_nec uses NEC.
 script:
+  - id: send_nec
+    mode: queued
+    parameters: {address: int, command: int, repeats: int}
+    then:
+      - script.execute: {id: flash}
+      - lambda: |-
+          auto call = id(ir_tx).transmit();
+          esphome::remote_base::NECData d;
+          d.address = (uint16_t) ((address & 0xFF) | ((~address & 0xFF) << 8));
+          d.command = (uint16_t) ((command & 0xFF) | ((~command & 0xFF) << 8));
+          d.command_repeats = 1;
+          esphome::remote_base::NECProtocol().encode(call.get_data(), d);
+          call.set_send_times(1 + (repeats < 0 ? 0 : repeats > 10 ? 10 : repeats));
+          call.perform();
   - id: ir_protocols
     then:
       - remote_transmitter.transmit_nec: {transmitter_id: ir_tx, address: 0, command: 0}

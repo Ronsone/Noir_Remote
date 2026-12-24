@@ -43,7 +43,7 @@ DEFAULT_MODEL = {
     "scenes": [],
     # profile: key in profiles.json, "" = no infrared (Home Assistant only)
     # apps: [{"name": "PS5", "source": "PS5 Gameconsole", "logo": "playstation"}]
-    "tv": {"entity": "", "speaker": "", "speaker_source": "", "profile": "", "apps": []},
+    "tv": {"entity": "", "speaker": "", "speaker_source": "", "profile": "", "ir_via": "both", "apps": []},   # ir_via: remote / dock / both (NOIR Dock)
     # audio: one speaker - sources [{"name": "TV", "source": "tv"}] (up to 6), music = media_player for "now playing"
     # (empty = the speaker), sub = number entity of the subwoofer level in dB
     "audio": {"speaker": "", "sources": [], "music": "", "sub": ""},

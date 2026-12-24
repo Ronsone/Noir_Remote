@@ -35,6 +35,8 @@ def normalize(model: dict | None) -> dict:
             m[k] = v
     m["tv"] = {k: m["tv"].get(k, d) for k, d in DEFAULT_MODEL["tv"].items()}   # drop old keys
     m["tv"]["apps"] = clean_apps(m["tv"]["apps"])
+    if m["tv"].get("ir_via") not in ("remote", "dock", "both"):
+        m["tv"]["ir_via"] = "both"
     m["audio"] = {k: m["audio"].get(k, d) for k, d in DEFAULT_MODEL["audio"].items()}
     m["audio"]["sources"] = clean_sources(m["audio"]["sources"])
     m["airco"] = {"units": clean_units(m["airco"].get("units"))}
@@ -110,8 +112,10 @@ def tiles_of(m: dict, device: str, primary: str) -> list:
 SIZES = {"quarter": "Q", "half": "S", "full": "W", "large": "L", "xlarge": "X"}   # X: 3 columns x 2 rows (wall panel); Q: 4 in one cell
 
 
-def payload(model: dict, version: str, device: str = "", primary: str = "", info: dict | None = None) -> dict:
-    """What one device gets: its own home screen; infrared, keys and IR aircos only when it has them."""
+def payload(model: dict, version: str, device: str = "", primary: str = "", info: dict | None = None,
+            dock: dict | None = None) -> dict:
+    """What one device gets: its own home screen; infrared, keys and IR aircos only when it has them (TV infrared
+    also through a NOIR Dock: dock = dock.block(), {} = none)."""
     m = normalize(model)
     info = info or LEGACY_DEVICE
     caps = set(info.get("caps", []))
@@ -172,7 +176,8 @@ def payload(model: dict, version: str, device: str = "", primary: str = "", info
         "scenes": scenes,
         "tv": {"entity": tv.get("entity", ""), "speaker": tv.get("speaker", ""),
                "speaker_source": str(tv.get("speaker_source", ""))[:40],   # some speakers (KEF LSX II) only wake up by choosing a source
-               "ir": ir_block(tv.get("profile", ""), keycodes) if tv.get("profile") in PROFILES and "ir" in caps else {},
+               "ir": ir_block(tv.get("profile", ""), keycodes) if tv.get("profile") in PROFILES and ("ir" in caps or dock) else {},
+               "dock": dock or {},
                "apps": clean_apps(tv.get("apps"))},
         "audio": audio_block(m["audio"]),
         "airco": {"units": [{"name": u["name"], **({"ir": u["control"][3:]} if u["control"].startswith("ir:") else {"entity": u["control"]})}
