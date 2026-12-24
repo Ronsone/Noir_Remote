@@ -29,8 +29,9 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.event import async_track_time_interval
 
+from . import dock as noir_dock
 from . import music as noir_music
-from .const import DOMAIN
+from .const import DOMAIN, PROFILES
 
 _LOGGER = logging.getLogger(__name__)
 KINDS = ("playlist", "artist", "album", "track")   # a name that fits several: in this order
@@ -127,6 +128,22 @@ def tv_app(hass: HomeAssistant, said: str) -> dict | None:
     return None
 
 
+async def _dock_on(hass: HomeAssistant, tv: dict) -> None:
+    """The TV's infrared On through the NOIR Dock, when there is one and the TV has an infrared profile."""
+    p = PROFILES.get(tv.get("profile", ""))
+    if not p:
+        return
+    c = p.get("codes", {})
+    cmd = c.get("power_on", c.get("power", -1))
+    if p.get("protocol") != "nec" or cmd < 0:
+        return
+    try:
+        if await noir_dock.send_nec(hass, int(p["address"]), int(cmd)):
+            _LOGGER.info("NOIR voice: TV on by infrared through the dock")
+    except Exception as err:  # noqa: BLE001 - Home Assistant's own turn_on already went
+        _LOGGER.debug("NOIR voice: dock not reached: %s", err)
+
+
 async def tv_to(hass: HomeAssistant, app: dict, context=None) -> None:
     """TV on and to the source, the TV speaker to the TV (as the remote does)."""
     tv = _tv(hass)
@@ -135,7 +152,11 @@ async def tv_to(hass: HomeAssistant, app: dict, context=None) -> None:
         return
     st = hass.states.get(ent)
     if st is None or st.state in ("off", "standby", "unavailable", "unknown"):
-        await hass.services.async_call("media_player", "turn_on", {"entity_id": ent}, blocking=True, context=context)
+        await _dock_on(hass, tv)   # a TV that Home Assistant cannot wake (LG off for long): its infrared On via the dock
+        try:
+            await hass.services.async_call("media_player", "turn_on", {"entity_id": ent}, blocking=True, context=context)
+        except Exception as err:  # noqa: BLE001 - e.g. webOS without a turn-on automation: the dock did it
+            _LOGGER.debug("NOIR voice: turn_on of %s: %s", ent, err)
         await asyncio.sleep(4)   # a TV takes a moment before it takes a source
     await hass.services.async_call("media_player", "select_source", {"entity_id": ent, "source": app["source"]},
                                    blocking=False, context=context)

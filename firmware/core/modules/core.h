@@ -25,6 +25,9 @@
 #define NOIR_HAS_IR 1
 #include "esphome/components/remote_base/nec_protocol.h"
 #endif
+#if defined(USE_ESPNOW)
+#include "esphome/components/espnow/espnow_component.h"
+#endif
 
 namespace noirapp {
 
@@ -107,8 +110,59 @@ inline void ha(const std::string &svc, const std::map<std::string, std::string> 
 // ---- infrared ------------------------------------------------------------------------------------------------
 // Brand-free: protocol + address come from the TV profile (NOIR Builder), the module only sends commands.
 // Supported now: "nec" (LG, many others). A new protocol = one more branch here + profiles that use it.
+// ---- NOIR Dock (firmware/noir-dock.yaml): TV infrared from the dock next to the TV --------------------------------
+// tv.dock from NOIR Remote: {"mac": "AA:..", "token": n, "via": "both|dock", "svc": "esphome.noir_dock_noir_ir_nec"}
+// ({} = no dock, or "remote only"). The code goes straight to the dock over ESP-NOW; when the dock does not confirm
+// it (asleep, other Wi-Fi channel, no MAC) Home Assistant takes it there instead.
+// Packet: "NOIR" 1 | token (4, big endian) | address | command | repeats
+struct DockLink { uint8_t mac[6]{}; bool mac_ok{false}; uint32_t token{0}; std::string via, svc; };
+inline DockLink &dock() { static DockLink d; return d; }
+inline void dock_configure(JsonObjectConst o) {
+  DockLink &d = dock();
+  d = DockLink();
+  d.via = o["via"] | "";
+  d.svc = o["svc"] | "";
+  d.token = o["token"] | 0u;
+  const std::string mac = o["mac"] | "";
+  unsigned v[6];
+  d.mac_ok = sscanf(mac.c_str(), "%x:%x:%x:%x:%x:%x", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5]) == 6;
+  for (int i = 0; i < 6; i++) d.mac[i] = (uint8_t) v[i];
+#if defined(USE_ESPNOW)
+  if (d.mac_ok) noir_espnow->add_peer(d.mac);   // an existing peer is fine
+#endif
+  if (!d.svc.empty()) ESP_LOGI("noir", "TV infrared via the dock (%s, %s)", d.via.c_str(), d.mac_ok ? "ESP-NOW" : "Home Assistant");
+}
+inline void dock_by_ha(int address, int cmd, int repeats) {
+  const DockLink &d = dock();
+  if (d.svc.empty()) return;
+  ha(d.svc, {{"address", std::to_string(address & 0xFF)}, {"command", std::to_string(cmd & 0xFF)}, {"repeats", std::to_string(repeats)}});
+}
+inline void dock_nec(int address, int cmd, int repeats) {
+  const DockLink &d = dock();
+#if defined(USE_ESPNOW)
+  if (d.mac_ok) {
+    const uint32_t t = d.token;
+    const std::vector<uint8_t> pkt{'N', 'O', 'I', 'R', 1, (uint8_t) (t >> 24), (uint8_t) (t >> 16), (uint8_t) (t >> 8), (uint8_t) t,
+                                   (uint8_t) address, (uint8_t) cmd, (uint8_t) repeats};
+    const esp_err_t err = noir_espnow->send(d.mac, pkt, [address, cmd, repeats](esp_err_t e) {
+      if (e != ESP_OK) { ESP_LOGW("noir", "Dock did not confirm (%d) - via Home Assistant", e); dock_by_ha(address, cmd, repeats); }
+    });
+    if (err == ESP_OK) return;
+    ESP_LOGW("noir", "ESP-NOW send failed (%d) - via Home Assistant", err);
+  }
+#endif
+  dock_by_ha(address, cmd, repeats);
+}
+
 inline void ir_nec(int address, int cmd, int repeats = 0) {
   if (address < 0 || cmd < 0) return;
+  const DockLink &d = dock();
+  if (!d.svc.empty()) {
+    dock_nec(address, cmd, repeats);
+#ifdef NOIR_HAS_IR
+    if (d.via == "dock") return;   // "dock only": the remote's own infrared stays dark
+#endif
+  }
 #ifdef NOIR_HAS_IR
   auto call = ir_tx->transmit();
   esphome::remote_base::NECData d;

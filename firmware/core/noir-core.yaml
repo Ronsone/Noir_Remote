@@ -112,6 +112,11 @@ wifi:
 
 captive_portal:
 
+# NOIR Dock: TV infrared goes straight to the dock (core.h dock_nec); the dock's MAC comes with the configuration
+espnow:
+  id: noir_espnow
+  auto_add_peer: false
+
 safe_mode:
 
 http_request:   # brings esp_http_client and the JSON library for the NOIR downloads
