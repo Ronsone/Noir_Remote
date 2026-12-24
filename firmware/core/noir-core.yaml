@@ -115,7 +115,9 @@ captive_portal:
 safe_mode:
 
 http_request:   # brings esp_http_client and the JSON library for the NOIR downloads
-  timeout: 6s
+  # Only ESPHome's own requests use this (the update check and the firmware download - NOIR's downloads have their
+  # own timeouts): one stall over 6 s ended the wall panel's 6.5 MB update (it stopped at 77 %).
+  timeout: 30s
 
 time:
   - platform: homeassistant
