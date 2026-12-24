@@ -152,10 +152,12 @@ sensor:
       entity_category: diagnostic
 
 # ---- Charging -------------------------------------------------------------------------------------------------------
-# The charger chip (TP4056) pulls CRG_STAT (GPIO1) low while it charges: put in the dock or on USB -> the charging
-# screen within a second. When the battery is full the line lets go, the same as when the cable is pulled out - so at
-# 99 %+ it stays "charging" (the screen says Full) until the fuel gauge sees the battery being used (rate < 0).
-# Before this line the screen waited for the gauge's charge rate (every 10 s, and slow to rise).
+# The charger chip (TP4056) should pull CRG_STAT (GPIO1) low while it charges - but on the tested Rev6 that line never
+# moved (Charger stayed off on USB and in the dock, while the battery voltage showed the charger clearly). So the
+# voltage decides too: a charger lifts the battery voltage in one step (measured: +0.09 V within 20 s, 3.46 -> 3.55 V)
+# and pulling it out drops it again in one step. Rise >= 50 mV within 30 s = charging; drop >= 50 mV = charger out.
+# The screen backlight changes the voltage too (about 50 mV when it goes on), so a rise that comes with the screen
+# going off does not count. At 99 %+ it stays "charging" (the screen says Full) until a step down.
 binary_sensor:
   - platform: gpio
     id: charge_stat
@@ -170,11 +172,28 @@ binary_sensor:
     device_class: battery_charging
     lambda: |-
       static bool on = false;
-      const float rate = id(battery_rate).has_state() ? id(battery_rate).state : 0.0f;
-      const float pct = id(battery_pct).has_state() ? id(battery_pct).state : 0.0f;
-      if (id(charge_stat).state) on = true;
-      else if (on) on = pct >= 99.0f && rate >= -0.02f;   // full (line let go) - or the cable went out
-      else on = rate > 0.5f;                              // a charger that does not drive the line
+      static float hist[3] = {0, 0, 0};    // the last three voltage readings (10 s apart), newest first
+      static float seen = -1;
+      static uint32_t lit_change = 0;      // when the backlight last went on or off
+      static bool lit = false;
+      if (id(charge_stat).state) { on = true; return true; }
+      const bool now_lit = id(display_backlight).current_values.is_on();
+      if (now_lit != lit) { lit = now_lit; lit_change = millis(); }
+      if (!id(battery_v).has_state()) return on;
+      const float v = id(battery_v).state;
+      if (v == seen) return on;            // no new reading
+      seen = v;
+      hist[2] = hist[1]; hist[1] = hist[0]; hist[0] = v;
+      if (hist[2] <= 0) return on;         // not three readings yet
+      const float lo = std::min(hist[1], hist[2]), hi = std::max(hist[1], hist[2]);
+      const bool screen_moved = millis() - lit_change < 30000;
+      if (!on && v - lo >= 0.05f && !(screen_moved && !lit)) {
+        on = true;
+        ESP_LOGI("noir", "Charger in: %.3f -> %.3f V", lo, v);
+      } else if (on && hi - v >= 0.05f && !(screen_moved && lit)) {
+        on = false;
+        ESP_LOGI("noir", "Charger out: %.3f -> %.3f V", hi, v);
+      }
       return on;
 
 # ---- Test the battery sleep (Home Assistant > noir-remote > Diagnostics): sleeps as with a flat battery; the power
