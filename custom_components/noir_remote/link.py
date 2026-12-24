@@ -79,6 +79,12 @@ def start(hass: HomeAssistant, device: str, host_of, key: str, update_url=lambda
         except Exception as err:  # noqa: BLE001 - try again next round
             _LOGGER.debug("%s not sent yet: %s", svc, err)
 
+    async def send_channel(svc: str, url: str) -> None:
+        try:
+            await hass.services.async_call(ESPHOME, svc, {"url": url}, blocking=True)
+        except Exception as err:  # noqa: BLE001 - asleep or offline: it goes again when the device is back
+            _LOGGER.debug("%s not sent yet: %s", svc, err)
+
     @callback
     def tick(_now=None) -> None:
         # 1. "New device found: noir-..." -> confirm it (the first remote, or any device called noir-something)
@@ -113,7 +119,7 @@ def start(hass: HomeAssistant, device: str, host_of, key: str, update_url=lambda
             chan = f"{slug}_noir_channel"
             if chan not in sent and hass.services.has_service(ESPHOME, chan):
                 sent.add(chan)
-                hass.async_create_task(hass.services.async_call(ESPHOME, chan, {"url": update_url(dev)}, blocking=False))
+                hass.async_create_task(send_channel(chan, update_url(dev)))
 
     tick()
     return async_track_time_interval(hass, tick, INTERVAL)
