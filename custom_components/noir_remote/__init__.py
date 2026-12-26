@@ -158,7 +158,8 @@ class ConfigView(HomeAssistantView):
                 await nd.seen(device, q.get("b", "")[:20], int(q.get("w", 0)), int(q.get("h", 0)), q.get("c", "").split(","))
             except ValueError:
                 pass
-        if request.remote:   # the key proves this device is ours: add it to ESPHome by itself
+        if request.remote and q.get("via") != "dock":   # the key proves this device is ours: add it to ESPHome by itself
+            # (not when the NOIR Dock fetched it for a remote in Eco mode - that address is the dock's)
             hass = request.app["hass"]
             hass.async_create_task(maybe_add(hass, device, request.remote, nd.entry.data.get("api_key", "")))
         return web.Response(body=json.dumps(nd.payload(device), separators=(",", ":"), ensure_ascii=False).encode(),

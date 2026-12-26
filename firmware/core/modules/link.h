@@ -107,6 +107,8 @@ inline bool get(const std::string &url, size_t max, char *&buf, size_t &len, int
     put_head(p, T_GET);
     p.push_back(q.id >> 8); p.push_back(q.id & 0xFF);
     p.insert(p.end(), url.begin(), url.end());
+    static const char via[] = "&via=dock";   // Home Assistant: this request comes from the dock's address
+    p.insert(p.end(), via, via + sizeof(via) - 1);
     queue_(std::move(p));
     // wait: done, or 4 s without a new chunk
     while (xSemaphoreTake(q.done, pdMS_TO_TICKS(200)) != pdTRUE) {
