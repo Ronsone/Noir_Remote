@@ -28,6 +28,7 @@ static const uint8_t T_ACTION = 'A', T_GET = 'G', T_ACK = 'K', T_REPLY = 'R';
 static const size_t HDR = 7;                      // 'N' 'L' type token(4)
 static const uint32_t WIFI_MIN_MS = 60000;        // Wi-Fi stays at least this long once on (config, update check)
 static const uint32_t FALLBACK_MS = 120000;       // the dock did not answer: Wi-Fi for this long
+static const uint32_t IDLE_MS = 120000;           // on the dock, screen off and untouched this long: idle deep sleep
 
 struct State {
   bool enabled{false};          // board with a battery: may run on the dock
@@ -36,6 +37,8 @@ struct State {
   uint32_t fallback_until{0};
   bool wifi_off{false};         // we switched it off
   int fails{0};
+  bool peer{false};             // the dock added as a peer after a quiet start
+  uint32_t busy_until{0};       // a request through the dock is running: no sleep
 };
 inline State &st() { static State s; return s; }
 
@@ -93,6 +96,7 @@ inline Get &g() {
 inline bool get(const std::string &url, size_t max, char *&buf, size_t &len, int &status) {
   if (!use_dock()) return false;
   Get &q = g();
+  st().busy_until = millis() + 6000;   // no idle sleep in the middle of it
   xSemaphoreTake(q.one, portMAX_DELAY);
   buf = (char *) heap_caps_malloc(max, MALLOC_CAP_SPIRAM);
   len = 0;
@@ -107,6 +111,8 @@ inline bool get(const std::string &url, size_t max, char *&buf, size_t &len, int
     put_head(p, T_GET);
     p.push_back(q.id >> 8); p.push_back(q.id & 0xFF);
     p.insert(p.end(), url.begin(), url.end());
+    static const char via[] = "&via=dock";   // Home Assistant: this request comes from the dock's address
+    p.insert(p.end(), via, via + sizeof(via) - 1);
     queue_(std::move(p));
     // wait: done, or 4 s without a new chunk
     while (xSemaphoreTake(q.done, pdMS_TO_TICKS(200)) != pdTRUE) {
@@ -200,6 +206,15 @@ inline void wifi_set_(bool on) {
     s.wifi_off = true;
   }
 }
+// From the board's on_boot (priority 950), after power::early: a key woke the remote from an idle sleep, so it starts
+// with Wi-Fi off and ESP-NOW on the dock's channel - no Wi-Fi connection at every key press.
+inline void early() {
+  const uint8_t ch = power::quiet_ch();
+  if (ch == 0 || esphome::wifi::global_wifi_component == nullptr) return;
+  esphome::wifi::global_wifi_component->set_enable_on_boot(false);
+  noir_espnow->set_wifi_channel(ch);
+  st().wifi_off = true;
+}
 // every second (power tick)
 inline void tick(bool charging) {
   State &s = st();
@@ -208,12 +223,17 @@ inline void tick(bool charging) {
   auto *w = esphome::wifi::global_wifi_component;
   if (w == nullptr) return;
   const uint32_t now = millis();
+  if (w->is_disabled() && !s.peer && dock().mac_ok) { noir_espnow->add_peer(dock().mac); s.peer = true; }
   if (!w->is_disabled() && s.wifi_on_at == 0) s.wifi_on_at = now;
   const bool want = !app().eco || !dock().mac_ok || dock().token == 0 || charging ||
                     (int32_t) (s.fallback_until - now) > 0 || app().host.empty();
   if (want) { wifi_set_(true); return; }
   // off: only once connected for a while (the configuration and the dock's channel come with it)
   if (!w->is_disabled() && w->is_connected() && now - s.wifi_on_at > WIFI_MIN_MS) wifi_set_(false);
+  // nobody uses it: sleep until a key (Wi-Fi off, the dock answers, nothing on its way)
+  if (w->is_disabled() && idle_ms() > IDLE_MS && !screen_on() && out().q.empty() &&
+      (int32_t) (now - s.busy_until) > 0 && power::state().sleep_at == 0)
+    power::sleep_idle(noir_espnow->get_wifi_channel());
 }
 
 // every 20 ms (main loop): the queued packets go out
@@ -243,6 +263,7 @@ inline void setup(bool battery) {
   }});
 }
 #else
+inline void early() {}
 inline void tick(bool) {}
 inline void loop() {}
 inline void setup(bool) {}

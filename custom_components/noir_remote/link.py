@@ -20,6 +20,7 @@ from homeassistant.helpers.event import async_track_time_interval
 
 from . import dock as noir_dock
 from .autoadd import ESPHOME, allow_actions
+from .follow import all_devices
 
 _LOGGER = logging.getLogger(__name__)
 INTERVAL = timedelta(seconds=20)
@@ -52,7 +53,7 @@ def start(hass: HomeAssistant, device: str, host_of, key: str, update_url=lambda
     def online(dev: str) -> bool:
         """True while ESPHome has this device connected (one of its entities is not unavailable)."""
         devs, ents = dr.async_get(hass), er.async_get(hass)
-        for d in devs.devices.values():
+        for d in all_devices(hass):
             if not any(_norm(n) == _norm(dev) for n in (d.name, d.name_by_user) if n):
                 continue
             for e in er.async_entries_for_device(ents, d.id):

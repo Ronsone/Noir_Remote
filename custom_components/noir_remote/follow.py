@@ -29,11 +29,19 @@ def _norm(s: str) -> str:
     return "".join(c for c in (s or "").lower() if c.isalnum())
 
 
+
+def all_devices(hass):
+    """Every device entry. Newer Home Assistant: iterating the registry's devices gives the entries (as a mapping it is
+    deprecated); older: the keys."""
+    reg = dr.async_get(hass)
+    for x in reg.devices:
+        yield reg.devices[x] if isinstance(x, str) else x
+
 def newest_device(hass: HomeAssistant, names: list[str]):
     """The highest release (x.y.z) a NOIR device runs, from its device info ("0.7.12 (ESPHome 2026.11.1)")."""
     want = {_norm(n) for n in names}
     best = None
-    for d in dr.async_get(hass).devices.values():
+    for d in all_devices(hass):
         if not any(_norm(n) in want for n in (d.name, d.name_by_user) if n):
             continue
         v = _ver(str(d.sw_version or "").split(" (")[0])

@@ -34,7 +34,53 @@ struct Pins { int vsw{-1}, vsw_off{1}, backlight{-1}, backlight_off{1}, wake{-1}
 // and the 15-minute timer does it alone.
 RTC_DATA_ATTR static uint8_t key_wake_off = 0;
 RTC_DATA_ATTR static uint64_t slept_at_us = 0;
+RTC_DATA_ATTR static uint8_t idle_ch = 0;   // != 0: the last sleep was an idle sleep, on this ESP-NOW channel
 inline Pins &pins() { static Pins p; return p; }
+// After a key woke it from an idle sleep: start with Wi-Fi off on this channel (modules/link.h); 0 = normal start
+inline uint8_t &quiet_ch() { static uint8_t c = 0; return c; }
+// The board's panel off command (display controller in sleep), used before an idle sleep
+inline std::function<void()> &panel_sleep() { static std::function<void()> f; return f; }
+
+// Idle sleep (Eco, on the dock, nobody touched it for a while): deep sleep with the display power kept ON, so the
+// keypad stays powered and its interrupt line wakes the remote at the first key. The panel sleeps, the backlight is
+// held off. The charger wakes it too. No timer: it sleeps until a key or the dock. Returns false (and stays awake)
+// when the key line is low already - waking would be at once.
+inline bool sleep_idle(uint8_t channel) {
+#if NOIR_SLEEP_PINS
+  const Pins &p = pins();
+  if (p.wake < 0 || !rtc_gpio_is_valid_gpio((gpio_num_t) p.wake)) return false;
+  const gpio_num_t w = (gpio_num_t) p.wake;
+  if (gpio_get_level(w) == 0) return false;   // a key event not read yet
+  if (panel_sleep()) panel_sleep()();
+  for (auto pin_lvl : {std::make_pair(p.backlight, p.backlight_off), std::make_pair(p.vsw, p.vsw_off ? 0 : 1)}) {
+    if (pin_lvl.first < 0) continue;
+    const gpio_num_t g = (gpio_num_t) pin_lvl.first;
+    gpio_set_direction(g, GPIO_MODE_OUTPUT);
+    gpio_set_level(g, pin_lvl.second);
+    gpio_hold_en(g);
+  }
+  gpio_deep_sleep_hold_en();
+  rtc_gpio_init(w);
+  rtc_gpio_set_direction(w, RTC_GPIO_MODE_INPUT_ONLY);
+  rtc_gpio_pulldown_dis(w);
+  rtc_gpio_pullup_en(w);
+  esp_sleep_enable_ext0_wakeup(w, 0);
+  if (p.charge >= 0 && rtc_gpio_is_valid_gpio((gpio_num_t) p.charge)) {
+    const gpio_num_t c = (gpio_num_t) p.charge;
+    rtc_gpio_init(c);
+    rtc_gpio_set_direction(c, RTC_GPIO_MODE_INPUT_ONLY);
+    rtc_gpio_pulldown_dis(c);
+    rtc_gpio_pullup_en(c);
+    esp_rom_delay_us(2000);
+    if (rtc_gpio_get_level(c) == 1) esp_sleep_enable_ext1_wakeup(1ULL << p.charge, ESP_EXT1_WAKEUP_ANY_LOW);
+  }
+  idle_ch = channel ? channel : 1;
+  slept_at_us = esp_rtc_get_time_us();
+  ESP_LOGI("noir", "Idle: deep sleep until a key or the dock (channel %u)", (unsigned) channel);
+  esp_deep_sleep_start();
+#endif
+  return false;
+}
 
 // Deep sleep with the screen dark: the display power and its backlight are held off while asleep
 inline void sleep_now() {
@@ -88,6 +134,11 @@ inline void early(Bus *bus, uint8_t addr, int vsw, int vsw_off, int backlight, i
   if (charge >= 0 && rtc_gpio_is_valid_gpio((gpio_num_t) charge)) rtc_gpio_deinit((gpio_num_t) charge);
 #endif
   const esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
+  if (idle_ch != 0) {   // from an idle sleep: a key -> start quietly on the dock; the charger -> start with Wi-Fi
+    if (cause == ESP_SLEEP_WAKEUP_EXT0) quiet_ch() = idle_ch;
+    idle_ch = 0;
+    return;
+  }
   if (cause == ESP_SLEEP_WAKEUP_EXT1) return;   // the charger went in: start (the charging screen shows)
   if (cause == ESP_SLEEP_WAKEUP_EXT0) {
     if (esp_rtc_get_time_us() - slept_at_us < 2000000ULL) {   // not a hand: the line pulls low on its own
