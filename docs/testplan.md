@@ -82,3 +82,18 @@ Eerst: dock bijwerken naar 0.2.0 (Home Assistant → NOIR Dock → Firmware → 
 | 6.5 | Tv helemaal uit (stekker 1 min eruit en terug), "Okay Nabu, zet de tv op PS5" | Tv gaat aan via de dock en daarna naar PS5 | |
 | 6.6 | Home Assistant → Logboeken (debug NOIR Remote) | `NOIR Dock: token sent` | |
 | 6.7 | Dock even zonder stroom, tv-toets op de remote | Tv reageert niet (dock uit) – geen vastloper; daarna dock terug → werkt weer | |
+
+## 7. Remote via de dock – wifi uit (remote 0.8.0, dock 0.3.0, app 0.11.41)
+
+Eerst: dock 0.3.0 via USB of Home Assistant, app bijwerken + herstarten, remote bijwerken. Builder → Remote → **Eco**.
+
+| # | Stap | Verwacht | OK? |
+|---|------|----------|-----|
+| 7.1 | Remote 1–2 min laten liggen (niet in de dock) | Log: `Wi-Fi off - the dock carries it`; in Home Assistant wordt de remote "niet beschikbaar" (zo hoort het) | |
+| 7.2 | Lamp aan/uit op de remote | Lamp schakelt (via de dock) | |
+| 7.3 | Lamp met de hand of in HA schakelen, scherm remote aan | Remote toont de nieuwe stand binnen ~3 s | |
+| 7.4 | Tv-toets, muziek, scène | Werkt als altijd | |
+| 7.5 | In de Builder iets wijzigen + Opslaan, remote-scherm aan | Remote haalt de nieuwe instellingen op ("Screens updated") | |
+| 7.6 | Dock stekker eruit, lamp proberen | Na 2 mislukte pogingen gaat de wifi weer aan; daarna werkt het via wifi | |
+| 7.7 | Builder → **Full** | Wifi blijft aan, alles als vroeger | |
+| 7.8 | Accu: een dag in Eco laten liggen | Accu loopt duidelijk minder hard leeg dan eerst | |

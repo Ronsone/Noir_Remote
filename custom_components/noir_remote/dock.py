@@ -40,8 +40,8 @@ def find(hass: HomeAssistant) -> dict:
 
 def block(hass: HomeAssistant, key: str, via: str) -> dict:
     """What a NOIR device gets in its configuration: where the dock is and which way the infrared goes."""
-    d = find(hass)
-    if not d or via not in ("dock", "both"):
+    d = find(hass)   # also with "remote only": a remote in Eco mode talks to Home Assistant through the dock (ESP-NOW)
+    if not d:
         return {}
     return {"mac": d["mac"], "token": token(key), "via": via, "svc": f"{ESPHOME}.{d['slug']}{SUFFIX}"}
 

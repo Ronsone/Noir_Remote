@@ -120,20 +120,25 @@ inline void early(Bus *bus, uint8_t addr, int vsw, int vsw_off, int backlight, i
 }
 
 // Every second from the core: battery % (-1 = unknown / no battery), voltage (< 0 = unknown), charging
-struct State { uint32_t low_since{0}, sleep_at{0}; bool charging{false}; };
+struct State { uint32_t low_since{0}, sleep_at{0}, full_until{0}; bool charging{false}; };
 inline State &state() { static State s; return s; }
 inline void tick(uint32_t now, int pct, float volt, bool charging) {
   State &s = state();
   if (s.sleep_at != 0) { if ((int32_t) (now - s.sleep_at) >= 0) sleep_now(); return; }
-  // charging screen: the charger went in -> show it (screen on); out -> close it; while open, keep it up to date
+  // charging screen: CHRG low -> open (screen on); CHRG lets go -> "Full" for 5 s when the battery is full, else close
   if (charging && !s.charging && pct >= 0 && app().built) {
-    noir::charge_show(pct);
+    s.full_until = 0;
+    noir::charge_show(std::min(pct, 97));
     app().wake = true;
     app().last_input = millis();
-  } else if (!charging && s.charging) {
+  } else if (!charging && s.charging && noir::charge_open()) {
+    if (pct >= 98) { noir::charge_update(100); s.full_until = now + 5000; }
+    else noir::charge_hide();
+  } else if (s.full_until != 0 && (int32_t) (now - s.full_until) >= 0) {
+    s.full_until = 0;
     noir::charge_hide();
-  } else if (noir::charge_open()) {
-    noir::charge_update(pct);
+  } else if (charging && noir::charge_open()) {
+    noir::charge_update(std::min(pct, 97));   // "Full" only once the charger itself says so
   }
   s.charging = charging;
   if (!is_low(pct, volt, charging)) { s.low_since = 0; return; }

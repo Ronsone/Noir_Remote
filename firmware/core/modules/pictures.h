@@ -49,6 +49,15 @@ struct Pictures : Module {
     Job &j = *(Job *) arg;
     for (;;) {
       ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+      {
+        char *b = nullptr;
+        size_t n = 0;
+        int s = -1;
+        if (noir::net_get() && noir::net_get()(j.url, j.want, b, n, s)) {
+          j.buf = (uint8_t *) b; j.len = n; j.status = s; j.done = true;
+          continue;
+        }
+      }
       esp_http_client_config_t c = {};
       c.url = j.url.c_str();
       c.timeout_ms = 10000;

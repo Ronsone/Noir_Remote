@@ -2439,6 +2439,12 @@ inline bool lamps_from_items(JsonArrayConst items) {
 }
 
 // HTTP request in its own task: url_basis() = "http://host/api/noir_remote/states?k=..."
+// A download through something else than Wi-Fi (the remote's ESP-NOW link to the NOIR Dock, modules/link.h).
+// true = it handled it: status, buf (PSRAM, nullptr when not 200) and len are set.
+inline std::function<bool(const std::string &, size_t, char *&, size_t &, int &)> &net_get() {
+  static std::function<bool(const std::string &, size_t, char *&, size_t &, int &)> f;
+  return f;
+}
 namespace lights_http {
 inline std::function<std::string()> &url_basis() { static std::function<std::string()> f; return f; }
 struct Request { volatile bool running{false}, finished{false}; std::string url; char *buf{nullptr}; size_t len{0}; int status{0};
@@ -2451,6 +2457,12 @@ inline std::function<void(JsonDocument &)> &extra_read() { static std::function<
 #ifdef ESP_PLATFORM
 inline void run_once_() {
   Request &q = a();
+  {
+    char *b = nullptr;
+    size_t n = 0;
+    int s = -1;
+    if (net_get() && net_get()(q.url, 24576, b, n, s)) { q.buf = b; q.len = n; q.status = s; q.finished = true; return; }
+  }
   esp_http_client_config_t cfg = {};
   cfg.url = q.url.c_str();
   cfg.timeout_ms = 3000;

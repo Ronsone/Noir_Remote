@@ -14,7 +14,7 @@
 substitutions:
   device_name: noir-dock
   friendly_name: NOIR Dock
-  version: "0.2.1"
+  version: "0.3.0"
   manifest: https://ronsone.github.io/Noir_Remote/firmware/dock/manifest.json
 
 esphome:
@@ -24,10 +24,15 @@ esphome:
   project:
     name: ronsone.noir-dock
     version: ${version}
+  includes:
+    - core/dock_bridge.h   # the remote in Eco mode talks to Home Assistant through the dock (ESP-NOW)
   on_boot:
     - priority: -100
       then:
-        - lambda: 'if (!id(noir_update_url).empty()) id(firmware_update)->set_source_url(id(noir_update_url));'
+        - lambda: |-
+            if (!id(noir_update_url).empty()) id(firmware_update)->set_source_url(id(noir_update_url));
+            noirdock::setup(id(noir_espnow), []() { return id(dock_token); },
+                            [](int a, int c, int r) { id(send_nec).execute(a, c, r); });
 
 esp32:
   board: esp32-c3-devkitm-1
@@ -65,6 +70,7 @@ update:
 # ---- What Home Assistant (NOIR Remote) can ask ---------------------------------------------------------------------
 api:
   encryption: {}   # no fixed key: Home Assistant sets one when it adds the dock
+  homeassistant_services: true   # actions from a remote in Eco mode (core/dock_bridge.h)
   actions:
     # Infrared, NEC (the TV profiles of NOIR Builder): address and command as the remote sends them
     - action: noir_ir_nec
@@ -128,18 +134,12 @@ globals:
   - {id: dock_token, type: uint32_t, restore_value: true, initial_value: '0'}
   - {id: noir_update_url, type: std::string, restore_value: true, initial_value: '""'}
 
-# ---- ESP-NOW: TV keys straight from the remote and the wall panel (they fall back to Home Assistant) ---------------------
-# Packet: "NOIR" 1 | token (4, big endian) | address | command | repeats. Without the right token it is ignored.
+# ---- ESP-NOW: TV keys from the remote and the wall panel, and everything of a remote in Eco mode -------------------------
+# core/dock_bridge.h reads the packets; without the token from NOIR Remote they are ignored.
 espnow:
   id: noir_espnow
   auto_add_peer: false
-  on_unknown_peer:
-    - then:
-        - lambda: |-
-            if (size < 12 || memcmp(data, "NOIR", 4) != 0 || data[4] != 1) return;
-            const uint32_t t = (uint32_t) data[5] << 24 | (uint32_t) data[6] << 16 | (uint32_t) data[7] << 8 | data[8];
-            if (id(dock_token) == 0 || t != id(dock_token)) { ESP_LOGW("dock", "ESP-NOW packet with a wrong token - ignored"); return; }
-            id(send_nec).execute(data[9], data[10], data[11]);
+  max_payload_size: 1470   # ESP-NOW v2: answers to the remote in big chunks
 
 # ---- Infrared -----------------------------------------------------------------------------------------------------------
 remote_transmitter:
