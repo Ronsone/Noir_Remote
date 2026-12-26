@@ -16,6 +16,7 @@
 //   K  remote -> dock   id (2) | chunk (2)
 //   R  dock -> remote   id (2) | chunk (2) | last (1) | HTTP status (2) | data
 #include "core.h"
+#include "power.h"   // power::quiet_ch, sleep_idle
 #if defined(USE_ESPNOW)
 #include "freertos/semphr.h"
 #include "esphome/components/wifi/wifi_component.h"
