@@ -97,3 +97,7 @@ Eerst: dock 0.3.0 via USB of Home Assistant, app bijwerken + herstarten, remote 
 | 7.6 | Dock stekker eruit, lamp proberen | Na 2 mislukte pogingen gaat de wifi weer aan; daarna werkt het via wifi | |
 | 7.7 | Builder → **Full** | Wifi blijft aan, alles als vroeger | |
 | 7.8 | Accu: een dag in Eco laten liggen | Accu loopt duidelijk minder hard leeg dan eerst | |
+| 7.9 | Eco, uit de dock, 2 min niet aanraken (scherm al uit) | Remote slaapt (diepe slaap); knoppen doen tot de eerste druk niets | |
+| 7.10 | Eén toets indrukken | Remote start binnen ~2 s, scherm aan, **zonder wifi** (geen streepjes); lamp schakelen werkt via de dock | |
+| 7.11 | Slapende remote in de dock zetten | Remote wordt wakker, laadscherm, wifi aan | |
+| 7.12 | Remote slaapt en reageert niet op een toets | Melden! (dan wordt hij pas wakker in de dock of met reset) | |

@@ -52,7 +52,7 @@ inline bool sleep_idle(uint8_t channel) {
   const gpio_num_t w = (gpio_num_t) p.wake;
   if (gpio_get_level(w) == 0) return false;   // a key event not read yet
   if (panel_sleep()) panel_sleep()();
-  for (auto pin_lvl : {std::make_pair(p.backlight, p.backlight_off), std::make_pair(p.vsw, !p.vsw_off)}) {
+  for (auto pin_lvl : {std::make_pair(p.backlight, p.backlight_off), std::make_pair(p.vsw, p.vsw_off ? 0 : 1)}) {
     if (pin_lvl.first < 0) continue;
     const gpio_num_t g = (gpio_num_t) pin_lvl.first;
     gpio_set_direction(g, GPIO_MODE_OUTPUT);
