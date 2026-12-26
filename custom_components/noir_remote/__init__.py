@@ -129,7 +129,7 @@ class NoirData:
     def payload(self, device: str = "") -> dict:
         device = device or self.device
         p = payload(self.model, self.version, device, self.device, self.info(device),
-                    noir_dock.block(self.hass, self.key, self.model["tv"].get("ir_via", "both")
+                    noir_dock.block(self.hass, self.key, self.model["tv"].get("ir_via", "remote")
                                     if "ir" in self.info(device).get("caps", []) else "dock"))   # no infrared of its own: the dock
         sp = self.hass.states.get(p["audio"]["speaker"]) if p["audio"]["speaker"] else None
         if sp is not None:   # name on the Audio screen: the speaker as Home Assistant calls it

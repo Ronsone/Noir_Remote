@@ -36,7 +36,7 @@ def normalize(model: dict | None) -> dict:
     m["tv"] = {k: m["tv"].get(k, d) for k, d in DEFAULT_MODEL["tv"].items()}   # drop old keys
     m["tv"]["apps"] = clean_apps(m["tv"]["apps"])
     if m["tv"].get("ir_via") not in ("remote", "dock", "both"):
-        m["tv"]["ir_via"] = "both"
+        m["tv"]["ir_via"] = "remote"
     m["audio"] = {k: m["audio"].get(k, d) for k, d in DEFAULT_MODEL["audio"].items()}
     m["audio"]["sources"] = clean_sources(m["audio"]["sources"])
     m["airco"] = {"units": clean_units(m["airco"].get("units"))}
