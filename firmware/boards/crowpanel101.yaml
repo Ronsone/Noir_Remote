@@ -13,6 +13,7 @@
 
 substitutions:
   noir_board: crowpanel101
+  noir_espnow_max: "250"
   noir_width: "1024"
   noir_height: "600"
   noir_touch: "true"

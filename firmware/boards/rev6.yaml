@@ -6,6 +6,7 @@
 
 substitutions:
   noir_board: rev6
+  noir_espnow_max: "1470"   # ESP-NOW v2: the dock answers in big chunks (modules/link.h)
   noir_width: "240"
   noir_height: "320"
   noir_touch: "true"

@@ -176,7 +176,7 @@ def payload(model: dict, version: str, device: str = "", primary: str = "", info
         "scenes": scenes,
         "tv": {"entity": tv.get("entity", ""), "speaker": tv.get("speaker", ""),
                "speaker_source": str(tv.get("speaker_source", ""))[:40],   # some speakers (KEF LSX II) only wake up by choosing a source
-               "ir": ir_block(tv.get("profile", ""), keycodes) if tv.get("profile") in PROFILES and ("ir" in caps or dock) else {},
+               "ir": ir_block(tv.get("profile", ""), keycodes) if tv.get("profile") in PROFILES and ("ir" in caps or (dock and dock.get("via") != "remote")) else {},
                "dock": dock or {},
                "apps": clean_apps(tv.get("apps"))},
         "audio": audio_block(m["audio"]),

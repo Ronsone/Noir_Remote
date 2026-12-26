@@ -15,7 +15,7 @@
 substitutions:
   device_name: noir-remote
   friendly_name: NOIR Remote
-  version: "0.7.26"
+  version: "0.8.0"
   manifest: https://ronsone.github.io/Noir_Remote/firmware/manifest.json
 
 packages:

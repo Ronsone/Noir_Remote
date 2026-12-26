@@ -259,6 +259,7 @@ class StatesView(HomeAssistantView):
             elif st.entity_id.startswith("select."):   # e.g. a vacuum's cleaning mode, suction, mop water
                 row += ["|".join(str(x) for x in (a.get("options") or [])[:12])[:200]]
             out[st.entity_id] = row
+        out["_v"] = nd.version   # the configuration's version: a remote on ESP-NOW (no Home Assistant link) fetches it when it changed
         if (took := time.monotonic() - t0) > 1.5:
             _LOGGER.warning("NOIR states took %.1f s (the remote waits 3 s) - slowest: %s", took,
                             ", ".join(f"{k} {d:.1f} s" for d, k in sorted(slow, reverse=True)[:3]))

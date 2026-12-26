@@ -97,9 +97,15 @@ inline void poll_set(const std::string &name, Poll p) {
 }
 
 // ---- Home Assistant ------------------------------------------------------------------------------------------
+// No Home Assistant link (Eco, Wi-Fi off): the action goes through the NOIR Dock (modules/link.h)
+inline std::function<bool(const std::string &, const std::map<std::string, std::string> &)> &ha_via() {
+  static std::function<bool(const std::string &, const std::map<std::string, std::string> &)> f;
+  return f;
+}
 inline void ha(const std::string &svc, const std::map<std::string, std::string> &data) {
   static esphome::api::CustomAPIDevice dev;
   if (esphome::api::global_api_server == nullptr || !esphome::api::global_api_server->is_connected()) {
+    if (ha_via() && ha_via()(svc, data)) return;
     ESP_LOGW("noir", "No Home Assistant connection - %s skipped", svc.c_str());
     noir::toast("Home Assistant not connected", 2000);
     return;
@@ -130,7 +136,7 @@ inline void dock_configure(JsonObjectConst o) {
 #if defined(USE_ESPNOW)
   if (d.mac_ok) noir_espnow->add_peer(d.mac);   // an existing peer is fine
 #endif
-  if (!d.svc.empty()) ESP_LOGI("noir", "TV infrared via the dock (%s, %s)", d.via.c_str(), d.mac_ok ? "ESP-NOW" : "Home Assistant");
+  if (!d.svc.empty() && d.via != "remote") ESP_LOGI("noir", "TV infrared via the dock (%s, %s)", d.via.c_str(), d.mac_ok ? "ESP-NOW" : "Home Assistant");
 }
 inline void dock_by_ha(int address, int cmd, int repeats) {
   const DockLink &d = dock();
@@ -157,7 +163,7 @@ inline void dock_nec(int address, int cmd, int repeats) {
 inline void ir_nec(int address, int cmd, int repeats = 0) {
   if (address < 0 || cmd < 0) return;
   const DockLink &dk = dock();
-  if (!dk.svc.empty()) {
+  if (!dk.svc.empty() && dk.via != "remote") {
     dock_nec(address, cmd, repeats);
 #ifdef NOIR_HAS_IR
     if (dk.via == "dock") return;   // "dock only": the remote's own infrared stays dark
@@ -286,7 +292,10 @@ inline void download_task_(void *) {
     int status = -1;
     size_t len = 0;
     char *buf = nullptr;
-    if (h != nullptr && esp_http_client_open(h, 0) == ESP_OK) {
+    if (noir::net_get() && noir::net_get()(url, 60 * 1024, buf, len, status)) {
+      if (h != nullptr) esp_http_client_cleanup(h);
+      h = nullptr;
+    } else if (h != nullptr && esp_http_client_open(h, 0) == ESP_OK) {
       esp_http_client_fetch_headers(h);
       status = esp_http_client_get_status_code(h);
       if (status == 200) {
