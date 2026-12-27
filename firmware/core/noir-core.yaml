@@ -211,7 +211,6 @@ interval:
     then:
       - lambda: |-
           noirapp::power::tick(millis(), ${noir_battery}, ${noir_battery_v}, ${noir_charging});   // flat battery: sleep
-          noirapp::link::battery(${noir_battery}, ${noir_battery_v}, ${noir_charging});   // Eco: the battery through the dock
           noirapp::link::tick(${noir_charging});   // Wi-Fi on or off (Eco + dock)
           const uint32_t idle = noirapp::idle_ms() / 1000;
           auto *bl = id(display_backlight);

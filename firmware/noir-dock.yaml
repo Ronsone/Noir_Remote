@@ -14,7 +14,7 @@
 substitutions:
   device_name: noir-dock
   friendly_name: NOIR Dock
-  version: "0.3.1"
+  version: "0.3.0"
   manifest: https://ronsone.github.io/Noir_Remote/firmware/dock/manifest.json
 
 esphome:
@@ -32,12 +32,7 @@ esphome:
         - lambda: |-
             if (!id(noir_update_url).empty()) id(firmware_update)->set_source_url(id(noir_update_url));
             noirdock::setup(id(noir_espnow), []() { return id(dock_token); },
-                            [](int a, int c, int r) { id(send_nec).execute(a, c, r); },
-                            [](float v, int pct, bool chg) {   // the remote's battery (Eco: its Wi-Fi is off)
-                              if (v > 0) id(remote_volt).publish_state(v);
-                              if (pct >= 0) id(remote_pct).publish_state(pct);
-                              id(remote_charging).publish_state(chg);
-                            });
+                            [](int a, int c, int r) { id(send_nec).execute(a, c, r); });
 
 esp32:
   board: esp32-c3-devkitm-1
@@ -256,10 +251,6 @@ light:
     restore_mode: ALWAYS_OFF
 
 binary_sensor:
-  - platform: template
-    id: remote_charging
-    name: Remote charging
-    device_class: battery_charging
   - platform: gpio
     id: button_mini
     pin: {number: GPIO9, mode: INPUT_PULLUP, inverted: true}   # BOOT on the Super Mini
@@ -280,20 +271,6 @@ binary_sensor:
           - script.execute: {id: flash}
 
 sensor:
-  - platform: template           # the remote's battery, passed on by the dock (Eco: the remote's Wi-Fi is off)
-    id: remote_pct
-    name: Remote battery
-    unit_of_measurement: "%"
-    device_class: battery
-    state_class: measurement
-    accuracy_decimals: 0
-  - platform: template
-    id: remote_volt
-    name: Remote battery voltage
-    unit_of_measurement: V
-    device_class: voltage
-    state_class: measurement
-    accuracy_decimals: 3
   - platform: wifi_signal
     name: Wi-Fi signal
     update_interval: 60s
