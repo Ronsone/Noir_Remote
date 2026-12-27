@@ -217,6 +217,34 @@ inline void early() {
   st().wifi_off = true;
 }
 // every second (power tick)
+// Battery through the dock: with its Wi-Fi off Home Assistant cannot see the remote's battery - the dock passes it on
+// (its sensors "Remote battery", "Remote battery voltage", "Remote charging"). Body: mV (2), % (-1 unknown), charging.
+static const uint8_t T_BATTERY = 'B';
+static const uint32_t BATTERY_MS = 60000;
+inline std::vector<uint8_t> battery_packet_(int pct, float volt, bool charging) {
+  std::vector<uint8_t> p;
+  put_head(p, T_BATTERY);
+  const int mv = volt > 0 ? (int) (volt * 1000.0f + 0.5f) : 0;
+  p.push_back((uint8_t) (mv >> 8));
+  p.push_back((uint8_t) mv);
+  p.push_back((uint8_t) (int8_t) std::max(-1, std::min(pct, 100)));
+  p.push_back(charging ? 1 : 0);
+  return p;
+}
+struct Battery { int pct{-1}; float volt{0}; bool charging{false}; uint32_t sent{0}; bool first{true}; bool sent_chg{false}; };
+inline Battery &bat() { static Battery b; return b; }
+// every second from the core
+inline void battery(int pct, float volt, bool charging) {
+  Battery &b = bat();
+  b.pct = pct; b.volt = volt; b.charging = charging;
+  auto *w = esphome::wifi::global_wifi_component;
+  if (!st().enabled || w == nullptr || !w->is_disabled() || !st().peer || dock().token == 0) return;   // Wi-Fi on: the API has it
+  const uint32_t now = millis();
+  if (!b.first && charging == b.sent_chg && now - b.sent < BATTERY_MS) return;   // once a minute, at once on (un)docking
+  b.first = false; b.sent = now; b.sent_chg = charging;
+  queue_(battery_packet_(pct, volt, charging));
+}
+
 inline void tick(bool charging) {
   State &s = st();
   s.charging = charging;
@@ -233,8 +261,10 @@ inline void tick(bool charging) {
   if (!w->is_disabled() && w->is_connected() && now - s.wifi_on_at > WIFI_MIN_MS) wifi_set_(false);
   // nobody uses it: sleep until a key (Wi-Fi off, the dock answers, nothing on its way)
   if (w->is_disabled() && idle_ms() > IDLE_MS && !screen_on() && out().q.empty() &&
-      (int32_t) (now - s.busy_until) > 0 && power::state().sleep_at == 0)
+      (int32_t) (now - s.busy_until) > 0 && power::state().sleep_at == 0) {
+    if (dock().token != 0) { send_now_(battery_packet_(bat().pct, bat().volt, bat().charging)); delay(30); }   // the last word before sleep
     power::sleep_idle(noir_espnow->get_wifi_channel());
+  }
 }
 
 // every 20 ms (main loop): the queued packets go out
@@ -266,6 +296,7 @@ inline void setup(bool battery) {
 #else
 inline void early() {}
 inline void tick(bool) {}
+inline void battery(int, float, bool) {}
 inline void loop() {}
 inline void setup(bool) {}
 #endif

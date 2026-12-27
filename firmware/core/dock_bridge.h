@@ -2,6 +2,7 @@
 // NOIR Dock bridge: the remote in Eco mode has its Wi-Fi off and talks to Home Assistant through the dock over
 // ESP-NOW. The other half is firmware/core/modules/link.h (packet layout there). Also the TV keys (NOIR 1 packets).
 //   A  an action          -> Home Assistant action (the dock's API link; NOIR Remote allows the dock to run them)
+//   B  the remote's battery -> the dock's sensors "Remote battery", "Remote battery voltage", "Remote charging"
 //   G  a NOIR Remote URL  -> the dock fetches it over Wi-Fi and sends the answer back in chunks, one at a time: the
 //                           next chunk goes when the remote confirmed the last one (K), so nothing overflows
 // Every packet carries the token NOIR Remote gave the dock (action noir_token); others are ignored.
@@ -26,6 +27,7 @@ struct Bridge {
   esphome::espnow::ESPNowComponent *now{nullptr};
   std::function<uint32_t()> token;
   std::function<void(int, int, int)> nec;   // address, command, repeats
+  std::function<void(float, int, bool)> battery;   // the remote's battery (volt, %, charging) - it has no Wi-Fi in Eco
   // the one GET in progress
   SemaphoreHandle_t ack{nullptr};
   TaskHandle_t task{nullptr};
@@ -156,6 +158,9 @@ inline void packet_(const esphome::espnow::ESPNowRecvInfo &info, const uint8_t *
   switch (d[2]) {
     case 'A': action_(body, len); break;
     case 'G': get_(info.src_addr, body, len); break;
+    case 'B':
+      if (len >= 4 && x.battery) x.battery((body[0] << 8 | body[1]) / 1000.0f, (int8_t) body[2], body[3] != 0);
+      break;
     case 'K':
       if (len >= 4 && (body[0] << 8 | body[1]) == x.id) { x.acked = body[2] << 8 | body[3]; xSemaphoreGive(x.ack); }
       break;
@@ -172,11 +177,13 @@ struct Handler : public esphome::espnow::ESPNowReceivedPacketHandler, public esp
   }
 };
 
-inline void setup(esphome::espnow::ESPNowComponent *now, std::function<uint32_t()> token, std::function<void(int, int, int)> nec) {
+inline void setup(esphome::espnow::ESPNowComponent *now, std::function<uint32_t()> token, std::function<void(int, int, int)> nec,
+                  std::function<void(float, int, bool)> battery = nullptr) {
   Bridge &x = b();
   x.now = now;
   x.token = std::move(token);
   x.nec = std::move(nec);
+  x.battery = std::move(battery);
   x.ack = xSemaphoreCreateBinary();
   xTaskCreate(get_task_, "noir_get", 6144, nullptr, 2, &x.task);
   static Handler h;
