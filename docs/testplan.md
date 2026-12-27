@@ -75,9 +75,9 @@ Eerst: dock bijwerken naar 0.2.0 (Home Assistant → NOIR Dock → Firmware → 
 
 | # | Stap | Verwacht | OK? |
 |---|------|----------|-----|
-| 6.1 | NOIR Builder → TV | Onder "Aanzetten en toetsen": **Infrarood via** – Remote en dock / Alleen dock / Alleen remote | |
+| 6.1 | NOIR Builder → TV | Onder "Aanzetten en toetsen": **Infrarood via** – Alleen remote / Alleen dock | |
 | 6.2 | Kies **Alleen dock**, Opslaan. Remote **niet** op de tv richten, tv aan/uit | Tv reageert (de dock zendt) | |
-| 6.3 | Kies **Remote en dock**, Opslaan, tv-toetsen proberen | Werkt vanaf elke plek in de kamer | |
+| 6.3 | Kies **Alleen dock**, Opslaan, tv-toetsen proberen (d-pad, Home) | Werkt vanaf elke plek in de kamer, zonder haperen | |
 | 6.4 | Wandpaneel → TV → aan/uit | Tv reageert via de dock | |
 | 6.5 | Tv helemaal uit (stekker 1 min eruit en terug), "Okay Nabu, zet de tv op PS5" | Tv gaat aan via de dock en daarna naar PS5 | |
 | 6.6 | Home Assistant → Logboeken (debug NOIR Remote) | `NOIR Dock: token sent` | |

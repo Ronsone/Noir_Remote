@@ -171,25 +171,24 @@ inline void early(Bus *bus, uint8_t addr, int vsw, int vsw_off, int backlight, i
 }
 
 // Every second from the core: battery % (-1 = unknown / no battery), voltage (< 0 = unknown), charging
-struct State { uint32_t low_since{0}, sleep_at{0}, full_until{0}; bool charging{false}; };
+struct State { uint32_t low_since{0}, sleep_at{0}; bool charging{false}; };
 inline State &state() { static State s; return s; }
 inline void tick(uint32_t now, int pct, float volt, bool charging) {
   State &s = state();
   if (s.sleep_at != 0) { if ((int32_t) (now - s.sleep_at) >= 0) sleep_now(); return; }
-  // charging screen: CHRG low -> open (screen on); CHRG lets go -> "Full" for 5 s when the battery is full, else close
-  if (charging && !s.charging && pct >= 0 && app().built) {
-    s.full_until = 0;
-    noir::charge_show(std::min(pct, 97));
-    app().wake = true;
-    app().last_input = millis();
+  // charging screen: in the dock (CHRG low) it is always there and the screen stays on; out of the dock it goes.
+  // CHRG lets go with a full battery (the charger is done, it may still sit in the dock): "Vol" stays until a key.
+  noir::charge_lock() = charging;
+  if (charging && pct >= 0 && app().built) {
+    if (!noir::charge_open()) {
+      noir::charge_show(std::min(pct, 97));
+      app().wake = true;
+      app().last_input = millis();
+    } else noir::charge_update(std::min(pct, 97));   // "Vol" only once the charger itself says so
+    // the screen stays on while charging (dimmed after a while - core.h off_s)
   } else if (!charging && s.charging && noir::charge_open()) {
-    if (pct >= 98) { noir::charge_update(100); s.full_until = now + 5000; }
-    else noir::charge_hide();
-  } else if (s.full_until != 0 && (int32_t) (now - s.full_until) >= 0) {
-    s.full_until = 0;
-    noir::charge_hide();
-  } else if (charging && noir::charge_open()) {
-    noir::charge_update(std::min(pct, 97));   // "Full" only once the charger itself says so
+    if (pct >= 98) noir::charge_update(100);   // full: stays until a key or a tap
+    else noir::charge_hide();                  // out of the dock
   }
   s.charging = charging;
   if (!is_low(pct, volt, charging)) { s.low_since = 0; return; }

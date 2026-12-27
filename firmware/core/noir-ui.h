@@ -3958,6 +3958,8 @@ inline void status(int uu, int mm, int pct, bool charging, bool ha, int rssi = -
 struct Charge { lv_obj_t *over{nullptr}, *clock{nullptr}, *arc{nullptr}, *pct{nullptr}, *text{nullptr}; };
 inline Charge &charge() { static Charge c; return c; }
 inline bool charge_open() { return charge().over != nullptr; }
+// true while the charger is in (module Power): the charging screen stays, a tap or a key does not close it
+inline bool &charge_lock() { static bool b = false; return b; }
 inline void charge_hide() {
   Charge &c = charge();
   if (c.arc != nullptr) lv_anim_delete(c.arc, nullptr);
@@ -4001,7 +4003,7 @@ inline void charge_show(int pct) {
     lv_obj_set_style_bg_opa(c.over, LV_OPA_COVER, 0);
     lv_obj_add_flag(c.over, LV_OBJ_FLAG_CLICKABLE);
     lv_obj_remove_flag(c.over, LV_OBJ_FLAG_SCROLLABLE);
-    lv_obj_add_event_cb(c.over, [](lv_event_t *) { charge_hide(); }, LV_EVENT_CLICKED, nullptr);
+    lv_obj_add_event_cb(c.over, [](lv_event_t *) { if (!charge_lock()) charge_hide(); }, LV_EVENT_CLICKED, nullptr);
     const int x = panel_x(), y = (lay().hd - 320) / 2;   // the 240 x 320 design, in the middle of any screen
     c.clock = label(c.over, "--:--", x + 20, y + 28, 200, f.f20 != nullptr ? f.f20 : f.f16, MUTED);
     lv_obj_set_style_text_align(c.clock, LV_TEXT_ALIGN_CENTER, 0);

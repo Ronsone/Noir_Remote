@@ -14,7 +14,7 @@ from homeassistant.helpers import device_registry as dr
 
 ESPHOME = "esphome"
 SUFFIX = "_noir_ir_nec"   # an ESPHome device with this action is a NOIR Dock
-VIA = ("remote", "dock", "both")
+VIA = ("remote", "dock")   # one sender: both at once garble the frame at the TV
 
 
 def token(key: str) -> int:

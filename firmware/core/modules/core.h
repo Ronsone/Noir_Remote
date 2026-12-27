@@ -63,7 +63,7 @@ inline bool wake_flag() { bool w = app().wake; app().wake = false; return w; }
 // (its screen goes off only by the switch Screen, All off or the night - see night()). Its touchscreen had no on_touch,
 // so a dark panel never woke up: every board's touchscreen must call noirapp::touched().
 inline uint32_t dim_s() { return !app().battery ? 1000000 : app().eco ? 10 : 30; }
-inline uint32_t off_s() { return !app().battery ? 1000000 : app().eco ? 20 : 60; }
+inline uint32_t off_s() { return !app().battery || noir::charge_lock() ? 1000000 : app().eco ? 20 : 60; }   // in the dock: on (dimmed)
 inline bool screen_on() { return idle_ms() < off_s() * 1000 && !app().dark && !app().night_off; }
 // The night of a device without a battery: from 23:00 to 07:00 its screen goes off 2 minutes after the last touch
 constexpr int NIGHT_FROM = 23, NIGHT_TO = 7;
@@ -163,12 +163,13 @@ inline void dock_nec(int address, int cmd, int repeats) {
 inline void ir_nec(int address, int cmd, int repeats = 0) {
   if (address < 0 || cmd < 0) return;
   const DockLink &dk = dock();
-  if (!dk.svc.empty() && dk.via != "remote") {
-    dock_nec(address, cmd, repeats);
+  // One sender only: the remote's own infrared, or the dock's. Both at once proved to garble the frame at the TV
+  // (the dock's comes a few ms later over ESP-NOW and overlaps) - an older "both" counts as the remote's own.
 #ifdef NOIR_HAS_IR
-    if (dk.via == "dock") return;   // "dock only": the remote's own infrared stays dark
+  if (!dk.svc.empty() && dk.via == "dock") { dock_nec(address, cmd, repeats); return; }
+#else
+  if (!dk.svc.empty()) { dock_nec(address, cmd, repeats); return; }   // no infrared of its own (wall panel): the dock
 #endif
-  }
 #ifdef NOIR_HAS_IR
   auto call = ir_tx->transmit();
   esphome::remote_base::NECData d;
