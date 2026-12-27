@@ -28,7 +28,16 @@ def folder(hass: HomeAssistant) -> Path:
 
 def _save(hass: HomeAssistant, raw: bytes) -> str:
     img = Image.open(io.BytesIO(raw))
-    img = ImageOps.exif_transpose(img).convert("RGB")
+    img = ImageOps.exif_transpose(img)
+    # A logo with a see-through background (e.g. a white NPO logo on transparent): convert("RGB") alone throws the
+    # transparency away and keeps whatever colour hides behind it - often white, so white on white. Lay it on black,
+    # the colour behind the tiles.
+    if img.mode in ("RGBA", "LA", "PA") or (img.mode == "P" and "transparency" in img.info):
+        rgba = img.convert("RGBA")
+        bg = Image.new("RGB", rgba.size, (0, 0, 0))
+        bg.paste(rgba, mask=rgba.getchannel("A"))
+        img = bg
+    img = img.convert("RGB")
     img.thumbnail((MAX_SIDE, MAX_SIDE))
     out = io.BytesIO()
     img.save(out, "PNG", optimize=True)
