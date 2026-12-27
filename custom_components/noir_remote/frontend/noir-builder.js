@@ -635,10 +635,9 @@ class NoirBuilder extends HTMLElement {
         <button class="btn" data-a="test" data-k="power_off"><ha-icon icon="mdi:power-off"></ha-icon>${L("Off")}</button>
         <span class="${this.s.testErr ? "dirty" : "ok"}">${esc(this.s.testMsg || "")}</span></div>` : "";
     // NOIR Dock: which way the infrared goes (the dock sends for every NOIR device and for voice)
-    const via = tv.ir_via || "both";
+    const via = tv.ir_via === "dock" ? "dock" : "remote";
     const vcard = (k, t, sub) => `<div class="mode ${via === k ? "on" : ""}" data-a="irvia" data-v="${k}"><b>${L(t)}</b><span>${L(sub)}</span></div>`;
     const dock = this.s.dock && tv.profile ? `<p style="margin-top:12px"><b>${L("Infrared via")}</b></p><div class="modes">
-        ${vcard("both", "Remote and dock", "Both send – from anywhere in the room")}
         ${vcard("dock", "Dock only", "The dock sends – the remote need not point at the TV")}
         ${vcard("remote", "Remote only", "Only the remote's own infrared")}</div>
       <p class="note">${L("The wall panel and voice always use the dock.")}</p>` : "";

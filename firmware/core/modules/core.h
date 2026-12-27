@@ -163,12 +163,13 @@ inline void dock_nec(int address, int cmd, int repeats) {
 inline void ir_nec(int address, int cmd, int repeats = 0) {
   if (address < 0 || cmd < 0) return;
   const DockLink &dk = dock();
-  if (!dk.svc.empty() && dk.via != "remote") {
-    dock_nec(address, cmd, repeats);
+  // One sender only: the remote's own infrared, or the dock's. Both at once proved to garble the frame at the TV
+  // (the dock's comes a few ms later over ESP-NOW and overlaps) - an older "both" counts as the remote's own.
 #ifdef NOIR_HAS_IR
-    if (dk.via == "dock") return;   // "dock only": the remote's own infrared stays dark
+  if (!dk.svc.empty() && dk.via == "dock") { dock_nec(address, cmd, repeats); return; }
+#else
+  if (!dk.svc.empty()) { dock_nec(address, cmd, repeats); return; }   // no infrared of its own (wall panel): the dock
 #endif
-  }
 #ifdef NOIR_HAS_IR
   auto call = ir_tx->transmit();
   esphome::remote_base::NECData d;
