@@ -28,9 +28,11 @@ esphome:
             // flat battery guard (modules/power.h): after a wake from its own deep sleep the remote reads the MAX17048
             // here, before Wi-Fi, and sleeps on when still almost empty. +VSW off = GPIO38 HIGH, backlight off = GPIO9 HIGH.
             // (test it: Home Assistant > noir-remote > "Test battery sleep", then the power key)
-            noirapp::power::early(id(i2c_bus), 0x36, 38, 1, 9, 1, 8, 1);   // 8 = keypad interrupt: the power key wakes it,
-            // 1 = the charger's status line (in the dock or on USB): charging wakes it too
+            noirapp::power::early(id(i2c_bus), 0x36, 38, 1, 9, 1, 8, 1, 2);   // 8 = keypad interrupt: the power key wakes it,
+            // 1 = the charger's status line (in the dock or on USB): charging wakes it too,
+            // 2 = the accelerometer's INT1 (ACC_INT in the Rev6 schematic): picking it up wakes it
             noirapp::power::panel_sleep() = [] { id(main_display).enter_sleep(); };   // before an idle sleep
+            noirapp::power::motion_arm() = [] { noirapp::motion::arm(id(i2c_bus)); };
             noirapp::link::early();   // a key woke it from an idle sleep: start with Wi-Fi off (Eco, on the dock)
             gpio_set_direction(GPIO_NUM_38, GPIO_MODE_OUTPUT);
             gpio_set_level(GPIO_NUM_38, 0);

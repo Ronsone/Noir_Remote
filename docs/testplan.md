@@ -101,3 +101,5 @@ Eerst: dock 0.3.0 via USB of Home Assistant, app bijwerken + herstarten, remote 
 | 7.10 | Eén toets indrukken | Remote start binnen ~2 s, scherm aan, **zonder wifi** (geen streepjes); lamp schakelen werkt via de dock | |
 | 7.11 | Slapende remote in de dock zetten | Remote wordt wakker, laadscherm, wifi aan | |
 | 7.12 | Remote slaapt en reageert niet op een toets | Melden! (dan wordt hij pas wakker in de dock of met reset) | |
+| 7.13 | Leg de remote stil neer tot hij slaapt (2 min), pak hem dan op zonder een toets | Hij wordt wakker zoals bij een toets (wifi blijft uit in Eco) | |
+| 7.14 | Leg hem op een tafel waar je tegen stoot | Een stoot mag hem wekken; liggend gaat hij na 2 min weer slapen | |
