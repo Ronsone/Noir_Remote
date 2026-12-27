@@ -357,6 +357,9 @@
   "Koelt": "Cooling",
   "Op temperatuur": "At temperature",
   "Nu": "Now",
-  "nu": "now"
+  "nu": "now",
+  "TV niet bereikbaar": "TV not reachable",
+  "Zender onbekend": "Unknown channel",
+  "Zappen lukte niet": "Could not switch channel"
  }
 }

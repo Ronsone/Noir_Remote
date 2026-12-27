@@ -1,5 +1,6 @@
 #pragma once
 #include "core.h"
+#include "link.h"   // link::use_dock: pictures through the dock in Eco mode
 // Module Pictures: your own look from the NOIR Builder > Look.
 //   look.accent  "#rrggbb" - accent colour instead of the skin's ("" = the skin's)
 //   look.bg      picture id - background instead of NOIR's wallpaper
@@ -144,17 +145,22 @@ struct Pictures : Module {
     }
     if (noir::pics::quiet_arrived()) noir::pics::quiet_arrived()();   // the music screen
     noir::media_art_ready();                                            // the Now playing tiles
+    noir::iptv::logos();                                                // the IPTV channel list
   }
   void tick(uint32_t now) override {
     if (job.done) finish();
     if (job.busy || (int32_t) (now - wait_until) < 0) return;
     // only once Home Assistant is connected: at start the saved configuration asks for pictures before Wi-Fi is up
-    if (esphome::api::global_api_server == nullptr || !esphome::api::global_api_server->is_connected()) return;
+    // (or through the NOIR Dock in Eco mode, Wi-Fi off: the logos of the IPTV list, music art)
+    const bool api = esphome::api::global_api_server != nullptr && esphome::api::global_api_server->is_connected();
+    if (!api && !link::use_dock()) return;
     auto &wants = noir::pics::wants();
     while (!wants.empty() && failed.count(noir::pics::key(wants[0].id, wants[0].w, wants[0].h))) wants.erase(wants.begin());
     if (!wants.empty()) {
-      if (!app().host.empty() && !app().key.empty()) start(wants[0]);
-      return;
+      // through the dock only the small ones (channel logos, music art: a few kB); a background (150 kB) waits for Wi-Fi
+      auto it = api ? wants.begin() : std::find_if(wants.begin(), wants.end(), [](const noir::pics::Want &w) { return w.quiet; });
+      if (it != wants.end() && !app().host.empty() && !app().key.empty()) start(*it);
+      if (it != wants.end() || api) return;
     }
     if (arrived && app().built) { arrived = false; noir::rebuild_all(); }   // all there: draw them
   }

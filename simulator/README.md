@@ -55,6 +55,7 @@ cmake -S . -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
 | H | Home |
 | Space | Play/pause (Audio) |
 | + / - / M | Volume up / down / mute (the speaker) |
+| ] / [ | CH+ / CH- (the IPTV channel list) |
 | P | Screenshot (`noir-<n>.bmp`) |
 | Q | Quit |
 

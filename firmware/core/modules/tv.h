@@ -7,6 +7,8 @@
 //               empty = no infrared, everything via Home Assistant
 //   tv.apps     [{"name":"PS5","source":"PS5 Gameconsole","logo":"playstation","img":"<picture id>"}, ...]  (up to 8;
 //               img = your own picture from the NOIR Builder, drawn instead of the logo)
+//   tv.iptv     {"src": "TiviBro", "ch": [[873, "NPO 1", "<logo id>"], ...]} - that source shows your channel list
+//               (noir-ui.h namespace iptv); a channel = noir_remote.iptv_zap with only its stream id
 namespace noirapp {
 
 struct Tv : Module {
@@ -18,6 +20,9 @@ struct Tv : Module {
   int held{0};
   uint32_t held_next{0};
   uint32_t home_at{0};   // Home key on the TV screen: a second press before this time = NOIR Home
+  std::string iptv_sig;
+  int zap_n{-1};          // the zap count Home Assistant reported last ("z:"): a new one = a zap finished
+  bool zap_wait{false};   // we asked for a zap: say it when it failed
 
   const char *name() const override { return "tv"; }
 
@@ -27,6 +32,12 @@ struct Tv : Module {
   static bool on_screen() { return noir::st().cur_screen == noir::S_TVNOW; }   // driving a source: the D-pad goes to the TV
   static bool on_list() { return noir::st().cur_screen == noir::S_TV; }        // the sources: the D-pad picks one (module Nav)
   static const std::string &entity() { return noir::tv::entity_ref(); }
+  static bool on_iptv() {   // the TV screen drives a source that has a channel list
+    const auto &apps = noir::tv_apps();
+    const int i = noir::tv_now();
+    return on_screen() && i >= 0 && i < (int) apps.size() && noir::iptv::shows(apps[i].source);
+  }
+  static bool iptv_playing() { return noir::tv_aan() && noir::iptv::shows(noir::st().tv_src); }   // the TV is on that source
   int code(int k) const { auto it = keys.find(k); return it == keys.end() ? -1 : it->second; }
 
   void power_on() {
@@ -85,6 +96,23 @@ struct Tv : Module {
       }
       sig += ";";
     }
+    // IPTV channel list (iptv.py): rebuild only when it changed
+    JsonObjectConst ip = tv["iptv"];
+    std::string isig = std::string(ip["src"] | "");
+    std::vector<noir::iptv::Ch> chans;
+    for (JsonArrayConst c : ip["ch"].as<JsonArrayConst>()) {
+      if ((int) chans.size() >= noir::iptv::MAX) break;
+      chans.push_back({c[0] | 0, c[1] | "", c[2] | ""});
+      isig += "|" + std::to_string(chans.back().sid) + chans.back().name + chans.back().logo;
+    }
+    if (isig != iptv_sig) {
+      iptv_sig = isig;
+      noir::iptv::d().ch = chans;
+      noir::iptv::d().src = chans.empty() ? "" : std::string(ip["src"] | "");
+      noir::iptv::d().sel = -1;
+      apps_sig.clear();   // the TV screens show the list: build them again
+    }
+    sig += "#" + iptv_sig;
     if (sig != apps_sig) {
       apps_sig = sig;
       noir::tv_apps() = apps;
@@ -92,11 +120,45 @@ struct Tv : Module {
     }
     // TV state in the same poll as the lamps (while the display is on)
     poll_set("tv", {[]() { return !entity().empty() && screen_on(); },
-                    []() { return entity().empty() ? std::string() : entity() + ","; },
-                    [](JsonDocument &doc) {
+                    []() { return entity().empty() ? std::string() : entity() + "," + (noir::iptv::d().ch.empty() ? "" : "z:,"); },
+                    [this](JsonDocument &doc) {
                       JsonArrayConst v = doc[entity()];
                       if (!v.isNull()) noir::tv_status(v[0] | "", v[10] | "");
+                      JsonObjectConst z = doc["z:"];
+                      if (!z.isNull()) zap_result(z);
                     }});
+  }
+  // ---- IPTV: one channel of your list. Only the stream id goes to Home Assistant; it checks it and switches the TV.
+  void zap(int i) {
+    auto &ch = noir::iptv::d().ch;
+    if (i < 0 || i >= (int) ch.size()) return;
+    noir::iptv::d().sel = i;
+    noir::iptv::set_last(ch[i].sid);
+    noir::iptv::select(i);
+    noir::toast(ch[i].name.c_str());
+    if (!noir::tv_aan()) power_on();   // TV off: switch it on; Home Assistant waits until it is there (iptv.py)
+    ha("noir_remote.iptv_zap", {{"stream_id", std::to_string(ch[i].sid)}});
+    zap_wait = true;
+  }
+  void zap_step(int dir) {   // CH+ / CH-: the next or previous channel of YOUR list (wraps around)
+    const int n = (int) noir::iptv::d().ch.size();
+    if (n == 0) return;
+    int i = noir::iptv::index_of(noir::iptv::d().last);
+    if (i < 0) i = std::max(0, noir::iptv::d().sel);
+    else i = (i + dir + n) % n;
+    zap(i);
+  }
+  void zap_result(JsonObjectConst z) {
+    const int n = z["n"] | 0;
+    if (zap_n < 0) { zap_n = n; if ((z["last"] | 0) != 0) noir::iptv::set_last(z["last"] | 0); return; }   // first answer
+    if (n == zap_n) return;
+    zap_n = n;
+    if ((z["last"] | 0) != 0) noir::iptv::set_last(z["last"] | 0);   // a zap finished: what is on now
+    if ((z["ok"] | 1) == 0 && zap_wait) {
+      const std::string m = z["msg"] | "";
+      noir::toast(m == "TV not reachable" ? "TV niet bereikbaar" : m == "Unknown channel" ? "Zender onbekend" : "Zappen lukte niet", 2500);
+    }
+    zap_wait = false;
   }
   // go one level deeper: the TV driving source i
   static void drive(int i) {
@@ -123,10 +185,9 @@ struct Tv : Module {
   bool action(int a) override {
     if (a >= noir::TV_APP && a < noir::TV_APP + 8) { app_tile(a - noir::TV_APP); drive(a - noir::TV_APP); return true; }
     if (a >= noir::TV_EXTRA && a < noir::TV_EXTRA + 4) { extra(a - noir::TV_EXTRA); return true; }
-    if (a == noir::TV) {   // TV on a known source: straight to driving it; otherwise the sources
-      const int p = noir::tv_aan() ? playing() : -1;
-      if (p >= 0) drive(p);
-      else noir::show_screen(noir::S_TV);
+    if (a >= noir::IPTV_CH && a < noir::IPTV_CH + noir::iptv::MAX) { zap(a - noir::IPTV_CH); return true; }
+    if (a == noir::TV) {   // straight to driving the TV: the D-pad works at once (the sources: "Bronnen" / hold Back)
+      drive(noir::tv_aan() ? playing() : -1);   // a known source: its screen; otherwise the TV itself
       if (!noir::tv_aan()) power_on();
       return true;
     }
@@ -141,7 +202,15 @@ struct Tv : Module {
     if (noir::speaker_e::key_in(k, pressed)) return true;   // volume / mute -> speaker (with repeat)
     if (k == 213) { if (!on_screen()) return false; noir::show_screen(noir::S_TV); return true; }   // hold Back: the sources
     if (on_list() && (arrow(k) || k == 34)) return false;   // the sources: module Nav moves the ring, OK picks one
+    if (on_iptv() && (arrow(k) || k == 34 || k == 13)) {   // the channel list: up/down move, left/right a page, OK zaps
+      if (!pressed) { held = 0; return true; }
+      if (k == 34) zap(noir::iptv::d().sel);
+      else if (k == 13) noir::show_screen(noir::S_TV);   // Back: the sources
+      else { iptv_move(k); held = k; held_next = millis() + 450; }
+      return true;
+    }
     if (!pressed) { held = 0; return false; }
+    if ((k == 42 || k == 22) && (on_iptv() || iptv_playing())) { zap_step(k == 42 ? 1 : -1); return true; }   // CH+ / CH-: your list
     if (k == 102) { action(noir::TV_POWER); return true; }   // power key
     if (k == 41) {   // Home key on the TV screen: the TV's Home at once; again within 0.5 s = NOIR Home (elsewhere: module Home)
       if (!on_screen()) return false;
@@ -164,8 +233,16 @@ struct Tv : Module {
     if (c >= 0) ir.send(c);
     else if (!entity().empty()) ha("webostv.button", {{"entity_id", entity()}, {"button", "HOME"}});
   }
+  static void iptv_move(int k) {
+    const int step = k == 14 ? -1 : k == 35 ? 1 : k == 15 ? -5 : 5;
+    noir::iptv::select(noir::iptv::d().sel + step);
+  }
   void tick(uint32_t now) override {
     noir::speaker_e::repeat_tick(now);
+    if (held != 0 && on_iptv()) {   // hold up/down in the channel list: keep moving
+      if (arrow(held) && (int32_t) (now - held_next) >= 0) { iptv_move(held); held_next = now + 120; }
+      return;
+    }
     if (held != 0 && (on_screen() || !nav(held)) && (int32_t) (now - held_next) >= 0) {   // hold = repeat
       ir.send(code(held));
       held_next = now + 160;

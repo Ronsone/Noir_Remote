@@ -34,6 +34,7 @@ from . import music as noir_music
 from . import dock as noir_dock
 from . import voice as noir_voice
 from . import firmware as noir_firmware
+from . import iptv as noir_iptv
 from .autoadd import maybe_add
 from .const import AIRCO_IR, BOARDS, CAPS, DOMAIN, LANG_PACKS, LANGUAGES, LEGACY_DEVICE, PROFILES, STORE_VERSION, UPDATE_URLS
 from .model import normalize, payload
@@ -52,6 +53,7 @@ class NoirData:
         self.model: dict = {}
         self.version = ""
         self.devices: dict[str, dict] = {}   # NOIR devices seen: {name: {board, w, h, caps, seen}}
+        self.zapper = noir_iptv.Zapper()     # IPTV: one zap at a time, its outcome for the remote ("z:")
 
     @property
     def key(self) -> str:
@@ -118,6 +120,7 @@ class NoirData:
     async def save(self, model: dict) -> None:
         old_url = self.update_url()
         self.model = normalize(model)
+        await self.hass.async_add_executor_job(noir_iptv.prune, self.hass, self.model["tv"]["iptv"])   # logos of an older list
         if self.update_url() != old_url:   # other update channel: tell every device right away
             for dev in self.names():   # each device its own channel URL (its board's firmware)
                 await self.tell(dev, "channel", {"url": self.update_url(dev)})
@@ -182,7 +185,8 @@ class ImageView(HomeAssistantView):
         except ValueError:
             return web.Response(status=400)
         pid = request.query.get("id", "")
-        data = await noir_images.rgb565(hass, pid, w, h) or await noir_music.rgb565(hass, pid, w, h)   # yours, or music art
+        data = (await noir_images.rgb565(hass, pid, w, h) or await noir_iptv.rgb565(hass, pid, w, h)
+                or await noir_music.rgb565(hass, pid, w, h))   # yours, a channel logo, or music art
         if data is None:
             return web.Response(status=404)
         return web.Response(body=data, content_type="application/octet-stream", headers={"Cache-Control": "no-store"})
@@ -208,6 +212,32 @@ async def ws_image_thumbs(hass, connection, msg):
     connection.send_result(msg["id"], {"thumbs": await noir_images.thumbs(hass, msg["ids"])})
 
 
+class IptvUploadView(HomeAssistantView):
+    """The Builder uploads a NOIR IPTV Mapper ZIP (raw bytes); answer: the checked channels (iptv.py)."""
+    url = "/api/noir_remote/iptv_upload"
+    name = "api:noir_remote:iptv_upload"
+    requires_auth = True
+
+    async def post(self, request: web.Request) -> web.Response:
+        hass = request.app["hass"]
+        user = request.get("hass_user")
+        if user is None or not user.is_admin:
+            return web.json_response({"error": "admin only"}, status=403)
+        data = await request.content.read(noir_iptv.MAX_ZIP + 1)
+        try:
+            chans = await noir_iptv.read_zip(hass, data)
+        except noir_iptv.BadZip as err:
+            return web.json_response({"error": str(err)}, status=400)
+        return web.json_response({"channels": chans, "more": max(0, len(chans) - noir_iptv.MAX_CHANNELS)})
+
+
+@websocket_api.websocket_command({vol.Required("type"): "noir_remote/iptv_logos", vol.Required("ids"): [str]})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_iptv_logos(hass, connection, msg):
+    connection.send_result(msg["id"], {"logos": await noir_iptv.thumbs(hass, msg["ids"])})
+
+
 class StatesView(HomeAssistantView):
     """{"entity": [state, brightness 0-255|-1, volume 0-100|-1, unit, title, artist, muted, shuffle, repeat, app, source]}"""
     url = "/api/noir_remote/states"
@@ -226,6 +256,9 @@ class StatesView(HomeAssistantView):
         if len(asked) > 120:
             _LOGGER.warning("NOIR states: %d entities asked, only the first 120 answered", len(asked))
         for e in asked[:120]:   # lamps, info tiles, Now playing, the screen shown (was 40: a wall with many lamps lost the rest)
+            if e == "z:":   # IPTV: how the last zap went (iptv.py)
+                out[e] = nd.zapper.state
+                continue
             if e[:2] in ("i:", "m:", "c:"):
                 t1 = time.monotonic()
                 await self._extra(hass, nd, e, out)
@@ -412,6 +445,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         vol.Required("entity_id"): str, vol.Required("uri"): str,
         vol.Optional("index", default=0): vol.Coerce(int)}))
 
+    async def iptv_zap(call) -> None:   # the remote's channel list: only the stream id comes in (iptv.py)
+        cur: NoirData = hass.data[DOMAIN]
+        hass.async_create_task(cur.zapper.zap(hass, cur.model, call.data["stream_id"]))   # may wait for the TV
+
+    hass.services.async_register(DOMAIN, "iptv_zap", iptv_zap, schema=vol.Schema({
+        vol.Required("stream_id"): vol.All(vol.Coerce(int), vol.Range(min=1, max=10 ** 9 - 1))}))
+
     async def screens_off(call) -> None:   # All off on a NOIR device: the wall panels' screens go off until touched
         await hass.data[DOMAIN].tell_all("screen", {"lit": False})
 
@@ -422,6 +462,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.http.register_view(ConfigView())
         hass.http.register_view(StatesView())
         hass.http.register_view(ImageView())
+        hass.http.register_view(IptvUploadView())
+        websocket_api.async_register_command(hass, ws_iptv_logos)
         websocket_api.async_register_command(hass, ws_image_upload)
         websocket_api.async_register_command(hass, ws_image_thumbs)
         websocket_api.async_register_command(hass, ws_get)

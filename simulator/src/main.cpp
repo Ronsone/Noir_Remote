@@ -391,8 +391,23 @@ void action(int a) {
     return;
   }
   if (a >= TV_EXTRA && a < TV_EXTRA + 4) { toast("Extra"); return; }
+  if (a >= IPTV_CH && a < IPTV_CH + (int) iptv::d().ch.size()) {   // the channel list: only the stream id goes out
+    const iptv::Ch &c = iptv::d().ch[a - IPTV_CH];
+    iptv::set_last(c.sid);
+    iptv::select(a - IPTV_CH);
+    toast(c.name.c_str());
+    ha_print("noir_remote.iptv_zap", {{"stream_id", std::to_string(c.sid)}});
+    return;
+  }
   switch (a) {
-    case TV: show_screen(S_TV); break;
+    case TV: {   // straight to driving the TV (firmware module Tv): its source when NOIR knows it, else the TV itself
+      int p = -1;
+      for (size_t i = 0; i < tv_apps().size(); i++) if (tv_aan() && tv_apps()[i].source == st().tv_src) p = (int) i;
+      tv_now() = p;
+      tvnow_fill();
+      show_screen(S_TVNOW);
+      break;
+    }
     case TV_POWER:
       if (tv_aan()) { ha_print("media_player.turn_off", {{"entity_id", tv::entity_ref()}}); tv_status("off", ""); toast("TV uit"); }
       else { tv_status("on", "Live TV"); toast("TV aan"); }
@@ -436,6 +451,7 @@ void action(int a) {
       else if (dimmer().over != nullptr) dimmer_close();
       else if (calv::ui().over != nullptr) calv::close();
       else if (st().cur_screen == S_TVNOW) show_screen(S_TV);   // "Bronnen": back to the sources
+      else if (st().cur_screen == S_TV) show_screen(S_HOME);
       else if (st().cur_screen != S_HOME) show_screen(S_HOME);
       break;
     case HOME: show_screen(S_HOME); break;
@@ -449,10 +465,17 @@ static void key(int k) {
     if (speaker_e::key_in(k, down)) continue;   // volume / mute -> speaker
     if (!down) continue;
     if (st().cur_screen == S_TEST) { keytest::key_in(k, true); keytest::key_in(k, false); continue; }
-    if (k == 13) action(BACK);
+    const bool list = st().cur_screen == S_TVNOW && tv_now() >= 0 && tv_now() < (int) tv_apps().size() && iptv::shows(tv_apps()[tv_now()].source);
+    if (list && (k == 14 || k == 35 || k == 15 || k == 32)) iptv::select(iptv::d().sel + (k == 14 ? -1 : k == 35 ? 1 : k == 15 ? -5 : 5));
+    else if (list && k == 34) action(IPTV_CH + iptv::d().sel);
+    else if (k == 13) action(BACK);
     else if (k == 41 || k == 3) action(HOME);
     else if (st().cur_screen == S_AIRCO && (k == 14 || k == 35)) airco::temp_stap(k == 14 ? 1 : -1);
     else if (st().cur_screen == S_CV && (k == 14 || k == 35)) cv::step(k == 14 ? 1 : -1);
+    else if ((k == 42 || k == 22) && !iptv::d().ch.empty()) {   // CH+ / CH-: the next / previous channel of your list
+      const int n = (int) iptv::d().ch.size(), i = iptv::index_of(iptv::d().last);
+      action(IPTV_CH + (i < 0 ? 0 : (i + (k == 42 ? 1 : -1) + n) % n));
+    }
     else if (k == 2) ha_print("media_player.media_play_pause", {{"entity_id", audio::d().muziek}});
     else std::printf("[remote] key %d (D-pad: see the firmware's module Nav)\n", k);
   }
@@ -506,6 +529,8 @@ static void key_cb(lv_event_t *e) {
     case '+': case '=': key(33); break;
     case '-': key(43); break;
     case 'm': case 'M': key(44); break;
+    case ']': key(42); break;   // CH+
+    case '[': key(22); break;   // CH-
     case 'p': case 'P': screenshot(); break;
     case 'q': case 'Q': std::exit(0);
     default: break;
@@ -527,7 +552,7 @@ static void demo_cb(lv_timer_t *tm) {
   static const S steps[] = {{HOME, "demo-01-home.bmp"}, {TV, "demo-02-tv.bmp"}, {LIGHTS, "demo-03-lights.bmp"},
                             {SCENES, "demo-04-scenes.bmp"}, {AUDIO, "demo-05-audio.bmp"}, {-1, "demo-05b-audio-bottom.bmp"},
                             {AIRCO, "demo-06-airco.bmp"}, {SETTINGS, "demo-07-settings.bmp"}, {KEYTEST, "demo-08-buttontest.bmp"},
-                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}, {-3, "demo-11-keyboard.bmp"}, {-4, "demo-12-vacuum.bmp"}, {-5, "demo-13-own-look.bmp"}, {-6, "demo-14-skin-obsidian.bmp"}, {-7, "demo-15-skin-custom-again.bmp"}, {-8, "demo-16-tv-driving.bmp"}, {-9, "demo-17-wall-tiles.bmp"}, {-10, "demo-18-calendar-week.bmp"}, {-11, "demo-19-calendar-month.bmp"}, {-12, "demo-20-calendar-day.bmp"}, {-13, "demo-21-lamp-dimmer.bmp"}, {MUSIC, "demo-22-music.bmp"}, {MUS_LIST, "demo-22b-music-list.bmp"}, {MUS_ITEM + 0, "demo-22c-music-songs.bmp"}, {MUS_CLOSE, "demo-22d-music-back.bmp"}, {MUS_TAB + 1, "demo-23-music-radio.bmp"}, {MUS_TAB + 3, "demo-24-music-search.bmp"}, {-14, "demo-25-music-keyboard.bmp"}, {-15, "demo-26-music-found.bmp"}, {-16, "demo-27-thermostat-tile.bmp"}, {-17, "demo-28-thermostat-heat.bmp"}, {CV_PLUS, "demo-29-thermostat-plus.bmp"}, {-18, "demo-30-thermostat-cool.bmp"}, {-19, "demo-31-wall-thermostat-a.bmp"}, {-20, "demo-32-wall-thermostat-b.bmp"}};
+                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}, {-3, "demo-11-keyboard.bmp"}, {-4, "demo-12-vacuum.bmp"}, {-5, "demo-13-own-look.bmp"}, {-6, "demo-14-skin-obsidian.bmp"}, {-7, "demo-15-skin-custom-again.bmp"}, {-8, "demo-16-tv-driving.bmp"}, {-9, "demo-17-wall-tiles.bmp"}, {-10, "demo-18-calendar-week.bmp"}, {-11, "demo-19-calendar-month.bmp"}, {-12, "demo-20-calendar-day.bmp"}, {-13, "demo-21-lamp-dimmer.bmp"}, {MUSIC, "demo-22-music.bmp"}, {MUS_LIST, "demo-22b-music-list.bmp"}, {MUS_ITEM + 0, "demo-22c-music-songs.bmp"}, {MUS_CLOSE, "demo-22d-music-back.bmp"}, {MUS_TAB + 1, "demo-23-music-radio.bmp"}, {MUS_TAB + 3, "demo-24-music-search.bmp"}, {-14, "demo-25-music-keyboard.bmp"}, {-15, "demo-26-music-found.bmp"}, {-16, "demo-27-thermostat-tile.bmp"}, {-17, "demo-28-thermostat-heat.bmp"}, {CV_PLUS, "demo-29-thermostat-plus.bmp"}, {-18, "demo-30-thermostat-cool.bmp"}, {-19, "demo-31-wall-thermostat-a.bmp"}, {-20, "demo-32-wall-thermostat-b.bmp"}, {-21, "demo-33-tv-button-drives.bmp"}, {-22, "demo-34-iptv-list.bmp"}, {-23, "demo-35-iptv-down.bmp"}};
   const int n = sizeof(steps) / sizeof(steps[0]);
   if (step > 0) screenshot(steps[step - 1].file);
   if (step >= n) { lv_timer_delete(tm); std::exit(0); }
@@ -622,6 +647,9 @@ static void demo_cb(lv_timer_t *tm) {
       if (!tv_apps().empty()) tv_apps()[0].extra = {{"PS5 aan/uit", "switch.ps5"}, {"Rust", "script.ps5_rest"}};
       action(TV_APP + 0);
     }
+    else if (steps[step].action == -21) { skin_choose(0); tv_status("off", ""); show_screen(S_HOME); action(TV); }   // TV key: the TV screen at once
+    else if (steps[step].action == -22) { tv_status("on", "TiviBro"); action(TV); }   // TV on TiviBro: the channel list
+    else if (steps[step].action == -23) { key(35); key(35); key(35); key(35); key(35); key(35); }   // D-pad down 6x
     else if (steps[step].action == -6) skin_choose(0);        // another skin: NOIR's icons again
     else if (steps[step].action == -7) skin_choose(CUSTOM);   // back to Custom: your pictures again
     else if (steps[step].action == -4) {   // a Dreame with its settings and rooms
@@ -720,7 +748,15 @@ int main(int argc, char **argv) {
   sim_logos();
   if (!g_web) tv_mouse() = true;   // the demo TV is an LG
   if (!g_web) tv_apps() = {{"PS5", "PS5 Gameconsole", "playstation"}, {"Netflix", "Netflix", "netflix"}, {"YouTube", "YouTube", "youtube"},
-               {"Xbox", "HDMI 3", "game"}, {"Live TV", "Live TV", "tv"}, {"Spotify", "Spotify", "spotify"}};
+               {"Xbox", "HDMI 3", "game"}, {"TiviBro", "TiviBro", "tv"}, {"Spotify", "Spotify", "spotify"}};
+  if (!g_web) {   // an IPTV channel list (NOIR Builder > TV, ZIP from NOIR IPTV Mapper): made-up logos below
+    iptv::d().src = "TiviBro";
+    const char *names[] = {"NPO 1", "NPO 2", "NPO 3", "RTL 4", "RTL 5", "SBS 6", "RTL 7", "Veronica", "Net5", "RTL 8",
+                           "SBS 9", "RTL Z", "NPO Politiek en Nieuws", "Ziggo Sport", "Discovery", "National Geographic"};
+    int sid = 873;
+    for (const char *n : names) { iptv::d().ch.push_back({sid, n, std::string(n) == "RTL Z" ? "" : "logo" + std::to_string(sid)}); sid += 7; }
+    iptv::d().last = 887;   // NPO 3 is on
+  }
   st().toast_font = &inter14;
   build_all(scr, f, bl, g_home.as<JsonArrayConst>());
   tv_status("on", "PS5 Gameconsole");
@@ -734,7 +770,27 @@ int main(int argc, char **argv) {
   // made-up gradient of exactly that size, so tile art and backgrounds can be seen
   lv_timer_create([](lv_timer_t *) {
     if (pics::wants().empty()) return;
+    bool loud = false;
     for (const pics::Want &w : pics::wants()) {
+      if (w.id.rfind("logo", 0) == 0) {   // a channel logo: a coloured square with a white ring, its own colour per channel
+        const unsigned hsh = (unsigned) std::stoul(w.id.substr(4)) * 2654435761u;
+        const int cr = 60 + (hsh >> 8) % 160, cg = 40 + (hsh >> 16) % 150, cb = 60 + (hsh >> 24) % 160;
+        auto *px = (uint16_t *) malloc((size_t) w.w * w.h * 2);
+        for (int y = 0; y < w.h; y++)
+          for (int x = 0; x < w.w; x++) {
+            const int dx = 2 * x - w.w + 1, dy = 2 * y - w.h + 1, r2 = dx * dx + dy * dy, R = w.w * 7 / 10;
+            const bool ring = r2 < R * R && r2 > (R - 6) * (R - 6), in = r2 <= (R - 6) * (R - 6);
+            const int r = ring ? 245 : in ? cr : 0, g = ring ? 245 : in ? cg : 0, b = ring ? 245 : in ? cb : 0;
+            px[y * w.w + x] = (uint16_t) (((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
+          }
+        auto *d = (lv_image_dsc_t *) calloc(1, sizeof(lv_image_dsc_t));
+        d->header.magic = LV_IMAGE_HEADER_MAGIC; d->header.cf = LV_COLOR_FORMAT_RGB565;
+        d->header.w = w.w; d->header.h = w.h; d->header.stride = w.w * 2;
+        d->data = (const uint8_t *) px; d->data_size = (uint32_t) w.w * w.h * 2;
+        pics::have()[pics::key(w.id, w.w, w.h)] = d;
+        continue;
+      }
+      loud = true;
       auto *px = (uint16_t *) malloc((size_t) w.w * w.h * 2);
       for (int y = 0; y < w.h; y++)
         for (int x = 0; x < w.w; x++) {
@@ -748,7 +804,8 @@ int main(int argc, char **argv) {
       pics::have()[pics::key(w.id, w.w, w.h)] = d;
     }
     pics::wants().clear();
-    rebuild_all();
+    if (loud) rebuild_all();
+    iptv::logos();   // the channel list draws what came
   }, 300, nullptr);
   clock_cb(nullptr);
   if (g_demo) lv_timer_create(demo_cb, 400, nullptr);

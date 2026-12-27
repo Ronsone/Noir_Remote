@@ -103,3 +103,34 @@ Eerst: dock 0.3.0 via USB of Home Assistant, app bijwerken + herstarten, remote 
 | 7.12 | Remote slaapt en reageert niet op een toets | Melden! (dan wordt hij pas wakker in de dock of met reset) | |
 | 7.13 | Leg de remote stil neer tot hij slaapt (2 min), pak hem dan op zonder een toets | Hij wordt wakker zoals bij een toets (wifi blijft uit in Eco) | |
 | 7.14 | Leg hem op een tafel waar je tegen stoot | Een stoot mag hem wekken; liggend gaat hij na 2 min weer slapen | |
+
+## 8. TV-knop en IPTV-zenderlijst (remote 0.8.3, app 0.11.46)
+
+Eerst: app bijwerken + Home Assistant herstarten, remote bijwerken. Builder → TV → **5 · IPTV-zenderlijst**: kies de bron
+TiviBro, upload de ZIP uit NOIR IPTV Mapper, eventueel volgorde aanpassen, **Opslaan**.
+
+Bewezen vóór deze build (handmatig op de LG OLED65B56LA, TiviBro 0.5.10382, TiviBro al open): `system.launcher/launch`
+met `{"open":{"action":"channel","key":"x873"}}` zapt 2 van 2 keer; CH+/CH- werken in TiviBro. **Al het andere hieronder is
+nog niet getest.**
+
+| # | Stap | Verwacht | OK? |
+|---|------|----------|-----|
+| 8.1 | Remote: Home → TV (tv uit of op een onbekende bron) | Meteen het bedieningsscherm "TV": D-pad en OK gaan naar de tv, geen keuzescherm ertussen | |
+| 8.2 | Op dat scherm "Bronnen" of Terug lang | Het bronnenscherm | |
+| 8.3 | Builder: ZIP uploaden | "N zenders geladen", lijst met logo's en namen; zender zonder logo toont de naam | |
+| 8.4 | Builder: een ZIP met `"version": 2`, of een kapotte/gewone ZIP | Duidelijke melding, de oude lijst blijft staan | |
+| 8.5 | Builder: zender omhoog/omlaag/slepen, × , Opslaan | De remote toont dezelfde volgorde | |
+| 8.6 | **Via Home Assistant** (Ontwikkelaarshulpmiddelen → Acties): `noir_remote.iptv_zap` met `stream_id: 873` | Tv springt naar die zender | |
+| 8.7 | Zelfde actie met een stream_id die níet in de lijst staat | Tv doet niets; logboek: `stream ... is not in the channel list - ignored` | |
+| 8.8 | Remote: TV → bron TiviBro (TiviBro open) | De zenderlijst; logo's verschijnen terwijl je scrolt | |
+| 8.9 | Een zender tikken | Tv springt erheen; de zender krijgt de accentkleur (laatst gekozen) | |
+| 8.10 | D-pad omhoog/omlaag (ook vasthouden), OK | Ring loopt door de lijst en scrolt mee; OK zapt | |
+| 8.11 | Links/rechts in de lijst | Springt 5 zenders | |
+| 8.12 | Terug (kort) in de lijst | Het bronnenscherm | |
+| 8.13 | CH+ / CH- (in de lijst, én op Home terwijl de tv op TiviBro staat) | Volgende/vorige zender van **jouw** lijst, met hetzelfde directe commando | |
+| 8.14 | **TiviBro dicht** (andere app open op de tv), zender tikken | TiviBro opent en speelt die zender (TiviBro's documentatie zegt dat dit werkt; niet getest) | |
+| 8.15 | **Tv uit**, zender tikken | Tv gaat aan, Home Assistant wacht tot hij er is (max. 30 s), dan de zender | |
+| 8.16 | Tv uit en stekker eruit, zender tikken | Na ~30 s melding "TV niet bereikbaar" op de remote | |
+| 8.17 | **Eco** (wifi uit, via de dock): lijst openen, scrollen, zappen | Lijst staat er meteen (zit in de opgeslagen instellingen); logo's komen via de dock (iets trager); zappen werkt | |
+| 8.18 | Eco, remote slaapt en wordt wakker, lijst openen | Lijst is er meteen, logo's komen opnieuw via de dock | |
+| 8.19 | Wandpaneel: TV → TiviBro | Dezelfde lijst, groter | |
