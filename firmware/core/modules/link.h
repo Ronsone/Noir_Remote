@@ -18,6 +18,7 @@
 #include "core.h"
 #include "power.h"   // power::quiet_ch, sleep_idle
 #if defined(USE_ESPNOW)
+#include "esp_now.h"
 #include "freertos/semphr.h"
 #include "esphome/components/wifi/wifi_component.h"
 #endif
@@ -71,9 +72,16 @@ inline void queue_(std::vector<uint8_t> &&p) {
   xSemaphoreGive(o.mtx);
 }
 inline void failed_();
+// ESP-NOW up and the dock a peer? Right after waking from sleep ESP-NOW starts last (and the screen takes ~1.5 s):
+// a packet sent before that was lost and counted as "dock not answering" - Wi-Fi came on after every wake.
+inline bool ready_() {
+  if (!dock().mac_ok) return false;
+  if (esp_now_is_peer_exist(dock().mac)) return true;
+  return noir_espnow->add_peer(dock().mac) == ESP_OK;   // ESP_ERR_ESPNOW_NOT_INIT until ESP-NOW runs
+}
 inline void send_now_(const std::vector<uint8_t> &p) {
   const esp_err_t err = noir_espnow->send(dock().mac, p, [](esp_err_t e) { if (e != ESP_OK) failed_(); });
-  if (err != ESP_OK) failed_();
+  if (err != ESP_OK) { ESP_LOGW("noir", "Dock: send failed (%s)", esp_err_to_name(err)); failed_(); }
 }
 
 // ---- GET through the dock (blocking: called from the download / states / pictures tasks) --------------------------
@@ -241,11 +249,13 @@ inline void tick(bool charging) {
 inline void loop() {
   Out &o = out();
   if (o.q.empty()) return;
+  if (!ready_()) return;   // ESP-NOW not running yet (just woke up): the packets wait, they are not lost
   std::vector<std::vector<uint8_t>> q;
   xSemaphoreTake(o.mtx, portMAX_DELAY);
   q.swap(o.q);
   xSemaphoreGive(o.mtx);
   for (auto &p : q) send_now_(p);
+  if (g().active) g().seen_ms = millis();   // a waiting GET: its 4 s start now that the question went out
 }
 
 inline void setup(bool battery) {

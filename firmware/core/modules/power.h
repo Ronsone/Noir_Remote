@@ -28,7 +28,7 @@ namespace power {
 
 static const uint32_t CHECK_MIN = 15;                  // wake every 15 minutes to look
 
-struct Pins { int vsw{-1}, vsw_off{1}, backlight{-1}, backlight_off{1}, wake{-1}, charge{-1}; };   // charge: low = charging
+struct Pins { int vsw{-1}, vsw_off{1}, backlight{-1}, backlight_off{1}, wake{-1}, charge{-1}, motion{-1}; };   // charge: low = charging; motion: the accelerometer's INT1, low = moved
 // The power key wakes it too (wake = the keypad's interrupt line, low = a key). If that line turns out to pull low by
 // itself while the display power is off (a wake within 2 s of falling asleep), the key wake is left off from then on
 // and the 15-minute timer does it alone.
@@ -40,6 +40,8 @@ inline Pins &pins() { static Pins p; return p; }
 inline uint8_t &quiet_ch() { static uint8_t c = 0; return c; }
 // The board's panel off command (display controller in sleep), used before an idle sleep
 inline std::function<void()> &panel_sleep() { static std::function<void()> f; return f; }
+// before an idle sleep: clear the accelerometer's latched "moved" (its INT1 line goes high again), so the next pick-up wakes it
+inline std::function<void()> &motion_arm() { static std::function<void()> f; return f; }
 
 // Idle sleep (Eco, on the dock, nobody touched it for a while): deep sleep with the display power kept ON, so the
 // keypad stays powered and its interrupt line wakes the remote at the first key. The panel sleeps, the backlight is
@@ -65,6 +67,8 @@ inline bool sleep_idle(uint8_t channel) {
   rtc_gpio_pulldown_dis(w);
   rtc_gpio_pullup_en(w);
   esp_sleep_enable_ext0_wakeup(w, 0);
+  // ext1 (any of these low): the charger's line (docking) and the accelerometer's INT1 (picked up)
+  uint64_t ext1 = 0;
   if (p.charge >= 0 && rtc_gpio_is_valid_gpio((gpio_num_t) p.charge)) {
     const gpio_num_t c = (gpio_num_t) p.charge;
     rtc_gpio_init(c);
@@ -72,8 +76,19 @@ inline bool sleep_idle(uint8_t channel) {
     rtc_gpio_pulldown_dis(c);
     rtc_gpio_pullup_en(c);
     esp_rom_delay_us(2000);
-    if (rtc_gpio_get_level(c) == 1) esp_sleep_enable_ext1_wakeup(1ULL << p.charge, ESP_EXT1_WAKEUP_ANY_LOW);
+    if (rtc_gpio_get_level(c) == 1) ext1 |= 1ULL << p.charge;
   }
+  if (p.motion >= 0 && rtc_gpio_is_valid_gpio((gpio_num_t) p.motion)) {
+    if (motion_arm()) motion_arm()();   // INT1 high again until the next movement
+    const gpio_num_t m = (gpio_num_t) p.motion;
+    rtc_gpio_init(m);
+    rtc_gpio_set_direction(m, RTC_GPIO_MODE_INPUT_ONLY);
+    rtc_gpio_pulldown_dis(m);
+    rtc_gpio_pullup_en(m);
+    esp_rom_delay_us(2000);
+    if (rtc_gpio_get_level(m) == 1) ext1 |= 1ULL << p.motion;   // low = still moving: no pick-up wake this time
+  }
+  if (ext1 != 0) esp_sleep_enable_ext1_wakeup(ext1, ESP_EXT1_WAKEUP_ANY_LOW);
   idle_ch = channel ? channel : 1;
   slept_at_us = esp_rtc_get_time_us();
   ESP_LOGI("noir", "Idle: deep sleep until a key or the dock (channel %u)", (unsigned) channel);
@@ -125,17 +140,20 @@ inline void sleep_now() {
 // gauge and sleeps again when the battery is still almost empty and not charging. Any read error: start normally.
 template <typename Bus>
 inline void early(Bus *bus, uint8_t addr, int vsw, int vsw_off, int backlight, int backlight_off, int wake = -1,
-                  int charge = -1) {
-  pins() = Pins{vsw, vsw_off, backlight, backlight_off, wake, charge};
+                  int charge = -1, int motion = -1) {
+  pins() = Pins{vsw, vsw_off, backlight, backlight_off, wake, charge, motion};
 #if NOIR_SLEEP_PINS
   gpio_deep_sleep_hold_dis();
   for (int pin : {vsw, backlight}) if (pin >= 0) gpio_hold_dis((gpio_num_t) pin);
   if (wake >= 0 && rtc_gpio_is_valid_gpio((gpio_num_t) wake)) rtc_gpio_deinit((gpio_num_t) wake);   // back to the keypad
   if (charge >= 0 && rtc_gpio_is_valid_gpio((gpio_num_t) charge)) rtc_gpio_deinit((gpio_num_t) charge);
+  if (motion >= 0 && rtc_gpio_is_valid_gpio((gpio_num_t) motion)) rtc_gpio_deinit((gpio_num_t) motion);
 #endif
   const esp_sleep_wakeup_cause_t cause = esp_sleep_get_wakeup_cause();
-  if (idle_ch != 0) {   // from an idle sleep: a key -> start quietly on the dock; the charger -> start with Wi-Fi
-    if (cause == ESP_SLEEP_WAKEUP_EXT0) quiet_ch() = idle_ch;
+  if (idle_ch != 0) {   // from an idle sleep: a key or a pick-up -> start quietly on the dock; the charger -> with Wi-Fi
+    const bool picked_up = cause == ESP_SLEEP_WAKEUP_EXT1 && motion >= 0 &&
+                           (esp_sleep_get_ext1_wakeup_status() & (1ULL << motion)) != 0;
+    if (cause == ESP_SLEEP_WAKEUP_EXT0 || picked_up) quiet_ch() = idle_ch;
     idle_ch = 0;
     return;
   }

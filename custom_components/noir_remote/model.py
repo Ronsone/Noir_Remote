@@ -6,6 +6,7 @@ import re
 
 from .const import AIRCO_IR, BOARDS, DEFAULT_MODEL, LANG_PACKS, LANGUAGES, LEGACY_DEVICE, MAX_AIRCO_UNITS, MAX_AUDIO_SOURCES, MAX_VACUUM_ROOMS, PROFILES
 from .tv import clean_apps, ir_block
+from . import iptv as noir_iptv
 
 FN = {"tv", "lights", "scenes", "settings", "alloff", "tv_power", "audio", "airco", "mouse", "vacuum", "music"}
 INFO = {"weather", "calendar", "value"}   # tiles that show information (info.py) instead of opening something
@@ -35,6 +36,7 @@ def normalize(model: dict | None) -> dict:
             m[k] = v
     m["tv"] = {k: m["tv"].get(k, d) for k, d in DEFAULT_MODEL["tv"].items()}   # drop old keys
     m["tv"]["apps"] = clean_apps(m["tv"]["apps"])
+    m["tv"]["iptv"] = noir_iptv.clean(m["tv"]["iptv"])
     if m["tv"].get("ir_via") not in ("remote", "dock"):   # "both" is gone: two senders garble the frame
         m["tv"]["ir_via"] = "remote"
     m["audio"] = {k: m["audio"].get(k, d) for k, d in DEFAULT_MODEL["audio"].items()}
@@ -178,7 +180,8 @@ def payload(model: dict, version: str, device: str = "", primary: str = "", info
                "speaker_source": str(tv.get("speaker_source", ""))[:40],   # some speakers (KEF LSX II) only wake up by choosing a source
                "ir": ir_block(tv.get("profile", ""), keycodes) if tv.get("profile") in PROFILES and ("ir" in caps or (dock and dock.get("via") != "remote")) else {},
                "dock": dock or {},
-               "apps": clean_apps(tv.get("apps"))},
+               "apps": clean_apps(tv.get("apps")),
+               "iptv": noir_iptv.block(tv.get("iptv") or {})},   # the channel list (stream id, name, logo id)
         "audio": audio_block(m["audio"]),
         "airco": {"units": [{"name": u["name"], **({"ir": u["control"][3:]} if u["control"].startswith("ir:") else {"entity": u["control"]})}
                             for u in m["airco"]["units"] if "ir" in caps or not u["control"].startswith("ir:")]},

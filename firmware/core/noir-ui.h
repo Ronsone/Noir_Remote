@@ -134,6 +134,7 @@ enum Action : int { BACK = 1, HOME = 100, TV = 101, AUDIO = 102, LIGHTS = 103, S
                    AIRCO_MODE = 150 /* 150-154 */,
                    LAMP = 400 /* 400+i: lamp i op NOIR Verlichting */,
                    TV_POWER = 120, TV_APP = 200 /* 200-207: source tiles */,
+                   IPTV_CH = 6000 /* 6000+i: channel i of the IPTV list (up to iptv::MAX = 300) */,
                    ITEM = 1000 /* 1000+i: tegel i van de configuratorpagina "noir" */ };
 
 struct Fonts { const lv_font_t *f12{nullptr}, *f14{nullptr}, *f16{nullptr}, *ico{nullptr}, *f20{nullptr}, *large{nullptr}, *huge{nullptr}, *wx{nullptr}; };   // huge: 96 px digits (clock tile), wx: 40 px weather icons
@@ -268,6 +269,7 @@ inline const char *tr(const char *nl) {
     {"Eigen sc\xC3\xA8nes: configurator \xE2\x86\x92 NOIR \xE2\x86\x92 Sc\xC3\xA8nes.", "Add scenes in the NOIR Builder."},
     {"Apparaten en apps", "Devices and apps"}, {"Wordt geladen\xE2\x80\xA6", "Loading\xE2\x80\xA6"},
     {"TV aan", "TV on"}, {"TV uit", "TV off"}, {"Volle helderheid", "Full brightness"},
+    {"TV niet bereikbaar", "TV not reachable"}, {"Zender onbekend", "Unknown channel"}, {"Zappen lukte niet", "Could not switch channel"},
     {"Ingang", "Input"}, {"Niveau", "Level"}, {"Niets aan het afspelen", "Nothing playing"}, {"MUZIEK", "MUSIC"},
     {"Volumetoetsen op de remote regelen deze speaker.", "The volume keys control this speaker."},
     {"uit", "off"}, {"aan", "on"}, {"niet bereikbaar", "unreachable"},
@@ -2200,6 +2202,123 @@ inline void music_build(lv_obj_t *layer_obj, const Fonts &) {
   mus::show();
 }
 
+// ---- IPTV channel list (NOIR Builder > TV, a ZIP from NOIR IPTV Mapper - custom_components/noir_remote/iptv.py) ----
+// One source (e.g. TiviBro) shows your channels instead of the big logo: a scrolling list, logo + name. A tap or OK
+// sends only the stream id to Home Assistant (noir_remote.iptv_zap), which checks it against the saved list and makes
+// the TV jump there. Logos come from Home Assistant at 34 px (raw RGB565, like your pictures) and only for the rows
+// in view (and one screen around them); they sit in the small LRU of pictures::quiet_keep, so memory stays small.
+namespace iptv {
+constexpr int MAX = 300, ROW = 46, LOGO = 34;
+struct Ch { int sid; std::string name, logo; };
+struct Data {
+  std::vector<Ch> ch;
+  std::string src;                 // the TV source that shows the list
+  int last{0};                     // stream id of the channel chosen last (from Home Assistant, or our own tap)
+  int sel{-1};                     // the row the D-pad is on
+  lv_obj_t *box{nullptr};          // the body the rows are in
+  std::vector<lv_obj_t *> rows, art;
+  int top{0};                      // y of the first row in the body (dp)
+};
+inline Data &d() { static Data x; return x; }
+inline bool shows(const std::string &source) { return !d().ch.empty() && source == d().src; }
+inline int index_of(int sid) {
+  for (size_t i = 0; i < d().ch.size(); i++) if (d().ch[i].sid == sid) return (int) i;
+  return -1;
+}
+inline void style_(int i) {   // the last channel: accent bar + bright name; the D-pad's row: a ring
+  Data &x = d();
+  if (i < 0 || i >= (int) x.rows.size() || !alive(x.rows[i])) return;
+  lv_obj_t *r = x.rows[i];
+  const bool last = x.ch[i].sid == x.last, sel = i == x.sel;
+  const lv_color_t acc = pics::accent() != 0 ? lv_color_hex(pics::accent() & 0xFFFFFF) : k(0xBFC2C9);
+  lv_obj_set_style_border_color(r, sel ? acc : k(BORDER), 0);
+  lv_obj_set_style_border_width(r, sel ? sc(2) : 1, 0);
+  lv_obj_set_style_border_opa(r, sel ? 255 : 115, 0);
+  lv_obj_t *bar = lv_obj_get_child(r, 1), *nm = lv_obj_get_child(r, 3);
+  if (bar != nullptr) { lv_obj_set_style_bg_color(bar, acc, 0); if (last) lv_obj_remove_flag(bar, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(bar, LV_OBJ_FLAG_HIDDEN); }
+  if (nm != nullptr) lv_obj_set_style_text_color(nm, last ? acc : k(TEXT2), 0);   // on now: its name in the accent colour
+}
+inline void logos() {   // the logos of the rows in view (and a screen above and below): ask, or draw what came
+  Data &x = d();
+  if (x.box == nullptr || !alive(x.box)) return;
+  const int sy = lv_obj_get_scroll_y(x.box), h = lv_obj_get_height(x.box);
+  for (size_t i = 0; i < x.rows.size(); i++) {
+    lv_obj_t *im = x.art[i];
+    if (im == nullptr || !alive(im)) continue;
+    const int y = sc(x.top + (int) i * ROW);
+    if (y + sc(ROW) < sy - h || y > sy + 2 * h) {   // far out of view: let go of it (the LRU may free it)
+      if (lv_image_get_src(im) != nullptr) { lv_image_set_src(im, (const void *) nullptr); lv_obj_add_flag(im, LV_OBJ_FLAG_HIDDEN); }
+      continue;
+    }
+    const void *img = pics::get(x.ch[i].logo, sc(LOGO), sc(LOGO), true);   // also keeps a drawn one the newest
+    if (img != nullptr && lv_image_get_src(im) != img) { lv_image_set_src(im, img); lv_obj_remove_flag(im, LV_OBJ_FLAG_HIDDEN); }
+  }
+}
+inline void scrolled_(lv_event_t *) { logos(); }
+inline void show_sel() {
+  Data &x = d();
+  if (x.sel >= 0 && x.sel < (int) x.rows.size() && alive(x.rows[x.sel])) lv_obj_scroll_to_view(x.rows[x.sel], LV_ANIM_ON);
+  logos();
+}
+inline void select(int i) {   // the D-pad: move the ring
+  Data &x = d();
+  if (x.ch.empty()) return;
+  const int old = x.sel;
+  x.sel = std::max(0, std::min((int) x.ch.size() - 1, i));
+  style_(old);
+  style_(x.sel);
+  show_sel();
+}
+inline void set_last(int sid) {   // Home Assistant or a tap: this channel is on now
+  Data &x = d();
+  if (sid == x.last) return;
+  const int old = index_of(x.last);
+  x.last = sid;
+  style_(old);
+  style_(index_of(sid));
+}
+// the rows, from y (dp) in body; W = the body's width
+inline int fill(lv_obj_t *body, int y, int W, const Fonts &f) {
+  Data &x = d();
+  x.box = body;
+  x.top = y;
+  x.rows.assign(x.ch.size(), nullptr);
+  x.art.assign(x.ch.size(), nullptr);
+  if (x.sel < 0 || x.sel >= (int) x.ch.size()) x.sel = std::max(0, index_of(x.last));
+  for (size_t i = 0; i < x.ch.size(); i++) {
+    lv_obj_t *r = btn(body, 0, y + (int) i * ROW, W, ROW - 6, IPTV_CH + (int) i);   // child 0: the fine top edge
+    detail(r, 2, 8, 4, ROW - 22, 0xBFC2C9, 255, 2);                                  // 1: "on now" bar
+    lv_obj_t *frame = detail(r, 8, 3, LOGO, LOGO, 0x000000, 255, 7);                 // 2: the logo's black frame
+    lv_obj_set_style_clip_corner(frame, true, 0);
+    if (!x.ch[i].logo.empty()) {
+      lv_obj_t *im = lv_image_create(frame);
+      lv_obj_remove_flag(im, LV_OBJ_FLAG_CLICKABLE);
+      lv_obj_add_flag(im, LV_OBJ_FLAG_HIDDEN);   // shown once the picture is there
+      x.art[i] = im;
+    }
+    lv_obj_t *nm = lv_label_create(r);                                               // 3: the name (as it is: no translation)
+    lv_label_set_text(nm, x.ch[i].name.c_str());
+    lv_obj_set_pos(nm, sc(LOGO + 18), sc((ROW - 6) / 2 - 9));
+    lv_obj_set_width(nm, sc(W - LOGO - 26));
+    lv_obj_set_style_text_font(nm, f.f16 != nullptr ? f.f16 : f.f14, 0);
+    lv_label_set_long_mode(nm, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_remove_flag(nm, LV_OBJ_FLAG_CLICKABLE);
+    if (x.ch[i].logo.empty()) {   // no logo: the name in the frame, small (its first letters)
+      lv_obj_t *ab = lv_label_create(frame);
+      lv_label_set_text(ab, x.ch[i].name.substr(0, 3).c_str());
+      lv_obj_set_style_text_font(ab, f.f12, 0);
+      lv_obj_set_style_text_color(ab, k(MUTED), 0);
+      lv_obj_center(ab);
+    }
+    x.rows[i] = r;
+    style_((int) i);
+  }
+  lv_obj_add_event_cb(body, scrolled_, LV_EVENT_SCROLL_END, nullptr);
+  lv_obj_add_event_cb(body, scrolled_, LV_EVENT_SCROLL, nullptr);
+  return y + (int) x.ch.size() * ROW;
+}
+}  // namespace iptv
+
 // ---- The TV, driving one source: after you pick a source (PS5, Netflix) the TV screen goes one level deeper - big
 // logo (or your own picture), the TV's status, on/off, mouse and the source's own buttons. Arrows, OK, Back and Home now
 // go to the TV (module Tv); hold Back (or "Bronnen") = back to the sources.
@@ -2215,6 +2334,20 @@ inline void tvnow_fill() {
   const int i = tv_now();
   const TvApp *a = i >= 0 && i < (int) apps.size() ? &apps[i] : nullptr;
   s.tvnow_status = label(body, "", 0, 0, W, f.f12, MUTED);
+  if (a != nullptr && iptv::shows(a->source)) {   // an IPTV source: your channels instead of the big logo
+    lv_obj_t *nm = label(body, a->name.c_str(), 0, 26, W - 96, f.f20 != nullptr ? f.f20 : f.f16, TEXT);
+    (void) nm;
+    lv_obj_t *pw = btn(body, W - 88, 20, 88, 32, TV_POWER);
+    lv_obj_t *pl = label(pw, "Aan/uit", 0, 8, 88, f.f14 != nullptr ? f.f14 : f.f12, TEXT2);
+    lv_obj_set_style_text_align(pl, LV_TEXT_ALIGN_CENTER, 0);
+    const int end = iptv::fill(body, 62, W, f);
+    detail(body, 0, end, 1, 50, BG, 0, 0);   // room to scroll past the bottom buttons
+    tv_status(s.tv_state, s.tv_src);
+    lv_obj_update_layout(body);
+    iptv::show_sel();
+    return;
+  }
+  iptv::d().box = nullptr;
   const int vh = lay().hd >= 400 ? 140 : 92;   // the picture: big, but leave room for the buttons
   const void *art = a != nullptr && pics::on() ? pics::get(a->img, sc(W), sc(vh)) : nullptr;
   if (art != nullptr) {

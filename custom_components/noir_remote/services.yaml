@@ -54,3 +54,10 @@ music_play:
     index:
       selector:
         number: {min: 0, max: 1000}
+
+iptv_zap:
+  fields:
+    stream_id:
+      required: true
+      selector:
+        number: {min: 1, max: 999999999, mode: box}

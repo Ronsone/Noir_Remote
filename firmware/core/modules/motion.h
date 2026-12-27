@@ -73,6 +73,7 @@ template <typename Bus> inline bool start_(Bus *bus) {
                     && reg_(bus, a, 0x22, 0x40)   // CTRL_REG3: interrupt 1 also on the INT1 pin
                     && reg_(bus, a, 0x23, 0x00)   // CTRL_REG4: +-2 g
                     && reg_(bus, a, 0x24, 0x08)   // CTRL_REG5: latch interrupt 1 until INT1_SRC is read
+                    && reg_(bus, a, 0x25, 0x02)   // CTRL_REG6: INT pins active low (ext1 wakes on low, like the charger)
                     && reg_(bus, a, 0x32, 0x08)   // INT1_THS: 8 x 16 mg = ~130 mg
                     && reg_(bus, a, 0x33, 0x00)   // INT1_DURATION: at once
                     && reg_(bus, a, 0x30, 0x2A);  // INT1_CFG: X, Y or Z high
@@ -82,6 +83,15 @@ template <typename Bus> inline bool start_(Bus *bus) {
     return ok;
   }
   return false;
+}
+// before an idle sleep: read INT1_SRC (clears the latch, INT1 high again) and reset the high-pass filter
+template <typename Bus> inline void arm(Bus *bus) {
+  Lis &l = lis();
+  if (bus == nullptr) return;
+  if (l.addr < 0) { if (!l.tried) start_(bus); if (l.addr < 0) return; }
+  uint8_t r = 0x31, src = 0, ref = 0x26, junk = 0;
+  bus->write_readv((uint8_t) l.addr, &r, 1, &src, 1);
+  bus->write_readv((uint8_t) l.addr, &ref, 1, &junk, 1);
 }
 // true once per movement
 template <typename Bus> inline bool moved(Bus *bus) {
