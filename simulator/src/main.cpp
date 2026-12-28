@@ -401,7 +401,7 @@ void action(int a) {
       ha_print("noir_remote.tivibro_play", {{"rev", "7"}, {"list", std::to_string(x.open)}, {"index", std::to_string(x.off + a - IPTV_CH)}});
       return;
     }
-    if (x.view == iptv::LISTS) { x.lists = {"Favorieten", "Nederland", "Belgi\xC3\xAB", "Sport", "Films", "Kids", "Documentaires", "Muziek"}; x.lists_known = true; x.rev = 7; }
+    if (x.view == iptv::LISTS) { x.lists = {"Favorieten", "NETHERLANDS | General", "NETHERLANDS | News & Documentaries", "NETHERLANDS | Sport", "BELGIUM | General", "Films", "Kids", "Muziek"}; x.lists_known = true; x.rev = 7; }
     if (x.view == iptv::LIST && !x.page_known) {   // what Home Assistant answers for "l:<list>.<from>"
       static const char *sport[] = {"Ziggo Sport", "Ziggo Sport 2", "Ziggo Sport 3", "Ziggo Sport 4", "ESPN", "ESPN 2", "ESPN 3", "ESPN 4", "Eurosport 1", "Eurosport 2", "Viaplay 1", "Viaplay 2", "Sky Sports F1", "Sky Sports Main", "DAZN 1", "Canal+ Sport"};
       x.total = x.open == 3 ? 64 : 12;
