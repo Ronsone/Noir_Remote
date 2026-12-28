@@ -94,6 +94,10 @@ def _read(hass: HomeAssistant, data: bytes) -> list[dict]:
     if sum(i.file_size for i in infos) > MAX_TOTAL:
         raise BadZip("ZIP too large unpacked")
     by_name = {i.filename: i for i in infos if not i.is_dir()}
+    if "channels.json" not in by_name:   # zipped as a folder: "<folder>/channels.json" + "<folder>/logos/..."
+        tops = [n[: -len("channels.json")] for n in by_name if n.endswith("/channels.json") and n.count("/") == 1]
+        if len(tops) == 1:
+            by_name = {n[len(tops[0]):]: i for n, i in by_name.items() if n.startswith(tops[0])}
     meta = by_name.get("channels.json")
     if meta is None:
         raise BadZip("channels.json missing")

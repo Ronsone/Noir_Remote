@@ -223,7 +223,10 @@ class IptvUploadView(HomeAssistantView):
         user = request.get("hass_user")
         if user is None or not user.is_admin:
             return web.json_response({"error": "admin only"}, status=403)
-        data = await request.content.read(noir_iptv.MAX_ZIP + 1)
+        if (request.content_length or 0) > noir_iptv.MAX_ZIP:
+            return web.json_response({"error": f"ZIP larger than {noir_iptv.MAX_ZIP // (1024 * 1024)} MB"}, status=400)
+        # the whole body: content.read(n) returns only what has arrived so far (a large ZIP came in cut off: "not a ZIP")
+        data = await request.read()
         try:
             chans = await noir_iptv.read_zip(hass, data)
         except noir_iptv.BadZip as err:
