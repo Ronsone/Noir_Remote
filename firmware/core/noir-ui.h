@@ -269,7 +269,7 @@ inline const char *tr(const char *nl) {
     {"Eigen sc\xC3\xA8nes: configurator \xE2\x86\x92 NOIR \xE2\x86\x92 Sc\xC3\xA8nes.", "Add scenes in the NOIR Builder."},
     {"Apparaten en apps", "Devices and apps"}, {"Wordt geladen\xE2\x80\xA6", "Loading\xE2\x80\xA6"},
     {"TV aan", "TV on"}, {"TV uit", "TV off"}, {"Volle helderheid", "Full brightness"},
-    {"TV niet bereikbaar", "TV not reachable"}, {"Zender onbekend", "Unknown channel"}, {"Zappen lukte niet", "Could not switch channel"},
+    {"TV niet bereikbaar", "TV not reachable"}, {"Bedient tv", "Drives the TV"}, {"Bedient remote", "Drives the remote"}, {"Zender onbekend", "Unknown channel"}, {"Zappen lukte niet", "Could not switch channel"},
     {"Ingang", "Input"}, {"Niveau", "Level"}, {"Niets aan het afspelen", "Nothing playing"}, {"MUZIEK", "MUSIC"},
     {"Volumetoetsen op de remote regelen deze speaker.", "The volume keys control this speaker."},
     {"uit", "off"}, {"aan", "on"}, {"niet bereikbaar", "unreachable"},
@@ -2218,8 +2218,18 @@ struct Data {
   lv_obj_t *box{nullptr};          // the body the rows are in
   std::vector<lv_obj_t *> rows, art;
   int top{0};                      // y of the first row in the body (dp)
+  bool tv{false};                  // hold key 45: the D-pad drives TiviBro on the TV instead of this list (starts off)
 };
 inline Data &d() { static Data x; return x; }
+inline bool here() { return d().box != nullptr && alive(d().box) && st().cur_screen == S_TVNOW; }   // the list is on screen
+inline void dim_() {   // the D-pad drives the TV: the list dimmed, so you see who you are driving
+  for (lv_obj_t *r : d().rows) if (r != nullptr && alive(r)) lv_obj_set_style_opa(r, d().tv ? 110 : 255, 0);
+}
+inline void drive_tv(bool on) {   // switch who the D-pad drives (key 45 held); a toast says which
+  d().tv = on;
+  dim_();
+  toast(on ? tr("Bedient tv") : tr("Bedient remote"), 1500);
+}
 inline bool shows(const std::string &source) { return !d().ch.empty() && source == d().src; }
 inline int index_of(int sid) {
   for (size_t i = 0; i < d().ch.size(); i++) if (d().ch[i].sid == sid) return (int) i;
@@ -2315,6 +2325,7 @@ inline int fill(lv_obj_t *body, int y, int W, const Fonts &f) {
   }
   lv_obj_add_event_cb(body, scrolled_, LV_EVENT_SCROLL_END, nullptr);
   lv_obj_add_event_cb(body, scrolled_, LV_EVENT_SCROLL, nullptr);
+  dim_();
   return y + (int) x.ch.size() * ROW;
 }
 }  // namespace iptv

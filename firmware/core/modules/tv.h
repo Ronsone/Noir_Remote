@@ -37,6 +37,7 @@ struct Tv : Module {
     const int i = noir::tv_now();
     return on_screen() && i >= 0 && i < (int) apps.size() && noir::iptv::shows(apps[i].source);
   }
+  static bool list_keys() { return on_iptv() && !noir::iptv::d().tv; }   // the D-pad drives the list (not TiviBro: hold 45)
   static bool iptv_playing() { return noir::tv_aan() && noir::iptv::shows(noir::st().tv_src); }   // the TV is on that source
   int code(int k) const { auto it = keys.find(k); return it == keys.end() ? -1 : it->second; }
 
@@ -162,6 +163,7 @@ struct Tv : Module {
   }
   // go one level deeper: the TV driving source i
   static void drive(int i) {
+    noir::iptv::d().tv = false;   // a list always starts with the D-pad on your favourites
     noir::tv_now() = i;
     noir::tvnow_fill();
     noir::show_screen(noir::S_TVNOW);
@@ -202,7 +204,7 @@ struct Tv : Module {
     if (noir::speaker_e::key_in(k, pressed)) return true;   // volume / mute -> speaker (with repeat)
     if (k == 213) { if (!on_screen()) return false; noir::show_screen(noir::S_TV); return true; }   // hold Back: the sources
     if (on_list() && (arrow(k) || k == 34)) return false;   // the sources: module Nav moves the ring, OK picks one
-    if (on_iptv() && (arrow(k) || k == 34 || k == 13)) {   // the channel list: up/down move, left/right a page, OK zaps
+    if (list_keys() && (arrow(k) || k == 34 || k == 13)) {   // the channel list: up/down move, left/right a page, OK zaps
       if (!pressed) { held = 0; return true; }
       if (k == 34) zap(noir::iptv::d().sel);
       else if (k == 13) noir::show_screen(noir::S_TV);   // Back: the sources
@@ -210,7 +212,7 @@ struct Tv : Module {
       return true;
     }
     if (!pressed) { held = 0; return false; }
-    if ((k == 42 || k == 22) && (on_iptv() || iptv_playing())) { zap_step(k == 42 ? 1 : -1); return true; }   // CH+ / CH-: your list
+    if ((k == 42 || k == 22) && !noir::iptv::d().tv && (on_iptv() || iptv_playing())) { zap_step(k == 42 ? 1 : -1); return true; }   // CH+ / CH-: your list
     if (k == 102) { action(noir::TV_POWER); return true; }   // power key
     if (k == 41) {   // Home key on the TV screen: the TV's Home at once; again within 0.5 s = NOIR Home (elsewhere: module Home)
       if (!on_screen()) return false;
@@ -239,7 +241,7 @@ struct Tv : Module {
   }
   void tick(uint32_t now) override {
     noir::speaker_e::repeat_tick(now);
-    if (held != 0 && on_iptv()) {   // hold up/down in the channel list: keep moving
+    if (held != 0 && list_keys()) {   // hold up/down in the channel list: keep moving
       if (arrow(held) && (int32_t) (now - held_next) >= 0) { iptv_move(held); held_next = now + 120; }
       return;
     }
