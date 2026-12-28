@@ -58,6 +58,12 @@ def _sha(b: bytes) -> str:
     return hashlib.sha256(b).hexdigest()
 
 
+def one_line(text: Any, n: int) -> str:
+    """TiviBro's names can hold line breaks ("NETHERLANDS\nGENERAL"): one line, the parts joined by " · "."""
+    parts = [" ".join(x.split()) for x in re.split(r"[\r\n]+", str(text or ""))]
+    return " \u00b7 ".join(x for x in parts if x)[:n]
+
+
 def norm_code(code: str) -> str:
     return re.sub(r"[^A-Z0-9]", "", str(code or "").upper())
 
@@ -129,7 +135,8 @@ class TiviBro:
     def status(self) -> dict:
         g = self.lineup.get("groups") or []
         return {"paired": self.paired, "host": self.cred.get("host", ""), "tv": (self.cred.get("tv") or {}).get("name", ""),
-                "groups": len(g), "channels": len(self.lineup.get("channels") or {}), "at": self.lineup.get("at", 0)}
+                "groups": len(g), "channels": len(self.lineup.get("channels") or {}), "at": self.lineup.get("at", 0),
+                "names": [[x["name"], len(x["keys"])] for x in g[:MAX_GROUPS]]}
 
     # ---- HTTP ----
     async def _raw(self, host: str, port: int, method: str, path: str, data: bytes | None = None,
@@ -265,14 +272,14 @@ class TiviBro:
         chans = {}
         for c in j.get("channels") or []:
             if isinstance(c, dict) and isinstance(c.get("k"), str) and c["k"]:
-                chans[c["k"]] = [str(c.get("n") or "")[:60], str(c.get("num") or "")[:6], 1 if c.get("fav") else 0]
+                chans[c["k"]] = [one_line(c.get("n"), 60), one_line(c.get("num"), 6), 1 if c.get("fav") else 0]
         groups = []
         for g in j.get("groups") or []:
             if not isinstance(g, dict):
                 continue
             keys = [k for k in (g.get("keys") or []) if isinstance(k, str) and k in chans]
             if keys:
-                groups.append({"id": str(g.get("id", ""))[:80], "name": str(g.get("name") or "")[:40] or "?", "keys": keys})
+                groups.append({"id": str(g.get("id", ""))[:80], "name": one_line(g.get("name"), 60) or "?", "keys": keys})
         favs = [k for k, v in chans.items() if v[2]]
         if favs and not any(g["id"] == "fav" for g in groups):   # TiviBro's favourites first, as on the TV
             groups.insert(0, {"id": "fav", "name": "Favorieten", "keys": favs})
@@ -281,7 +288,7 @@ class TiviBro:
     # ---- for the remote ----
     def names(self) -> dict:
         g = self.lineup.get("groups") or []
-        return {"v": int(self.lineup.get("rev", 0)), "l": [x["name"] for x in g[:MAX_GROUPS]]}
+        return {"v": int(self.lineup.get("rev", 0)), "l": [one_line(x["name"], 60) for x in g[:MAX_GROUPS]]}
 
     def page(self, gi: int, off: int) -> dict:
         g = self.lineup.get("groups") or []

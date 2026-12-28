@@ -2214,7 +2214,7 @@ inline void music_build(lv_obj_t *layer_obj, const Fonts &) {
 // a list = noir_remote.tivibro_play with its position; Home Assistant plays only channels of the list it holds.
 // Hold key 45: the D-pad drives TiviBro on the TV instead of this screen (module Mouse / Tv), "Bedient tv / remote".
 namespace iptv {
-constexpr int MAX = 300, ROW = 46, TROW = 40, LOGO = 34, PAGE = 50;
+constexpr int MAX = 300, ROW = 46, TROW = 50, LOGO = 34, PAGE = 50;
 enum View { MINE = 0, LISTS = 1, LIST = 2 };
 struct Ch { int sid; std::string name, logo; };
 struct Data {
@@ -2369,10 +2369,23 @@ inline int fill(lv_obj_t *body, int y, int W, const Fonts &f) {
     }
     lv_obj_t *nm = lv_label_create(r);   // names as they are: no translation (but "Meer…")
     lv_label_set_text(nm, meer ? tr("Meer\xE2\x80\xA6") : x.view == LISTS ? x.lists[i].c_str() : x.view == LIST ? x.page[i].c_str() : x.ch[i].name.c_str());
-    lv_obj_set_pos(nm, sc(tx), sc((x.row_h - 6) / 2 - 9));
     lv_obj_set_width(nm, sc(W - tx - (x.view == LISTS ? 30 : 8)));
-    lv_obj_set_style_text_font(nm, fn, 0);
-    lv_label_set_long_mode(nm, LV_LABEL_LONG_MODE_DOTS);
+    if (mine) {
+      lv_obj_set_pos(nm, sc(tx), sc((x.row_h - 6) / 2 - 9));
+      lv_obj_set_style_text_font(nm, fn, 0);
+      lv_label_set_long_mode(nm, LV_LABEL_LONG_MODE_DOTS);
+    } else {   // TiviBro's names can be long ("NETHERLANDS | General"): two lines, a size smaller, vertically centred
+      const lv_font_t *f14 = f.f14 != nullptr ? f.f14 : fn;
+      lv_obj_set_style_text_font(nm, f14, 0);
+      lv_obj_set_style_text_line_space(nm, 0, 0);
+      lv_label_set_long_mode(nm, LV_LABEL_LONG_MODE_WRAP);
+      lv_label_set_text(nm, lv_label_get_text(nm));
+      lv_obj_update_layout(nm);
+      const int lh = lv_font_get_line_height(f14), h = std::min<int>(lv_obj_get_height(nm), 2 * lh);
+      lv_obj_set_height(nm, h);   // at most two lines; more is cut (dots on the second)
+      if (lv_obj_get_height(nm) >= 2 * lh) lv_label_set_long_mode(nm, LV_LABEL_LONG_MODE_DOTS);
+      lv_obj_set_pos(nm, sc(tx), (sc(x.row_h - 6) - h) / 2);
+    }
     lv_obj_remove_flag(nm, LV_OBJ_FLAG_CLICKABLE);
     if (x.view == LISTS) { lv_obj_t *ar = label(r, ">", W - 22, (x.row_h - 6) / 2 - 9, 14, fn, MUTED); (void) ar; }
     x.names[i] = nm;
@@ -2414,8 +2427,10 @@ inline void tvnow_fill() {
     iptv::buttons(true);
     const iptv::Data &x = iptv::d();
     const bool mine = x.view == iptv::MINE;
-    lv_obj_t *nm = label(body, "", 0, 26, mine ? W - 96 : W, f.f20 != nullptr ? f.f20 : f.f16, TEXT);
+    const lv_font_t *tf = x.view == iptv::LIST && f.f16 != nullptr ? f.f16 : f.f20 != nullptr ? f.f20 : f.f16;   // a list's name: smaller
+    lv_obj_t *nm = label(body, "", 0, 26, mine ? W - 96 : W, tf, TEXT);
     lv_label_set_long_mode(nm, LV_LABEL_LONG_MODE_DOTS);
+    lv_obj_set_height(nm, lv_font_get_line_height(tf));   // one line: a long name ends in dots instead of running over the rows
     if (x.view == iptv::LISTS) lv_label_set_text(nm, tr("Lijsten"));
     else if (x.view == iptv::LIST && x.open >= 0 && x.open < (int) x.lists.size()) {
       std::string t = x.lists[x.open];   // a list's name as it is: no translation
