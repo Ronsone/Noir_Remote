@@ -375,7 +375,7 @@ void action(int a) {
   if (a == MUSIC) { show_screen(S_MUSIC); mus::fetch() = []() { demo_music(); }; mus::open(); return; }
   if (a >= MUS_PLAY && a < MUS_ITEM + mus::MUS_MAX) { mus::action(a); return; }
   if (a == BACK && mus::action(a)) return;   // the remote's music list page: back to Now playing
-  if (a >= ITEM) { run_tile(a - ITEM); return; }
+  if (a >= ITEM && a < ITEM + 400) { run_tile(a - ITEM); return; }   // (the higher actions below: TV, IPTV)
   if (a >= AUDIO_SOURCE && a < AUDIO_SOURCE + audio::MAX_SOURCES) { audio::source_select(a - AUDIO_SOURCE); return; }
   if (a >= AIRCO_MODE && a < AIRCO_MODE + airco::MODES) { airco::mode(a - AIRCO_MODE); return; }
   if (a >= LAMP && a < LAMP + 12) { lamp_toggle(a - LAMP, lv_tick_get()); return; }
@@ -391,6 +391,27 @@ void action(int a) {
     return;
   }
   if (a >= TV_EXTRA && a < TV_EXTRA + 4) { toast("Extra"); return; }
+  if (a == IPTV_LISTS || (a >= IPTV_CH && a < IPTV_CH + iptv::MAX && iptv::d().view != iptv::MINE)) {   // TiviBro's lists (sample)
+    iptv::Data &x = iptv::d();
+    if (a == IPTV_LISTS) iptv::view(x.view == iptv::MINE ? iptv::LISTS : iptv::MINE);
+    else if (x.view == iptv::LISTS) iptv::open_list(a - IPTV_CH, 0);
+    else if (a - IPTV_CH == (int) x.page.size() && iptv::more()) iptv::open_list(x.open, x.off + (int) x.page.size());
+    else if (a - IPTV_CH < (int) x.page.size()) {
+      iptv::select(a - IPTV_CH); toast(x.page[a - IPTV_CH].c_str());
+      ha_print("noir_remote.tivibro_play", {{"rev", "7"}, {"list", std::to_string(x.open)}, {"index", std::to_string(x.off + a - IPTV_CH)}});
+      return;
+    }
+    if (x.view == iptv::LISTS) { x.lists = {"Favorieten", "Nederland", "Belgi\xC3\xAB", "Sport", "Films", "Kids", "Documentaires", "Muziek"}; x.lists_known = true; x.rev = 7; }
+    if (x.view == iptv::LIST && !x.page_known) {   // what Home Assistant answers for "l:<list>.<from>"
+      static const char *sport[] = {"Ziggo Sport", "Ziggo Sport 2", "Ziggo Sport 3", "Ziggo Sport 4", "ESPN", "ESPN 2", "ESPN 3", "ESPN 4", "Eurosport 1", "Eurosport 2", "Viaplay 1", "Viaplay 2", "Sky Sports F1", "Sky Sports Main", "DAZN 1", "Canal+ Sport"};
+      x.total = x.open == 3 ? 64 : 12;
+      for (int i = x.off; i < std::min(x.total, x.off + iptv::PAGE); i++)
+        x.page.push_back(std::to_string(100 + i) + "  " + (x.open == 3 ? std::string(sport[i % 16]) + (i >= 16 ? " " + std::to_string(i / 16 + 1) : "") : x.lists[x.open] + " " + std::to_string(i + 1)));
+      x.page_known = true;
+    }
+    tvnow_fill();
+    return;
+  }
   if (a >= IPTV_CH && a < IPTV_CH + (int) iptv::d().ch.size()) {   // the channel list: only the stream id goes out
     const iptv::Ch &c = iptv::d().ch[a - IPTV_CH];
     iptv::set_last(c.sid);
@@ -468,6 +489,11 @@ static void key(int k) {
     const bool list = st().cur_screen == S_TVNOW && tv_now() >= 0 && tv_now() < (int) tv_apps().size() && iptv::shows(tv_apps()[tv_now()].source);
     if (list && (k == 14 || k == 35 || k == 15 || k == 32)) iptv::select(iptv::d().sel + (k == 14 ? -1 : k == 35 ? 1 : k == 15 ? -5 : 5));
     else if (list && k == 34) action(IPTV_CH + iptv::d().sel);
+    else if (list && k == 13 && iptv::d().view != iptv::MINE) {   // Back: a list -> the lists -> your channels
+      const bool from_list = iptv::d().view == iptv::LIST;
+      iptv::view(iptv::MINE);
+      if (from_list) action(IPTV_LISTS); else tvnow_fill();
+    }
     else if (k == 13) action(BACK);
     else if (k == 41 || k == 3) action(HOME);
     else if (st().cur_screen == S_AIRCO && (k == 14 || k == 35)) airco::temp_stap(k == 14 ? 1 : -1);
@@ -552,7 +578,7 @@ static void demo_cb(lv_timer_t *tm) {
   static const S steps[] = {{HOME, "demo-01-home.bmp"}, {TV, "demo-02-tv.bmp"}, {LIGHTS, "demo-03-lights.bmp"},
                             {SCENES, "demo-04-scenes.bmp"}, {AUDIO, "demo-05-audio.bmp"}, {-1, "demo-05b-audio-bottom.bmp"},
                             {AIRCO, "demo-06-airco.bmp"}, {SETTINGS, "demo-07-settings.bmp"}, {KEYTEST, "demo-08-buttontest.bmp"},
-                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}, {-3, "demo-11-keyboard.bmp"}, {-4, "demo-12-vacuum.bmp"}, {-5, "demo-13-own-look.bmp"}, {-6, "demo-14-skin-obsidian.bmp"}, {-7, "demo-15-skin-custom-again.bmp"}, {-8, "demo-16-tv-driving.bmp"}, {-9, "demo-17-wall-tiles.bmp"}, {-10, "demo-18-calendar-week.bmp"}, {-11, "demo-19-calendar-month.bmp"}, {-12, "demo-20-calendar-day.bmp"}, {-13, "demo-21-lamp-dimmer.bmp"}, {MUSIC, "demo-22-music.bmp"}, {MUS_LIST, "demo-22b-music-list.bmp"}, {MUS_ITEM + 0, "demo-22c-music-songs.bmp"}, {MUS_CLOSE, "demo-22d-music-back.bmp"}, {MUS_TAB + 1, "demo-23-music-radio.bmp"}, {MUS_TAB + 3, "demo-24-music-search.bmp"}, {-14, "demo-25-music-keyboard.bmp"}, {-15, "demo-26-music-found.bmp"}, {-16, "demo-27-thermostat-tile.bmp"}, {-17, "demo-28-thermostat-heat.bmp"}, {CV_PLUS, "demo-29-thermostat-plus.bmp"}, {-18, "demo-30-thermostat-cool.bmp"}, {-19, "demo-31-wall-thermostat-a.bmp"}, {-20, "demo-32-wall-thermostat-b.bmp"}, {-21, "demo-33-tv-button-drives.bmp"}, {-22, "demo-34-iptv-list.bmp"}, {-23, "demo-35-iptv-down.bmp"}};
+                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}, {-3, "demo-11-keyboard.bmp"}, {-4, "demo-12-vacuum.bmp"}, {-5, "demo-13-own-look.bmp"}, {-6, "demo-14-skin-obsidian.bmp"}, {-7, "demo-15-skin-custom-again.bmp"}, {-8, "demo-16-tv-driving.bmp"}, {-9, "demo-17-wall-tiles.bmp"}, {-10, "demo-18-calendar-week.bmp"}, {-11, "demo-19-calendar-month.bmp"}, {-12, "demo-20-calendar-day.bmp"}, {-13, "demo-21-lamp-dimmer.bmp"}, {MUSIC, "demo-22-music.bmp"}, {MUS_LIST, "demo-22b-music-list.bmp"}, {MUS_ITEM + 0, "demo-22c-music-songs.bmp"}, {MUS_CLOSE, "demo-22d-music-back.bmp"}, {MUS_TAB + 1, "demo-23-music-radio.bmp"}, {MUS_TAB + 3, "demo-24-music-search.bmp"}, {-14, "demo-25-music-keyboard.bmp"}, {-15, "demo-26-music-found.bmp"}, {-16, "demo-27-thermostat-tile.bmp"}, {-17, "demo-28-thermostat-heat.bmp"}, {CV_PLUS, "demo-29-thermostat-plus.bmp"}, {-18, "demo-30-thermostat-cool.bmp"}, {-19, "demo-31-wall-thermostat-a.bmp"}, {-20, "demo-32-wall-thermostat-b.bmp"}, {-21, "demo-33-tv-button-drives.bmp"}, {-22, "demo-34-iptv-list.bmp"}, {-23, "demo-35-iptv-down.bmp"}, {-24, "demo-36-tivibro-lists.bmp"}, {-25, "demo-37-tivibro-sport.bmp"}};
   const int n = sizeof(steps) / sizeof(steps[0]);
   if (step > 0) screenshot(steps[step - 1].file);
   if (step >= n) { lv_timer_delete(tm); std::exit(0); }
@@ -650,6 +676,8 @@ static void demo_cb(lv_timer_t *tm) {
     else if (steps[step].action == -21) { skin_choose(0); tv_status("off", ""); show_screen(S_HOME); action(TV); }   // TV key: the TV screen at once
     else if (steps[step].action == -22) { tv_status("on", "TiviBro"); action(TV); }   // TV on TiviBro: the channel list
     else if (steps[step].action == -23) { key(35); key(35); key(35); key(35); key(35); key(35); }   // D-pad down 6x
+    else if (steps[step].action == -24) action(IPTV_LISTS);   // "Lijsten": TiviBro's lists
+    else if (steps[step].action == -25) { key(35); key(35); key(35); key(34); key(35); key(35); }   // Sport open, down 2x
     else if (steps[step].action == -6) skin_choose(0);        // another skin: NOIR's icons again
     else if (steps[step].action == -7) skin_choose(CUSTOM);   // back to Custom: your pictures again
     else if (steps[step].action == -4) {   // a Dreame with its settings and rooms
