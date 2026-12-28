@@ -139,10 +139,15 @@ class TiviBro:
         h.update(headers or {})
         try:
             async with s.request(method, f"http://{host}:{port}{path}", data=data, headers=h, timeout=TIMEOUT) as r:
-                body = await r.content.read(MAX_LINEUP + 1)
-                if len(body) > MAX_LINEUP:
-                    raise TiviBroError("The channel list is too large")
-                return r.status, body, {k.lower(): v for k, v in r.headers.items()}
+                # The whole body: content.read(n) returns only what has arrived so far, and a large channel list
+                # comes in pieces - its signature then never matched ("not signed by this TV").
+                parts, size = [], 0
+                async for chunk in r.content.iter_chunked(65536):
+                    size += len(chunk)
+                    if size > MAX_LINEUP:
+                        raise TiviBroError("The channel list is too large")
+                    parts.append(chunk)
+                return r.status, b"".join(parts), {k.lower(): v for k, v in r.headers.items()}
         except (aiohttp.ClientError, asyncio.TimeoutError) as err:
             raise TiviBroError("TiviBro does not answer on the TV (is the phone app connection on?)") from err
 
