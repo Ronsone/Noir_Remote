@@ -21,6 +21,8 @@ struct Tv : Module {
   uint32_t held_next{0};
   uint32_t home_at{0};   // Home key on the TV screen: a second press before this time = NOIR Home
   std::string iptv_sig;
+  int tb_n{-1};           // TiviBro plays Home Assistant reported ("t:"): a new one = a play finished
+  bool tb_wait{false};    // a play of a TiviBro list is under way
   int zap_n{-1};          // the zap count Home Assistant reported last ("z:"): a new one = a zap finished
   bool zap_wait{false};   // we asked for a zap: say it when it failed
 
@@ -121,13 +123,100 @@ struct Tv : Module {
     }
     // TV state in the same poll as the lamps (while the display is on)
     poll_set("tv", {[]() { return !entity().empty() && screen_on(); },
-                    []() { return entity().empty() ? std::string() : entity() + "," + (noir::iptv::d().ch.empty() ? "" : "z:,"); },
+                    [this]() { return entity().empty() ? std::string() : entity() + "," + (noir::iptv::d().ch.empty() ? "" : "z:,") + lists_ask(); },
                     [this](JsonDocument &doc) {
                       JsonArrayConst v = doc[entity()];
                       if (!v.isNull()) noir::tv_status(v[0] | "", v[10] | "");
                       JsonObjectConst z = doc["z:"];
                       if (!z.isNull()) zap_result(z);
+                      lists_read(doc);
                     }});
+  }
+  // ---- TiviBro's lists (button "Lijsten"): asked from Home Assistant while that view is open (tivibro.py)
+  std::string page_key() const { const auto &x = noir::iptv::d(); return "l:" + std::to_string(x.open) + "." + std::to_string(x.off); }
+  std::string lists_ask() {
+    const auto &x = noir::iptv::d();
+    std::string e;
+    if (on_iptv() && x.view == noir::iptv::LISTS && !x.lists_known) e += "l:,";
+    if (on_iptv() && x.view == noir::iptv::LIST && !x.page_known) e += page_key() + ",";
+    if (tb_wait) e += "t:,";
+    return e;
+  }
+  void lists_read(JsonDocument &doc) {
+    auto &x = noir::iptv::d();
+    bool redraw = false;
+    JsonObjectConst l = doc["l:"];
+    if (!l.isNull() && x.view == noir::iptv::LISTS && !x.lists_known) {
+      x.lists.clear();
+      for (JsonVariantConst n : l["l"].as<JsonArrayConst>()) if (x.lists.size() < 200) x.lists.push_back(n | "");
+      x.rev = l["v"] | 0;
+      x.lists_known = true;
+      redraw = true;
+    }
+    if (x.view == noir::iptv::LIST && !x.page_known) {
+      JsonObjectConst pg = doc[page_key()];
+      if (!pg.isNull()) {
+        x.page.clear();
+        for (JsonArrayConst c : pg["c"].as<JsonArrayConst>()) {
+          const std::string num = c[1] | "", nm = c[0] | "";
+          if (x.page.size() < (size_t) noir::iptv::PAGE) x.page.push_back(num.empty() ? nm : num + "  " + nm);
+        }
+        x.total = pg["n"] | 0;
+        x.off = pg["o"] | x.off;
+        if ((pg["v"] | 0) != x.rev) x.rev = pg["v"] | 0;
+        x.page_known = true;
+        redraw = true;
+      }
+    }
+    JsonObjectConst t = doc["t:"];
+    if (!t.isNull()) {
+      const int n = t["n"] | 0;
+      if (tb_n < 0) tb_n = n;
+      else if (n != tb_n) {
+        tb_n = n;
+        tb_wait = false;
+        if ((t["ok"] | 1) == 0) {
+          const std::string m = t["msg"] | "";
+          noir::toast(m == "TV not reachable" ? "TV niet bereikbaar" : m == "List changed" ? "Lijst veranderd" : "Zappen lukte niet", 2500);
+          if (m == "List changed") { noir::iptv::view(noir::iptv::LISTS); redraw = true; }
+        }
+      }
+    }
+    if (redraw && on_iptv()) noir::tvnow_fill();
+  }
+  void lists_view(int v) {   // show another view of the IPTV screen and ask Home Assistant at once
+    noir::iptv::view(v);
+    noir::tvnow_fill();
+    noir::lights_http::soon(millis(), 50);
+  }
+  void list_row(int i) {   // a row of the lists / a list
+    auto &x = noir::iptv::d();
+    if (x.view == noir::iptv::LISTS) {
+      if (i < 0 || i >= (int) x.lists.size()) return;
+      noir::iptv::open_list(i, 0);
+      noir::tvnow_fill();
+      noir::lights_http::soon(millis(), 50);
+      return;
+    }
+    if (i == (int) x.page.size() && noir::iptv::more()) {   // "Meer…": the next channels
+      noir::iptv::open_list(x.open, x.off + (int) x.page.size());
+      noir::tvnow_fill();
+      noir::lights_http::soon(millis(), 50);
+      return;
+    }
+    if (i < 0 || i >= (int) x.page.size()) return;
+    noir::iptv::select(i);
+    noir::toast(x.page[i].c_str());
+    if (!noir::tv_aan()) power_on();   // TV off: switch it on; Home Assistant waits until TiviBro answers
+    ha("noir_remote.tivibro_play", {{"rev", std::to_string(x.rev)}, {"list", std::to_string(x.open)}, {"index", std::to_string(x.off + i)}});
+    tb_wait = true;
+    if (tb_n < 0) tb_n = 0;
+  }
+  bool list_back() {   // Back on the IPTV screen: a list -> the lists -> your channels; false = to the sources
+    const int v = noir::iptv::d().view;
+    if (v == noir::iptv::MINE) return false;
+    lists_view(v == noir::iptv::LIST ? noir::iptv::LISTS : noir::iptv::MINE);
+    return true;
   }
   // ---- IPTV: one channel of your list. Only the stream id goes to Home Assistant; it checks it and switches the TV.
   void zap(int i) {
@@ -163,7 +252,8 @@ struct Tv : Module {
   }
   // go one level deeper: the TV driving source i
   static void drive(int i) {
-    noir::iptv::d().tv = false;   // a list always starts with the D-pad on your favourites
+    noir::iptv::d().tv = false;   // a list always starts with the D-pad on your favourites ...
+    noir::iptv::view(noir::iptv::MINE);   // ... on your own channels
     noir::tv_now() = i;
     noir::tvnow_fill();
     noir::show_screen(noir::S_TVNOW);
@@ -187,7 +277,11 @@ struct Tv : Module {
   bool action(int a) override {
     if (a >= noir::TV_APP && a < noir::TV_APP + 8) { app_tile(a - noir::TV_APP); drive(a - noir::TV_APP); return true; }
     if (a >= noir::TV_EXTRA && a < noir::TV_EXTRA + 4) { extra(a - noir::TV_EXTRA); return true; }
-    if (a >= noir::IPTV_CH && a < noir::IPTV_CH + noir::iptv::MAX) { zap(a - noir::IPTV_CH); return true; }
+    if (a >= noir::IPTV_CH && a < noir::IPTV_CH + noir::iptv::MAX) {
+      if (noir::iptv::d().view == noir::iptv::MINE) zap(a - noir::IPTV_CH); else list_row(a - noir::IPTV_CH);
+      return true;
+    }
+    if (a == noir::IPTV_LISTS) { lists_view(noir::iptv::d().view == noir::iptv::MINE ? noir::iptv::LISTS : noir::iptv::MINE); return true; }
     if (a == noir::TV) {   // straight to driving the TV: the D-pad works at once (the sources: "Bronnen" / hold Back)
       drive(noir::tv_aan() ? playing() : -1);   // a known source: its screen; otherwise the TV itself
       if (!noir::tv_aan()) power_on();
@@ -206,8 +300,8 @@ struct Tv : Module {
     if (on_list() && (arrow(k) || k == 34)) return false;   // the sources: module Nav moves the ring, OK picks one
     if (list_keys() && (arrow(k) || k == 34 || k == 13)) {   // the channel list: up/down move, left/right a page, OK zaps
       if (!pressed) { held = 0; return true; }
-      if (k == 34) zap(noir::iptv::d().sel);
-      else if (k == 13) noir::show_screen(noir::S_TV);   // Back: the sources
+      if (k == 34) action(noir::IPTV_CH + noir::iptv::d().sel);   // OK: zap / open the list / "Meer"
+      else if (k == 13) { if (!list_back()) noir::show_screen(noir::S_TV); }   // Back: one step back, then the sources
       else { iptv_move(k); held = k; held_next = millis() + 450; }
       return true;
     }

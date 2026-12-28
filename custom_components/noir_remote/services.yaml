@@ -61,3 +61,20 @@ iptv_zap:
       required: true
       selector:
         number: {min: 1, max: 999999999, mode: box}
+
+tivibro_play:
+  name: Play a TiviBro channel
+  description: Channel `index` of TiviBro list `list` (as NOIR read them, version `rev`). Used by the remote.
+  fields:
+    rev:
+      required: true
+      selector:
+        number: {min: 0, max: 1000000000, mode: box}
+    list:
+      required: true
+      selector:
+        number: {min: 0, max: 9999, mode: box}
+    index:
+      required: true
+      selector:
+        number: {min: 0, max: 99999, mode: box}

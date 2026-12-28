@@ -134,7 +134,8 @@ enum Action : int { BACK = 1, HOME = 100, TV = 101, AUDIO = 102, LIGHTS = 103, S
                    AIRCO_MODE = 150 /* 150-154 */,
                    LAMP = 400 /* 400+i: lamp i op NOIR Verlichting */,
                    TV_POWER = 120, TV_APP = 200 /* 200-207: source tiles */,
-                   IPTV_CH = 6000 /* 6000+i: channel i of the IPTV list (up to iptv::MAX = 300) */,
+                   IPTV_CH = 6000 /* 6000+i: row i of the IPTV screen: a channel, a list, "Meer" (up to iptv::MAX = 300) */,
+                   IPTV_LISTS = 6399 /* the IPTV screen's button "Lijsten" */,
                    ITEM = 1000 /* 1000+i: tegel i van de configuratorpagina "noir" */ };
 
 struct Fonts { const lv_font_t *f12{nullptr}, *f14{nullptr}, *f16{nullptr}, *ico{nullptr}, *f20{nullptr}, *large{nullptr}, *huge{nullptr}, *wx{nullptr}; };   // huge: 96 px digits (clock tile), wx: 40 px weather icons
@@ -269,7 +270,7 @@ inline const char *tr(const char *nl) {
     {"Eigen sc\xC3\xA8nes: configurator \xE2\x86\x92 NOIR \xE2\x86\x92 Sc\xC3\xA8nes.", "Add scenes in the NOIR Builder."},
     {"Apparaten en apps", "Devices and apps"}, {"Wordt geladen\xE2\x80\xA6", "Loading\xE2\x80\xA6"},
     {"TV aan", "TV on"}, {"TV uit", "TV off"}, {"Volle helderheid", "Full brightness"},
-    {"TV niet bereikbaar", "TV not reachable"}, {"Bedient tv", "Drives the TV"}, {"Bedient remote", "Drives the remote"}, {"Zender onbekend", "Unknown channel"}, {"Zappen lukte niet", "Could not switch channel"},
+    {"TV niet bereikbaar", "TV not reachable"}, {"Laden\xE2\x80\xA6", "Loading\xE2\x80\xA6"}, {"Leeg", "Empty"}, {"Meer\xE2\x80\xA6", "More\xE2\x80\xA6"}, {"Geen lijsten - koppel TiviBro in NOIR Builder", "No lists - pair TiviBro in NOIR Builder"}, {"Lijst veranderd", "List changed"}, {"Bedient tv", "Drives the TV"}, {"Bedient remote", "Drives the remote"}, {"Zender onbekend", "Unknown channel"}, {"Zappen lukte niet", "Could not switch channel"},
     {"Ingang", "Input"}, {"Niveau", "Level"}, {"Niets aan het afspelen", "Nothing playing"}, {"MUZIEK", "MUSIC"},
     {"Volumetoetsen op de remote regelen deze speaker.", "The volume keys control this speaker."},
     {"uit", "off"}, {"aan", "on"}, {"niet bereikbaar", "unreachable"},
@@ -385,7 +386,7 @@ inline lv_obj_t *tile(lv_obj_t *body, const char *t, int x, int y, int actie, co
 static const char *ICO_SNOW = "\U000F0717";   // mdi:snowflake (airco)
 
 // Back / Home at the bottom: a darker face without gradient (simulator: p == scr && a == 1 || a == 100)
-inline void bottom_button(lv_obj_t *p, const char *ico, const char *t, int x, int actie, const Fonts &f) {
+inline lv_obj_t *bottom_button(lv_obj_t *p, const char *ico, const char *t, int x, int actie, const Fonts &f) {
   lv_obj_t *b = btn(p, panel_x() + x, lay().hd - 50, 104, 42, actie);
   lv_obj_set_style_bg_opa(b, 180, 0);
   lv_obj_set_style_bg_color(b, k(SURF_DIM), 0);
@@ -410,6 +411,7 @@ inline void bottom_button(lv_obj_t *p, const char *ico, const char *t, int x, in
   lv_label_set_text(l, tr(t));
   if (f.f12 != nullptr) lv_obj_set_style_text_font(l, f.f12, 0);
   lv_obj_set_style_text_color(l, k(TEXT2), 0);
+  return b;
 }
 
 // MDI-codes in fonts/mdi-subset.ttf (font mdi_menu bevat ze)
@@ -2207,20 +2209,46 @@ inline void music_build(lv_obj_t *layer_obj, const Fonts &) {
 // sends only the stream id to Home Assistant (noir_remote.iptv_zap), which checks it against the saved list and makes
 // the TV jump there. Logos come from Home Assistant at 34 px (raw RGB565, like your pictures) and only for the rows
 // in view (and one screen around them); they sit in the small LRU of pictures::quiet_keep, so memory stays small.
+// The button "Lijsten" (instead of Thuis) shows TiviBro's own lists, read by Home Assistant from TiviBro
+// (tivibro.py): text only, asked when opened ("l:" the names, "l:<list>.<from>" 50 channels of one). A channel of
+// a list = noir_remote.tivibro_play with its position; Home Assistant plays only channels of the list it holds.
+// Hold key 45: the D-pad drives TiviBro on the TV instead of this screen (module Mouse / Tv), "Bedient tv / remote".
 namespace iptv {
-constexpr int MAX = 300, ROW = 46, LOGO = 34;
+constexpr int MAX = 300, ROW = 46, TROW = 40, LOGO = 34, PAGE = 50;
+enum View { MINE = 0, LISTS = 1, LIST = 2 };
 struct Ch { int sid; std::string name, logo; };
 struct Data {
-  std::vector<Ch> ch;
-  std::string src;                 // the TV source that shows the list
+  std::vector<Ch> ch;              // your channels (NOIR Builder), with logos
+  std::string src;                 // the TV source that shows them
   int last{0};                     // stream id of the channel chosen last (from Home Assistant, or our own tap)
   int sel{-1};                     // the row the D-pad is on
+  bool tv{false};                  // hold key 45: the D-pad drives TiviBro on the TV instead of this screen (starts off)
+  int view{MINE};
+  // TiviBro's lists (Home Assistant: tivibro.py)
+  int rev{0};                      // their version: plays name it, so a newer list is never played by position
+  std::vector<std::string> lists;  // the names ("l:")
+  bool lists_known{false};
+  int open{-1}, off{0}, total{0};  // the list shown, from which channel, how many it has
+  std::vector<std::string> page;   // its channels from off ("l:<open>.<off>"): name, with the number in front
+  bool page_known{false};
+  int lists_sel{0};                // the list the ring was on (Back from a list)
   lv_obj_t *box{nullptr};          // the body the rows are in
-  std::vector<lv_obj_t *> rows, art;
-  int top{0};                      // y of the first row in the body (dp)
-  bool tv{false};                  // hold key 45: the D-pad drives TiviBro on the TV instead of this list (starts off)
+  lv_obj_t *home_btn{nullptr}, *lists_btn{nullptr};
+  std::vector<lv_obj_t *> rows, art, bars, names;
+  int top{0}, row_h{ROW};
 };
 inline Data &d() { static Data x; return x; }
+inline bool shows(const std::string &source) { return !d().ch.empty() && source == d().src; }
+inline bool more() { return d().view == LIST && d().off + (int) d().page.size() < d().total; }   // a row "Meer…"
+inline int count() {
+  const Data &x = d();
+  return x.view == LISTS ? (int) x.lists.size() : x.view == LIST ? (int) x.page.size() + (more() ? 1 : 0) : (int) x.ch.size();
+}
+inline int index_of(int sid) {   // in your channels
+  const auto &c = d().ch;
+  for (size_t i = 0; i < c.size(); i++) if (c[i].sid == sid) return (int) i;
+  return -1;
+}
 inline bool here() { return d().box != nullptr && alive(d().box) && st().cur_screen == S_TVNOW; }   // the list is on screen
 inline void dim_() {   // the D-pad drives the TV: the list dimmed, so you see who you are driving
   for (lv_obj_t *r : d().rows) if (r != nullptr && alive(r)) lv_obj_set_style_opa(r, d().tv ? 110 : 255, 0);
@@ -2230,33 +2258,30 @@ inline void drive_tv(bool on) {   // switch who the D-pad drives (key 45 held); 
   dim_();
   toast(on ? tr("Bedient tv") : tr("Bedient remote"), 1500);
 }
-inline bool shows(const std::string &source) { return !d().ch.empty() && source == d().src; }
-inline int index_of(int sid) {
-  for (size_t i = 0; i < d().ch.size(); i++) if (d().ch[i].sid == sid) return (int) i;
-  return -1;
-}
-inline void style_(int i) {   // the last channel: accent bar + bright name; the D-pad's row: a ring
+inline void style_(int i) {   // the last channel: accent bar + name in the accent colour; the D-pad's row: a ring
   Data &x = d();
-  if (i < 0 || i >= (int) x.rows.size() || !alive(x.rows[i])) return;
+  if (i < 0 || i >= (int) x.rows.size() || x.rows[i] == nullptr || !alive(x.rows[i])) return;
   lv_obj_t *r = x.rows[i];
-  const bool last = x.ch[i].sid == x.last, sel = i == x.sel;
+  const bool last = x.view == MINE && x.ch[i].sid == x.last, sel = i == x.sel;
   const lv_color_t acc = pics::accent() != 0 ? lv_color_hex(pics::accent() & 0xFFFFFF) : k(0xBFC2C9);
   lv_obj_set_style_border_color(r, sel ? acc : k(BORDER), 0);
   lv_obj_set_style_border_width(r, sel ? sc(2) : 1, 0);
   lv_obj_set_style_border_opa(r, sel ? 255 : 115, 0);
-  lv_obj_t *bar = lv_obj_get_child(r, 1), *nm = lv_obj_get_child(r, 3);
-  if (bar != nullptr) { lv_obj_set_style_bg_color(bar, acc, 0); if (last) lv_obj_remove_flag(bar, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(bar, LV_OBJ_FLAG_HIDDEN); }
-  if (nm != nullptr) lv_obj_set_style_text_color(nm, last ? acc : k(TEXT2), 0);   // on now: its name in the accent colour
+  if (x.bars[i] != nullptr) {
+    lv_obj_set_style_bg_color(x.bars[i], acc, 0);
+    if (last) lv_obj_remove_flag(x.bars[i], LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(x.bars[i], LV_OBJ_FLAG_HIDDEN);
+  }
+  if (x.names[i] != nullptr) lv_obj_set_style_text_color(x.names[i], last ? acc : k(TEXT2), 0);
 }
 inline void logos() {   // the logos of the rows in view (and a screen above and below): ask, or draw what came
   Data &x = d();
-  if (x.box == nullptr || !alive(x.box)) return;
+  if (x.box == nullptr || !alive(x.box) || x.view != MINE) return;
   const int sy = lv_obj_get_scroll_y(x.box), h = lv_obj_get_height(x.box);
-  for (size_t i = 0; i < x.rows.size(); i++) {
+  for (size_t i = 0; i < x.rows.size() && i < x.art.size() && i < x.ch.size(); i++) {
     lv_obj_t *im = x.art[i];
     if (im == nullptr || !alive(im)) continue;
-    const int y = sc(x.top + (int) i * ROW);
-    if (y + sc(ROW) < sy - h || y > sy + 2 * h) {   // far out of view: let go of it (the LRU may free it)
+    const int y = sc(x.top + (int) i * x.row_h);
+    if (y + sc(x.row_h) < sy - h || y > sy + 2 * h) {   // far out of view: let go of it (the LRU may free it)
       if (lv_image_get_src(im) != nullptr) { lv_image_set_src(im, (const void *) nullptr); lv_obj_add_flag(im, LV_OBJ_FLAG_HIDDEN); }
       continue;
     }
@@ -2267,14 +2292,14 @@ inline void logos() {   // the logos of the rows in view (and a screen above and
 inline void scrolled_(lv_event_t *) { logos(); }
 inline void show_sel() {
   Data &x = d();
-  if (x.sel >= 0 && x.sel < (int) x.rows.size() && alive(x.rows[x.sel])) lv_obj_scroll_to_view(x.rows[x.sel], LV_ANIM_ON);
+  if (x.sel >= 0 && x.sel < (int) x.rows.size() && x.rows[x.sel] != nullptr && alive(x.rows[x.sel])) lv_obj_scroll_to_view(x.rows[x.sel], LV_ANIM_ON);
   logos();
 }
 inline void select(int i) {   // the D-pad: move the ring
   Data &x = d();
-  if (x.ch.empty()) return;
+  if (count() == 0) return;
   const int old = x.sel;
-  x.sel = std::max(0, std::min((int) x.ch.size() - 1, i));
+  x.sel = std::max(0, std::min(count() - 1, i));
   style_(old);
   style_(x.sel);
   show_sel();
@@ -2284,49 +2309,89 @@ inline void set_last(int sid) {   // Home Assistant or a tap: this channel is on
   if (sid == x.last) return;
   const int old = index_of(x.last);
   x.last = sid;
+  if (x.view != MINE) return;
   style_(old);
   style_(index_of(sid));
 }
-// the rows, from y (dp) in body; W = the body's width
+// Show another view (the caller fills the screen again). Your channels: the ring on the one on now.
+inline void view(int v) {
+  Data &x = d();
+  if (x.view == LISTS) x.lists_sel = std::max(0, x.sel);
+  x.view = v;
+  if (v == MINE) x.sel = std::max(0, index_of(x.last));
+  else if (v == LISTS) { x.sel = x.lists_sel; x.lists_known = false; }   // asked again each time: TiviBro may have changed
+  else x.sel = 0;
+}
+inline void open_list(int i, int from) {   // a list of TiviBro, from that channel (pages of PAGE)
+  Data &x = d();
+  if (x.view == LISTS) x.lists_sel = std::max(0, x.sel);
+  x.view = LIST; x.open = i; x.off = std::max(0, from); x.page.clear(); x.page_known = false; x.total = 0; x.sel = 0;
+}
+// the rows from y (dp) in body; W = the body's width. Your channels with logos, the lists and their channels text only.
 inline int fill(lv_obj_t *body, int y, int W, const Fonts &f) {
   Data &x = d();
   x.box = body;
   x.top = y;
-  x.rows.assign(x.ch.size(), nullptr);
-  x.art.assign(x.ch.size(), nullptr);
-  if (x.sel < 0 || x.sel >= (int) x.ch.size()) x.sel = std::max(0, index_of(x.last));
-  for (size_t i = 0; i < x.ch.size(); i++) {
-    lv_obj_t *r = btn(body, 0, y + (int) i * ROW, W, ROW - 6, IPTV_CH + (int) i);   // child 0: the fine top edge
-    detail(r, 2, 8, 4, ROW - 22, 0xBFC2C9, 255, 2);                                  // 1: "on now" bar
-    lv_obj_t *frame = detail(r, 8, 3, LOGO, LOGO, 0x000000, 255, 7);                 // 2: the logo's black frame
-    lv_obj_set_style_clip_corner(frame, true, 0);
-    if (!x.ch[i].logo.empty()) {
-      lv_obj_t *im = lv_image_create(frame);
-      lv_obj_remove_flag(im, LV_OBJ_FLAG_CLICKABLE);
-      lv_obj_add_flag(im, LV_OBJ_FLAG_HIDDEN);   // shown once the picture is there
-      x.art[i] = im;
+  const bool mine = x.view == MINE;
+  x.row_h = mine ? ROW : TROW;
+  const int n = count();
+  x.rows.assign(n, nullptr); x.art.assign(n, nullptr); x.bars.assign(n, nullptr); x.names.assign(n, nullptr);
+  if (x.sel < 0 || x.sel >= n) x.sel = mine ? std::max(0, index_of(x.last)) : 0;
+  if (n == 0) {
+    const bool waiting = (x.view == LISTS && !x.lists_known) || (x.view == LIST && !x.page_known);
+    lv_obj_t *l = label(body, waiting ? "Laden\xE2\x80\xA6" : (x.view == LISTS ? "Geen lijsten - koppel TiviBro in NOIR Builder" : "Leeg"),
+                        0, y + 10, W, f.f14 != nullptr ? f.f14 : f.f12, MUTED);
+    lv_label_set_long_mode(l, LV_LABEL_LONG_MODE_WRAP);
+    return y + 60;
+  }
+  const lv_font_t *fn = f.f16 != nullptr ? f.f16 : f.f14;
+  for (int i = 0; i < n; i++) {
+    lv_obj_t *r = btn(body, 0, y + i * x.row_h, W, x.row_h - 6, IPTV_CH + i);
+    const bool meer = x.view == LIST && i == (int) x.page.size();
+    int tx = 16;
+    if (mine) {
+      x.bars[i] = detail(r, 2, 8, 4, ROW - 22, 0xBFC2C9, 255, 2);                   // "on now" bar
+      lv_obj_t *frame = detail(r, 8, 3, LOGO, LOGO, 0x000000, 255, 7);              // the logo's black frame
+      lv_obj_set_style_clip_corner(frame, true, 0);
+      if (!x.ch[i].logo.empty()) {
+        lv_obj_t *im = lv_image_create(frame);
+        lv_obj_remove_flag(im, LV_OBJ_FLAG_CLICKABLE);
+        lv_obj_add_flag(im, LV_OBJ_FLAG_HIDDEN);   // shown once the picture is there
+        x.art[i] = im;
+      } else {   // no logo: its first letters in the frame
+        lv_obj_t *ab = lv_label_create(frame);
+        lv_label_set_text(ab, x.ch[i].name.substr(0, 3).c_str());
+        lv_obj_set_style_text_font(ab, f.f12, 0);
+        lv_obj_set_style_text_color(ab, k(MUTED), 0);
+        lv_obj_center(ab);
+      }
+      tx = LOGO + 18;
     }
-    lv_obj_t *nm = lv_label_create(r);                                               // 3: the name (as it is: no translation)
-    lv_label_set_text(nm, x.ch[i].name.c_str());
-    lv_obj_set_pos(nm, sc(LOGO + 18), sc((ROW - 6) / 2 - 9));
-    lv_obj_set_width(nm, sc(W - LOGO - 26));
-    lv_obj_set_style_text_font(nm, f.f16 != nullptr ? f.f16 : f.f14, 0);
+    lv_obj_t *nm = lv_label_create(r);   // names as they are: no translation (but "Meer…")
+    lv_label_set_text(nm, meer ? tr("Meer\xE2\x80\xA6") : x.view == LISTS ? x.lists[i].c_str() : x.view == LIST ? x.page[i].c_str() : x.ch[i].name.c_str());
+    lv_obj_set_pos(nm, sc(tx), sc((x.row_h - 6) / 2 - 9));
+    lv_obj_set_width(nm, sc(W - tx - (x.view == LISTS ? 30 : 8)));
+    lv_obj_set_style_text_font(nm, fn, 0);
     lv_label_set_long_mode(nm, LV_LABEL_LONG_MODE_DOTS);
     lv_obj_remove_flag(nm, LV_OBJ_FLAG_CLICKABLE);
-    if (x.ch[i].logo.empty()) {   // no logo: the name in the frame, small (its first letters)
-      lv_obj_t *ab = lv_label_create(frame);
-      lv_label_set_text(ab, x.ch[i].name.substr(0, 3).c_str());
-      lv_obj_set_style_text_font(ab, f.f12, 0);
-      lv_obj_set_style_text_color(ab, k(MUTED), 0);
-      lv_obj_center(ab);
-    }
+    if (x.view == LISTS) { lv_obj_t *ar = label(r, ">", W - 22, (x.row_h - 6) / 2 - 9, 14, fn, MUTED); (void) ar; }
+    x.names[i] = nm;
     x.rows[i] = r;
-    style_((int) i);
+    style_(i);
   }
-  lv_obj_add_event_cb(body, scrolled_, LV_EVENT_SCROLL_END, nullptr);
-  lv_obj_add_event_cb(body, scrolled_, LV_EVENT_SCROLL, nullptr);
+  if (mine) {
+    lv_obj_add_event_cb(body, scrolled_, LV_EVENT_SCROLL_END, nullptr);
+    lv_obj_add_event_cb(body, scrolled_, LV_EVENT_SCROLL, nullptr);
+  }
   dim_();
-  return y + (int) x.ch.size() * ROW;
+  return y + n * x.row_h;
+}
+// the TV screen's bottom buttons: "Lijsten" instead of "Thuis" on the source with the list
+inline void buttons(bool on) {
+  Data &x = d();
+  if (x.home_btn == nullptr || x.lists_btn == nullptr || !alive(x.home_btn) || !alive(x.lists_btn)) return;
+  if (on) { lv_obj_add_flag(x.home_btn, LV_OBJ_FLAG_HIDDEN); lv_obj_remove_flag(x.lists_btn, LV_OBJ_FLAG_HIDDEN); }
+  else { lv_obj_remove_flag(x.home_btn, LV_OBJ_FLAG_HIDDEN); lv_obj_add_flag(x.lists_btn, LV_OBJ_FLAG_HIDDEN); }
 }
 }  // namespace iptv
 
@@ -2345,12 +2410,23 @@ inline void tvnow_fill() {
   const int i = tv_now();
   const TvApp *a = i >= 0 && i < (int) apps.size() ? &apps[i] : nullptr;
   s.tvnow_status = label(body, "", 0, 0, W, f.f12, MUTED);
-  if (a != nullptr && iptv::shows(a->source)) {   // an IPTV source: your channels instead of the big logo
-    lv_obj_t *nm = label(body, a->name.c_str(), 0, 26, W - 96, f.f20 != nullptr ? f.f20 : f.f16, TEXT);
-    (void) nm;
-    lv_obj_t *pw = btn(body, W - 88, 20, 88, 32, TV_POWER);
-    lv_obj_t *pl = label(pw, "Aan/uit", 0, 8, 88, f.f14 != nullptr ? f.f14 : f.f12, TEXT2);
-    lv_obj_set_style_text_align(pl, LV_TEXT_ALIGN_CENTER, 0);
+  if (a != nullptr && iptv::shows(a->source)) {   // an IPTV source: your channels (or TiviBro's lists) instead of the big logo
+    iptv::buttons(true);
+    const iptv::Data &x = iptv::d();
+    const bool mine = x.view == iptv::MINE;
+    lv_obj_t *nm = label(body, "", 0, 26, mine ? W - 96 : W, f.f20 != nullptr ? f.f20 : f.f16, TEXT);
+    lv_label_set_long_mode(nm, LV_LABEL_LONG_MODE_DOTS);
+    if (x.view == iptv::LISTS) lv_label_set_text(nm, tr("Lijsten"));
+    else if (x.view == iptv::LIST && x.open >= 0 && x.open < (int) x.lists.size()) {
+      std::string t = x.lists[x.open];   // a list's name as it is: no translation
+      if (x.total > iptv::PAGE) t += "  " + std::to_string(x.off + 1) + "-" + std::to_string(x.off + (int) x.page.size()) + "/" + std::to_string(x.total);
+      lv_label_set_text(nm, t.c_str());
+    } else lv_label_set_text(nm, a->name.c_str());
+    if (mine) {
+      lv_obj_t *pw = btn(body, W - 88, 20, 88, 32, TV_POWER);
+      lv_obj_t *pl = label(pw, "Aan/uit", 0, 8, 88, f.f14 != nullptr ? f.f14 : f.f12, TEXT2);
+      lv_obj_set_style_text_align(pl, LV_TEXT_ALIGN_CENTER, 0);
+    }
     const int end = iptv::fill(body, 62, W, f);
     detail(body, 0, end, 1, 50, BG, 0, 0);   // room to scroll past the bottom buttons
     tv_status(s.tv_state, s.tv_src);
@@ -2358,6 +2434,7 @@ inline void tvnow_fill() {
     iptv::show_sel();
     return;
   }
+  iptv::buttons(false);
   iptv::d().box = nullptr;
   const int vh = lay().hd >= 400 ? 140 : 92;   // the picture: big, but leave room for the buttons
   const void *art = a != nullptr && pics::on() ? pics::get(a->img, sc(W), sc(vh)) : nullptr;
@@ -3921,7 +3998,9 @@ inline void build_all(lv_obj_t *home, const Fonts &f, const ImageSet &bl, JsonAr
   s.tvnow = layer_make(home, bl);
   tvnow_build(s.tvnow, f);
   bottom_button(s.tvnow, ICO_BACK, "Bronnen", 12, BACK, f);
-  bottom_button(s.tvnow, ICO_HOME, "Thuis", 124, HOME, f);
+  iptv::d().home_btn = bottom_button(s.tvnow, ICO_HOME, "Thuis", 124, HOME, f);
+  iptv::d().lists_btn = bottom_button(s.tvnow, nullptr, "Lijsten", 124, IPTV_LISTS, f);   // instead of Thuis on the IPTV source
+  lv_obj_add_flag(iptv::d().lists_btn, LV_OBJ_FLAG_HIDDEN);
   s.vacuum = layer_make(home, bl);
   vacuum_build(s.vacuum, f);
   bottom_button(s.vacuum, ICO_BACK, "Terug", 12, BACK, f);

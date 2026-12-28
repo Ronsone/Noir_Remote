@@ -27,6 +27,7 @@ from homeassistant.helpers.storage import Store
 from homeassistant.util import dt as dt_util
 
 from . import info as noir_info
+from . import tivibro as noir_tivibro
 from . import follow, link, pointer
 from . import vacuum as noir_vacuum
 from . import images as noir_images
@@ -54,6 +55,7 @@ class NoirData:
         self.version = ""
         self.devices: dict[str, dict] = {}   # NOIR devices seen: {name: {board, w, h, caps, seen}}
         self.zapper = noir_iptv.Zapper()     # IPTV: one zap at a time, its outcome for the remote ("z:")
+        self.tivibro = noir_tivibro.TiviBro(hass)   # TiviBro's own lists, through its phone app connection (tivibro.py)
 
     @property
     def key(self) -> str:
@@ -234,6 +236,29 @@ class IptvUploadView(HomeAssistantView):
         return web.json_response({"channels": chans, "more": max(0, len(chans) - noir_iptv.MAX_CHANNELS)})
 
 
+@websocket_api.websocket_command({vol.Required("type"): "noir_remote/tivibro",
+                                  vol.Required("op"): vol.In(["status", "pair", "refresh", "forget"]),
+                                  vol.Optional("host", default=""): str, vol.Optional("code", default=""): str})
+@websocket_api.require_admin
+@websocket_api.async_response
+async def ws_tivibro(hass, connection, msg):
+    """NOIR Builder > TV: pair with TiviBro (the code shown on the TV), read its lists again, or forget it."""
+    nd: NoirData = hass.data[DOMAIN]
+    tb = nd.tivibro
+    await tb.load()
+    try:
+        if msg["op"] == "pair":
+            await tb.pair(msg["host"], msg["code"])
+        elif msg["op"] == "refresh":
+            await tb.refresh()
+        elif msg["op"] == "forget":
+            await tb.forget()
+    except noir_tivibro.TiviBroError as err:
+        connection.send_result(msg["id"], dict(tb.status(), error=str(err)))
+        return
+    connection.send_result(msg["id"], tb.status())
+
+
 @websocket_api.websocket_command({vol.Required("type"): "noir_remote/iptv_logos", vol.Required("ids"): [str]})
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -261,6 +286,19 @@ class StatesView(HomeAssistantView):
         for e in asked[:120]:   # lamps, info tiles, Now playing, the screen shown (was 40: a wall with many lamps lost the rest)
             if e == "z:":   # IPTV: how the last zap went (iptv.py)
                 out[e] = nd.zapper.state
+                continue
+            if e[:2] in ("l:", "t:"):   # TiviBro's lists (tivibro.py): "l:" names, "l:<list>.<from>" a page, "t:" last play
+                await nd.tivibro.load()
+                if e == "t:":
+                    out[e] = nd.tivibro.state
+                elif e == "l:":
+                    out[e] = nd.tivibro.names()
+                else:
+                    try:
+                        g, o = (int(x) for x in e[2:].split(".", 1))
+                    except ValueError:
+                        continue
+                    out[e] = nd.tivibro.page(g, o)
                 continue
             if e[:2] in ("i:", "m:", "c:"):
                 t1 = time.monotonic()
@@ -455,6 +493,15 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     hass.services.async_register(DOMAIN, "iptv_zap", iptv_zap, schema=vol.Schema({
         vol.Required("stream_id"): vol.All(vol.Coerce(int), vol.Range(min=1, max=10 ** 9 - 1))}))
 
+    async def tivibro_play(call) -> None:   # a channel of one of TiviBro's lists: positions only (tivibro.py checks them)
+        cur: NoirData = hass.data[DOMAIN]
+        await cur.tivibro.load()
+        hass.async_create_task(cur.tivibro.play(call.data["rev"], call.data["list"], call.data["index"]))
+
+    hass.services.async_register(DOMAIN, "tivibro_play", tivibro_play, schema=vol.Schema({
+        vol.Required("rev"): vol.Coerce(int), vol.Required("list"): vol.All(vol.Coerce(int), vol.Range(min=0, max=9999)),
+        vol.Required("index"): vol.All(vol.Coerce(int), vol.Range(min=0, max=99999))}))
+
     async def screens_off(call) -> None:   # All off on a NOIR device: the wall panels' screens go off until touched
         await hass.data[DOMAIN].tell_all("screen", {"lit": False})
 
@@ -467,6 +514,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.http.register_view(ImageView())
         hass.http.register_view(IptvUploadView())
         websocket_api.async_register_command(hass, ws_iptv_logos)
+        websocket_api.async_register_command(hass, ws_tivibro)
         websocket_api.async_register_command(hass, ws_image_upload)
         websocket_api.async_register_command(hass, ws_image_thumbs)
         websocket_api.async_register_command(hass, ws_get)

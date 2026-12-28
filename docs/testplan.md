@@ -139,3 +139,18 @@ nog niet getest.**
 | 8.22 | Nog eens 45 lang | Popup "Bedient remote", lijst weer helder, D-pad op de favorieten | |
 | 8.23 | 45 kort / 2x kort op het TiviBro-scherm | Muis / toetsenbord zoals altijd | |
 | 8.24 | In "Bedient tv" naar Bronnen en weer TiviBro | Begint weer op de favorieten | |
+
+### TiviBro-lijsten (remote 0.8.5, app 0.11.49)
+
+| # | Stap | Verwacht | ✓ |
+|---|---|---|---|
+| 8.25 | TiviBro op de tv: Instellingen > Telefoonapp en webeditor > Verbinding telefoonapp aan, dan De TiviBro-app koppelen | Code van 12 tekens op de tv | |
+| 8.26 | Builder > TV > IPTV > Lijsten van TiviBro: adres van de tv + code, Koppelen | "Gekoppeld met …" met het aantal lijsten en zenders | |
+| 8.27 | Verkeerde code | "Verkeerde code", niets gekoppeld | |
+| 8.28 | Remote: TiviBro-scherm, knop Lijsten (rechtsonder, op de plek van Thuis) | Lijsten zoals in TiviBro gefilterd, Favorieten bovenaan | |
+| 8.29 | Lijst openen (tik of OK) | Zenders met nummer; grote lijst: per 50, onderaan "Meer…" | |
+| 8.30 | Zender kiezen | TiviBro speelt hem (ook als TiviBro dicht was) | |
+| 8.31 | Terug in een lijst / in Lijsten | Lijst → Lijsten → je eigen zenders → Bronnen | |
+| 8.32 | Tv uit, zender uit een lijst kiezen | Tv gaat aan, TiviBro speelt hem; lukt het niet: korte melding | |
+| 8.33 | Eco (via de dock) | Lijsten laden en zappen werkt ook | |
+| 8.34 | Home Assistant herstarten | Koppeling en laatste lijsten blijven; niets van de sleutel in de repo of de remote-config | |
