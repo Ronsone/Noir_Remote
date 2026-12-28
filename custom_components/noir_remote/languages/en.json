@@ -360,6 +360,10 @@
   "nu": "now",
   "TV niet bereikbaar": "TV not reachable",
   "Zender onbekend": "Unknown channel",
-  "Zappen lukte niet": "Could not switch channel"
+  "Zappen lukte niet": "Could not switch channel",
+  "Laden…": "Loading…",
+  "Leeg": "Empty",
+  "Developer Mode: nog": "Developer Mode:",
+  "dagen - verleng op de tv": "days left - extend it on the TV"
  }
 }
