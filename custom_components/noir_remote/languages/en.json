@@ -360,6 +360,8 @@
   "nu": "now",
   "TV niet bereikbaar": "TV not reachable",
   "Zender onbekend": "Unknown channel",
-  "Zappen lukte niet": "Could not switch channel"
+  "Zappen lukte niet": "Could not switch channel",
+  "Bedient tv": "Drives the TV",
+  "Bedient remote": "Drives the remote"
  }
 }

@@ -134,3 +134,8 @@ nog niet getest.**
 | 8.17 | **Eco** (wifi uit, via de dock): lijst openen, scrollen, zappen | Lijst staat er meteen (zit in de opgeslagen instellingen); logo's komen via de dock (iets trager); zappen werkt | |
 | 8.18 | Eco, remote slaapt en wordt wakker, lijst openen | Lijst is er meteen, logo's komen opnieuw via de dock | |
 | 8.19 | Wandpaneel: TV → TiviBro | Dezelfde lijst, groter | |
+| 8.20 | Remote 0.8.4: TiviBro-scherm openen | D-pad bedient je favorieten (ring beweegt), lijst helder | |
+| 8.21 | Toets 45 lang indrukken (>0,5 s) en loslaten | Popup "Bedient tv", lijst gedimd; pijlen, OK, Terug en CH+/- gaan naar TiviBro op de tv; muis gaat níet open | |
+| 8.22 | Nog eens 45 lang | Popup "Bedient remote", lijst weer helder, D-pad op de favorieten | |
+| 8.23 | 45 kort / 2x kort op het TiviBro-scherm | Muis / toetsenbord zoals altijd | |
+| 8.24 | In "Bedient tv" naar Bronnen en weer TiviBro | Begint weer op de favorieten | |

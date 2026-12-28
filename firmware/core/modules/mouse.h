@@ -9,6 +9,7 @@
 namespace noirapp {
 
 struct Mouse : Module {
+  bool down45{false};               // key 45 is held (on the IPTV list: held = switch the D-pad, see key())
   uint32_t k45_at{0};               // key 45 once: open the mouse at this time (unless pressed again)
   int held{0};                      // up/down held on the keyboard
   uint32_t held_since{0}, held_next{0};
@@ -40,7 +41,12 @@ struct Mouse : Module {
   }
   bool key(int k, bool pressed) override {
     if (k == 45) {
-      if (!pressed) return true;
+      if (!pressed) {   // released: held past the wait on the IPTV list = switch the D-pad between the list and TiviBro
+        down45 = false;
+        if (k45_at != 0 && (int32_t) (millis() - k45_at) >= 0 && noir::iptv::here()) { k45_at = 0; noir::iptv::drive_tv(!noir::iptv::d().tv); }
+        return true;
+      }
+      down45 = true;
       if (k45_at != 0) { k45_at = 0; noir::keys::target() = nullptr; open(on_keys() ? noir::S_MOUSE : noir::S_KEYS); }   // twice: switch
       else k45_at = millis() + 500;                                                     // once: wait for a second press
       return true;
@@ -69,7 +75,7 @@ struct Mouse : Module {
     }
   }
   void tick(uint32_t now) override {
-    if (k45_at != 0 && (int32_t) (now - k45_at) >= 0) { k45_at = 0; if (!on_mouse()) open(noir::S_MOUSE); }
+    if (k45_at != 0 && (int32_t) (now - k45_at) >= 0 && !(down45 && noir::iptv::here())) { k45_at = 0; if (!on_mouse()) open(noir::S_MOUSE); }
     if (held == 0) return;
     if (!on_keys()) { held = 0; return; }
     if ((int32_t) (now - held_next) < 0) return;
