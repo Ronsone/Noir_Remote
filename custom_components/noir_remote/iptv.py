@@ -1,14 +1,14 @@
 """IPTV channel list: your channels on the remote, one tap = the TV jumps there (TiviBro on LG webOS).
 
-The list comes from a ZIP (NOIR IPTV Mapper): channels.json + logos/*.png. NOIR Remote checks it (version 1, size,
-file paths, real PNGs), keeps the channels in the Builder model (.storage/noir_remote, local in Home Assistant - never
-in the repository) and the logos in <config>/noir_remote/iptv/<id>.png (id = a short hash, one file per picture, even
-when several channels share it). The remote gets [stream_id, name, logo id] with its configuration and asks a logo
-at its own pixel size (GET /api/noir_remote/img?id=<logo id>, raw RGB565) only when that row comes into view.
+The list is your TiviBro favourites (NOIR Builder > Favourites from TiviBro, tivibro.py): Home Assistant fetches their
+logos, keeps the channels in the Builder model (.storage/noir_remote, local in Home Assistant - never in the
+repository) and the logos in <config>/noir_remote/iptv/<id>.png (id = a short hash, one file per picture, even when
+several channels share it). The remote gets [number, name, logo id] with its configuration and asks a logo at its
+own pixel size (GET /api/noir_remote/img?id=<logo id>, raw RGB565) only when that row comes into view.
 
-Zapping: the remote sends only the stream_id (action noir_remote.iptv_zap). Home Assistant accepts only ids from the
-saved list, builds the command itself and sends it through the LG integration:
-  ssap://system.launcher/launch {"id": "app.tivibro.tv", "params": {"open": {"action": "channel", "key": "x<id>"}}}
+Zapping: the remote sends only the number (action noir_remote.iptv_zap). Home Assistant accepts only numbers from the
+saved list, builds the command itself and sends it through the LG integration, with TiviBro's own channel key:
+  ssap://system.launcher/launch {"id": "app.tivibro.tv", "params": {"open": {"action": "channel", "key": "<key>"}}}
 (proven on an LG OLED65B56LA, TiviBro 0.5.10382, with TiviBro open). The remote switches a TV that is off on first
 (its own infrared or Home Assistant); this waits until the TV is connected. The outcome goes back in the states
 answer ("z:"), so the remote can show a short message when it failed.
@@ -19,12 +19,10 @@ import asyncio
 import base64
 import hashlib
 import io
-import json
 import logging
 from pathlib import Path
 import re
 import time
-import zipfile
 
 import aiohttp
 from PIL import Image
@@ -37,14 +35,8 @@ from . import pointer
 _LOGGER = logging.getLogger(__name__)
 
 APP = "app.tivibro.tv"
-MAX_ZIP = 10 * 1024 * 1024          # the upload
-MAX_JSON = 2 * 1024 * 1024          # channels.json unpacked
-MAX_LOGO = 1024 * 1024              # one logo unpacked
-MAX_TOTAL = 60 * 1024 * 1024        # everything unpacked (no zip bombs)
-MAX_FILES = 2000
 MAX_CHANNELS = 300                  # on the remote: ~15 kB of its configuration
 LOGO_SIDE = 96                      # what we keep of a logo (the remote draws 34 px, the wall a little more)
-LOGO_PATH = re.compile(r"^logos/[A-Za-z0-9 ._()&+-]{1,100}\.png$", re.IGNORECASE)
 ID = re.compile(r"^[0-9a-f]{12}$")
 WAIT_ON = 30                        # s: a TV that is switching on gets this long to connect
 
@@ -53,17 +45,7 @@ def folder(hass: HomeAssistant) -> Path:
     return Path(hass.config.path("noir_remote", "iptv"))
 
 
-class BadZip(ValueError):
-    """The ZIP is not a NOIR IPTV Mapper export (the message says why)."""
-
-
-def _safe(name: str) -> bool:
-    """A path inside the ZIP that stays inside it: no absolute path, no "..", no backslashes or drive letters."""
-    return bool(name) and not name.startswith(("/", "\\")) and "\\" not in name and ":" not in name \
-        and ".." not in name.split("/") and "\x00" not in name
-
-
-def _logo(raw: bytes, formats: tuple = ("PNG",)) -> bytes:
+def _logo(raw: bytes, formats: tuple) -> bytes:
     """A real picture -> square PNG, at most LOGO_SIDE, see-through parts on black (the colour behind the logo on the remote)."""
     img = Image.open(io.BytesIO(raw))
     if img.format not in formats:
@@ -78,83 +60,6 @@ def _logo(raw: bytes, formats: tuple = ("PNG",)) -> bytes:
     out = io.BytesIO()
     bg.save(out, "PNG", optimize=True)
     return out.getvalue()
-
-
-def _read(hass: HomeAssistant, data: bytes) -> list[dict]:
-    if len(data) > MAX_ZIP:
-        raise BadZip(f"ZIP larger than {MAX_ZIP // (1024 * 1024)} MB")
-    try:
-        z = zipfile.ZipFile(io.BytesIO(data))
-    except zipfile.BadZipFile as err:
-        raise BadZip("not a ZIP file") from err
-    infos = z.infolist()
-    if len(infos) > MAX_FILES:
-        raise BadZip("too many files in the ZIP")
-    for i in infos:
-        if not _safe(i.filename):
-            raise BadZip(f"unsafe path in the ZIP: {i.filename[:60]}")
-    if sum(i.file_size for i in infos) > MAX_TOTAL:
-        raise BadZip("ZIP too large unpacked")
-    by_name = {i.filename: i for i in infos if not i.is_dir()}
-    if "channels.json" not in by_name:   # zipped as a folder: "<folder>/channels.json" + "<folder>/logos/..."
-        tops = [n[: -len("channels.json")] for n in by_name if n.endswith("/channels.json") and n.count("/") == 1]
-        if len(tops) == 1:
-            by_name = {n[len(tops[0]):]: i for n, i in by_name.items() if n.startswith(tops[0])}
-    meta = by_name.get("channels.json")
-    if meta is None:
-        raise BadZip("channels.json missing")
-    if meta.file_size > MAX_JSON:
-        raise BadZip("channels.json too large")
-    try:
-        doc = json.loads(z.read(meta).decode("utf-8"))
-    except (ValueError, UnicodeDecodeError) as err:
-        raise BadZip("channels.json is not valid JSON") from err
-    if not isinstance(doc, dict) or doc.get("version") != 1:
-        raise BadZip("channels.json: version must be 1")
-    rows = doc.get("channels")
-    if not isinstance(rows, list) or not rows:
-        raise BadZip("channels.json: no channels")
-    out, seen, logos = [], set(), {}
-    d = folder(hass)
-    d.mkdir(parents=True, exist_ok=True)
-    for c in rows:
-        if not isinstance(c, dict):
-            continue
-        sid, name = c.get("stream_id"), str(c.get("name") or "").strip()
-        if isinstance(sid, bool) or not isinstance(sid, int) or not 0 < sid < 10 ** 9 or not name or sid in seen:
-            continue   # no usable id, no name, or the same channel twice
-        seen.add(sid)
-        ch = {"sid": sid, "name": name[:40], "cat": str(c.get("category") or "")[:30], "fav": bool(c.get("favorite")), "logo": ""}
-        if isinstance(c.get("number"), int) and not isinstance(c.get("number"), bool):
-            ch["num"] = c["number"]
-        path = c.get("logo")
-        if isinstance(path, str) and path:
-            if not LOGO_PATH.match(path) or not _safe(path):
-                raise BadZip(f"logo path not allowed: {path[:60]}")
-            if path not in logos:   # several channels can share one picture: read it once
-                info = by_name.get(path)
-                if info is None or info.file_size > MAX_LOGO:
-                    logos[path] = ""
-                else:
-                    try:
-                        png = _logo(z.read(info))
-                    except Exception as err:  # noqa: BLE001 - a broken picture: the channel keeps its name
-                        _LOGGER.warning("NOIR IPTV: logo %s skipped: %s", path, err)
-                        png = b""
-                    lid = hashlib.sha1(png).hexdigest()[:12] if png else ""
-                    if png:
-                        (d / f"{lid}.png").write_bytes(png)
-                    logos[path] = lid
-            ch["logo"] = logos[path]
-        out.append(ch)
-    if not out:
-        raise BadZip("channels.json: no usable channels (stream_id and name)")
-    return out
-
-
-async def read_zip(hass: HomeAssistant, data: bytes) -> list[dict]:
-    """The checked channels of an upload; its logos are stored. Raises BadZip with the reason."""
-    return await hass.async_add_executor_job(_read, hass, data)
 
 
 def clean(v) -> dict:
@@ -219,7 +124,7 @@ async def _web_logo(hass: HomeAssistant, session, url: str) -> str:
 
 
 async def from_tivibro(hass: HomeAssistant, favs: list[dict]) -> list[dict]:
-    """TiviBro's favourites as NOIR's channel list, with their logos (stored here, like a ZIP's)."""
+    """TiviBro's favourites as NOIR's channel list, with their logos (stored here)."""
     from homeassistant.helpers.aiohttp_client import async_get_clientsession
     session = async_get_clientsession(hass)
     favs = favs[:MAX_CHANNELS]
@@ -345,7 +250,7 @@ class Zapper:
             if mine != self.seq:
                 return   # a newer tap took over
         try:
-            key = known[sid].get("k") or f"x{sid}"   # a TiviBro favourite has its own key; a ZIP's: the stream id
+            key = known[sid].get("k") or f"x{sid}"   # TiviBro's own key (a list saved by NOIR before 0.11.53: x<stream id>)
             await client.launch_app_with_params(APP, {"open": {"action": "channel", "key": key}})
         except Exception as err:  # noqa: BLE001 - the TV refused it or went away
             _LOGGER.warning("NOIR IPTV: the TV did not take channel %s: %s", sid, err)

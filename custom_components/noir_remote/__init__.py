@@ -214,28 +214,6 @@ async def ws_image_thumbs(hass, connection, msg):
     connection.send_result(msg["id"], {"thumbs": await noir_images.thumbs(hass, msg["ids"])})
 
 
-class IptvUploadView(HomeAssistantView):
-    """The Builder uploads a NOIR IPTV Mapper ZIP (raw bytes); answer: the checked channels (iptv.py)."""
-    url = "/api/noir_remote/iptv_upload"
-    name = "api:noir_remote:iptv_upload"
-    requires_auth = True
-
-    async def post(self, request: web.Request) -> web.Response:
-        hass = request.app["hass"]
-        user = request.get("hass_user")
-        if user is None or not user.is_admin:
-            return web.json_response({"error": "admin only"}, status=403)
-        if (request.content_length or 0) > noir_iptv.MAX_ZIP:
-            return web.json_response({"error": f"ZIP larger than {noir_iptv.MAX_ZIP // (1024 * 1024)} MB"}, status=400)
-        # the whole body: content.read(n) returns only what has arrived so far (a large ZIP came in cut off: "not a ZIP")
-        data = await request.read()
-        try:
-            chans = await noir_iptv.read_zip(hass, data)
-        except noir_iptv.BadZip as err:
-            return web.json_response({"error": str(err)}, status=400)
-        return web.json_response({"channels": chans, "more": max(0, len(chans) - noir_iptv.MAX_CHANNELS)})
-
-
 @websocket_api.websocket_command({vol.Required("type"): "noir_remote/tivibro",
                                   vol.Required("op"): vol.In(["status", "pair", "refresh", "forget", "favs"]),
                                   vol.Optional("host", default=""): str, vol.Optional("code", default=""): str})
@@ -253,7 +231,7 @@ async def ws_tivibro(hass, connection, msg):
             await tb.refresh()
         elif msg["op"] == "forget":
             await tb.forget()
-        elif msg["op"] == "favs":   # TiviBro's favourites + their logos -> the Builder's channel list (no ZIP)
+        elif msg["op"] == "favs":   # TiviBro's favourites + their logos -> the Builder's channel list 
             if not tb.paired:
                 raise noir_tivibro.TiviBroError("Not paired with TiviBro")
             await tb.refresh(whole=True)
@@ -519,7 +497,6 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.http.register_view(ConfigView())
         hass.http.register_view(StatesView())
         hass.http.register_view(ImageView())
-        hass.http.register_view(IptvUploadView())
         websocket_api.async_register_command(hass, ws_iptv_logos)
         websocket_api.async_register_command(hass, ws_tivibro)
         websocket_api.async_register_command(hass, ws_image_upload)

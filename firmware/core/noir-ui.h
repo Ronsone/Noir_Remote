@@ -2204,7 +2204,7 @@ inline void music_build(lv_obj_t *layer_obj, const Fonts &) {
   mus::show();
 }
 
-// ---- IPTV channel list (NOIR Builder > TV, a ZIP from NOIR IPTV Mapper - custom_components/noir_remote/iptv.py) ----
+// ---- IPTV channel list (NOIR Builder > TV, your TiviBro favourites - custom_components/noir_remote/iptv.py) ----
 // One source (e.g. TiviBro) shows your channels instead of the big logo: a scrolling list, logo + name. A tap or OK
 // sends only the stream id to Home Assistant (noir_remote.iptv_zap), which checks it against the saved list and makes
 // the TV jump there. Logos come from Home Assistant at 34 px (raw RGB565, like your pictures) and only for the rows

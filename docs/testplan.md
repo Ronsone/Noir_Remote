@@ -107,7 +107,7 @@ Eerst: dock 0.3.0 via USB of Home Assistant, app bijwerken + herstarten, remote 
 ## 8. TV-knop en IPTV-zenderlijst (remote 0.8.3, app 0.11.46)
 
 Eerst: app bijwerken + Home Assistant herstarten, remote bijwerken. Builder → TV → **5 · IPTV-zenderlijst**: kies de bron
-TiviBro, upload de ZIP uit NOIR IPTV Mapper, eventueel volgorde aanpassen, **Opslaan**.
+TiviBro, druk op **Favorieten uit TiviBro** (sinds app 0.11.53; de ZIP-upload is weg), eventueel volgorde aanpassen, **Opslaan**.
 
 Bewezen vóór deze build (handmatig op de LG OLED65B56LA, TiviBro 0.5.10382, TiviBro al open): `system.launcher/launch`
 met `{"open":{"action":"channel","key":"x873"}}` zapt 2 van 2 keer; CH+/CH- werken in TiviBro. **Al het andere hieronder is
@@ -117,8 +117,8 @@ nog niet getest.**
 |---|------|----------|-----|
 | 8.1 | Remote: Home → TV (tv uit of op een onbekende bron) | Meteen het bedieningsscherm "TV": D-pad en OK gaan naar de tv, geen keuzescherm ertussen | |
 | 8.2 | Op dat scherm "Bronnen" of Terug lang | Het bronnenscherm | |
-| 8.3 | Builder: ZIP uploaden | "N zenders geladen", lijst met logo's en namen; zender zonder logo toont de naam | |
-| 8.4 | Builder: een ZIP met `"version": 2`, of een kapotte/gewone ZIP | Duidelijke melding, de oude lijst blijft staan | |
+| 8.3 | (vervallen: ZIP-upload is weg, zie 8.35) | | |
+| 8.4 | (vervallen) | | |
 | 8.5 | Builder: zender omhoog/omlaag/slepen, × , Opslaan | De remote toont dezelfde volgorde | |
 | 8.6 | **Via Home Assistant** (Ontwikkelaarshulpmiddelen → Acties): `noir_remote.iptv_zap` met `stream_id: 873` | Tv springt naar die zender | |
 | 8.7 | Zelfde actie met een stream_id die níet in de lijst staat | Tv doet niets; logboek: `stream ... is not in the channel list - ignored` | |
@@ -155,7 +155,7 @@ nog niet getest.**
 | 8.33 | Eco (via de dock) | Lijsten laden en zappen werkt ook | |
 | 8.34 | Home Assistant herstarten | Koppeling en laatste lijsten blijven; niets van de sleutel in de repo of de remote-config | |
 
-### Favorieten uit TiviBro (app 0.11.52)
+### Favorieten uit TiviBro (app 0.11.53 – de ZIP-upload is weg)
 
 | # | Stap | Verwacht | OK |
 |---|------|----------|----|
@@ -164,3 +164,4 @@ nog niet getest.**
 | 8.37 | Tik een zender | TiviBro springt naar die favoriet | |
 | 8.38 | Een favoriet zonder logo in TiviBro | Alleen de naam, geen fout | |
 | 8.39 | Lijst wissen + Opslaan | Lijst en logo's weg op Builder en remote | |
+| 8.40 | Builder > TV > IPTV | Geen knop ZIP uploaden meer; zonder koppeling alleen het koppelen van TiviBro | |

@@ -777,7 +777,7 @@ int main(int argc, char **argv) {
   if (!g_web) tv_mouse() = true;   // the demo TV is an LG
   if (!g_web) tv_apps() = {{"PS5", "PS5 Gameconsole", "playstation"}, {"Netflix", "Netflix", "netflix"}, {"YouTube", "YouTube", "youtube"},
                {"Xbox", "HDMI 3", "game"}, {"TiviBro", "TiviBro", "tv"}, {"Spotify", "Spotify", "spotify"}};
-  if (!g_web) {   // an IPTV channel list (NOIR Builder > TV, ZIP from NOIR IPTV Mapper): made-up logos below
+  if (!g_web) {   // an IPTV channel list (NOIR Builder > TV, Favourites from TiviBro): made-up logos below
     iptv::d().src = "TiviBro";
     const char *names[] = {"NPO 1", "NPO 2", "NPO 3", "RTL 4", "RTL 5", "SBS 6", "RTL 7", "Veronica", "Net5", "RTL 8",
                            "SBS 9", "RTL Z", "NPO Politiek en Nieuws", "Ziggo Sport", "Discovery", "National Geographic"};
