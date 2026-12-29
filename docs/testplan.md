@@ -165,3 +165,5 @@ nog niet getest.**
 | 8.38 | Een favoriet zonder logo in TiviBro | Alleen de naam, geen fout | |
 | 8.39 | Lijst wissen + Opslaan | Lijst en logo's weg op Builder en remote | |
 | 8.40 | Builder > TV > IPTV | Geen knop ZIP uploaden meer; zonder koppeling alleen het koppelen van TiviBro | |
+| 8.41 | Remote 0.8.7: bron TiviBro | Favorieten als tegels met alleen het logo, 3 naast elkaar; zonder logo: de naam in de tegel | |
+| 8.42 | D-pad op de tegels | Omhoog/omlaag = een rij, links/rechts = een tegel; OK zapt; streepje onder de zender die aan staat | |
