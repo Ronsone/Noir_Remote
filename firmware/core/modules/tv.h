@@ -330,7 +330,8 @@ struct Tv : Module {
     else if (!entity().empty()) ha("webostv.button", {{"entity_id", entity()}, {"button", "HOME"}});
   }
   static void iptv_move(int k) {
-    const int step = k == 14 ? -1 : k == 35 ? 1 : k == 15 ? -5 : 5;
+    const int c = noir::iptv::d().cols;   // your channels: a grid (up/down a row, left/right one); the lists: rows
+    const int step = c > 1 ? (k == 14 ? -c : k == 35 ? c : k == 15 ? -1 : 1) : (k == 14 ? -1 : k == 35 ? 1 : k == 15 ? -5 : 5);
     noir::iptv::select(noir::iptv::d().sel + step);
   }
   void tick(uint32_t now) override {

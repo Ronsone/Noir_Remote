@@ -2235,7 +2235,7 @@ struct Data {
   lv_obj_t *box{nullptr};          // the body the rows are in
   lv_obj_t *home_btn{nullptr}, *lists_btn{nullptr};
   std::vector<lv_obj_t *> rows, art, bars, names;
-  int top{0}, row_h{ROW};
+  int top{0}, row_h{ROW}, cols{1}, logo_px{LOGO};   // your channels: a grid of logo tiles (cols), the lists: rows
 };
 inline Data &d() { static Data x; return x; }
 inline bool shows(const std::string &source) { return !d().ch.empty() && source == d().src; }
@@ -2280,12 +2280,12 @@ inline void logos() {   // the logos of the rows in view (and a screen above and
   for (size_t i = 0; i < x.rows.size() && i < x.art.size() && i < x.ch.size(); i++) {
     lv_obj_t *im = x.art[i];
     if (im == nullptr || !alive(im)) continue;
-    const int y = sc(x.top + (int) i * x.row_h);
+    const int y = sc(x.top + (int) i / x.cols * x.row_h);
     if (y + sc(x.row_h) < sy - h || y > sy + 2 * h) {   // far out of view: let go of it (the LRU may free it)
       if (lv_image_get_src(im) != nullptr) { lv_image_set_src(im, (const void *) nullptr); lv_obj_add_flag(im, LV_OBJ_FLAG_HIDDEN); }
       continue;
     }
-    const void *img = pics::get(x.ch[i].logo, sc(LOGO), sc(LOGO), true);   // also keeps a drawn one the newest
+    const void *img = pics::get(x.ch[i].logo, sc(x.logo_px), sc(x.logo_px), true);   // also keeps a drawn one the newest
     if (img != nullptr && lv_image_get_src(im) != img) { lv_image_set_src(im, img); lv_obj_remove_flag(im, LV_OBJ_FLAG_HIDDEN); }
   }
 }
@@ -2345,36 +2345,43 @@ inline int fill(lv_obj_t *body, int y, int W, const Fonts &f) {
     return y + 60;
   }
   const lv_font_t *fn = f.f16 != nullptr ? f.f16 : f.f14;
+  // your channels: tiles with only the logo, COLS in a row (a channel without a logo: its name in the tile)
+  constexpr int COLS = 3, GAP = 6;
+  const int tw = (W - GAP * (COLS - 1)) / COLS;
+  x.cols = mine ? COLS : 1;
+  if (mine) { x.row_h = tw + GAP; x.logo_px = tw - 12; }
   for (int i = 0; i < n; i++) {
-    lv_obj_t *r = btn(body, 0, y + i * x.row_h, W, x.row_h - 6, IPTV_CH + i);
-    const bool meer = x.view == LIST && i == (int) x.page.size();
-    int tx = 16;
     if (mine) {
-      x.bars[i] = detail(r, 2, 8, 4, ROW - 22, 0xBFC2C9, 255, 2);                   // "on now" bar
-      lv_obj_t *frame = detail(r, 8, 3, LOGO, LOGO, 0x000000, 255, 7);              // the logo's black frame
+      lv_obj_t *r = btn(body, (i % COLS) * (tw + GAP), y + i / COLS * x.row_h, tw, tw, IPTV_CH + i);
+      x.bars[i] = detail(r, (tw - 22) / 2, tw - 7, 22, 3, 0xBFC2C9, 255, 2);           // "on now" bar under the logo
+      lv_obj_t *frame = detail(r, 6, 6, x.logo_px, x.logo_px, 0x000000, 255, 8);      // the logo's black frame
       lv_obj_set_style_clip_corner(frame, true, 0);
       if (!x.ch[i].logo.empty()) {
         lv_obj_t *im = lv_image_create(frame);
         lv_obj_remove_flag(im, LV_OBJ_FLAG_CLICKABLE);
         lv_obj_add_flag(im, LV_OBJ_FLAG_HIDDEN);   // shown once the picture is there
         x.art[i] = im;
-      } else {   // no logo: its first letters in the frame
-        lv_obj_t *ab = lv_label_create(frame);
-        lv_label_set_text(ab, x.ch[i].name.substr(0, 3).c_str());
-        lv_obj_set_style_text_font(ab, f.f12, 0);
-        lv_obj_set_style_text_color(ab, k(MUTED), 0);
-        lv_obj_center(ab);
+      } else {   // no logo: its name in the tile
+        lv_obj_t *nm = lv_label_create(frame);
+        lv_label_set_text(nm, x.ch[i].name.c_str());
+        lv_obj_set_width(nm, sc(x.logo_px - 6));
+        lv_obj_set_style_text_font(nm, f.f12 != nullptr ? f.f12 : fn, 0);
+        lv_obj_set_style_text_align(nm, LV_TEXT_ALIGN_CENTER, 0);
+        lv_label_set_long_mode(nm, LV_LABEL_LONG_MODE_WRAP);
+        lv_obj_center(nm);
+        x.names[i] = nm;
       }
-      tx = LOGO + 18;
+      x.rows[i] = r;
+      style_(i);
+      continue;
     }
+    lv_obj_t *r = btn(body, 0, y + i * x.row_h, W, x.row_h - 6, IPTV_CH + i);
+    const bool meer = x.view == LIST && i == (int) x.page.size();
+    const int tx = 16;
     lv_obj_t *nm = lv_label_create(r);   // names as they are: no translation (but "Meer…")
-    lv_label_set_text(nm, meer ? tr("Meer\xE2\x80\xA6") : x.view == LISTS ? x.lists[i].c_str() : x.view == LIST ? x.page[i].c_str() : x.ch[i].name.c_str());
+    lv_label_set_text(nm, meer ? tr("Meer\xE2\x80\xA6") : x.view == LISTS ? x.lists[i].c_str() : x.page[i].c_str());
     lv_obj_set_width(nm, sc(W - tx - (x.view == LISTS ? 30 : 8)));
-    if (mine) {
-      lv_obj_set_pos(nm, sc(tx), sc((x.row_h - 6) / 2 - 9));
-      lv_obj_set_style_text_font(nm, fn, 0);
-      lv_label_set_long_mode(nm, LV_LABEL_LONG_MODE_DOTS);
-    } else {   // TiviBro's names can be long ("NETHERLANDS | General"): two lines, a size smaller, vertically centred
+    {   // TiviBro's names can be long ("NETHERLANDS | General"): two lines, a size smaller, vertically centred
       const lv_font_t *f14 = f.f14 != nullptr ? f.f14 : fn;
       lv_obj_set_style_text_font(nm, f14, 0);
       lv_obj_set_style_text_line_space(nm, 0, 0);
@@ -2397,7 +2404,7 @@ inline int fill(lv_obj_t *body, int y, int W, const Fonts &f) {
     lv_obj_add_event_cb(body, scrolled_, LV_EVENT_SCROLL, nullptr);
   }
   dim_();
-  return y + n * x.row_h;
+  return y + (n + x.cols - 1) / x.cols * x.row_h;
 }
 // the TV screen's bottom buttons: "Lijsten" instead of "Thuis" on the source with the list
 inline void buttons(bool on) {
