@@ -252,10 +252,11 @@ class TiviBro:
         await self.hass.async_add_executor_job(self._remove_sync)
 
     # ---- the list ----
-    async def refresh(self, tries: int = 8) -> dict:
-        """Ask TiviBro for its list (it may take a moment to make it). The last list stays when TiviBro is closed."""
+    async def refresh(self, tries: int = 8, whole: bool = False) -> dict:
+        """Ask TiviBro for its list (it may take a moment to make it). The last list stays when TiviBro is closed.
+        whole: the whole list even when it did not change (a list stored by an older NOIR has no logo addresses)."""
         for _ in range(tries):
-            j = await self.call("GET", f"/v1/lineup?rev={int(self.lineup.get('rev', 0))}")
+            j = await self.call("GET", f"/v1/lineup?rev={0 if whole else int(self.lineup.get('rev', 0))}")
             if j.get("same") or j.get("closed"):
                 if j.get("closed") and not self.lineup:
                     raise TiviBroError("Open TiviBro on the TV once, so NOIR can read its lists")
@@ -272,7 +273,12 @@ class TiviBro:
         chans = {}
         for c in j.get("channels") or []:
             if isinstance(c, dict) and isinstance(c.get("k"), str) and c["k"]:
-                chans[c["k"]] = [one_line(c.get("n"), 60), one_line(c.get("num"), 6), 1 if c.get("fav") else 0]
+                fav = 1 if c.get("fav") else 0
+                logo = str(c.get("logo") or "")
+                # the logo's address only for favourites (NOIR shows logos for those; 30,000 addresses add up)
+                ok = (logo.startswith(("http://", "https://")) and len(logo) <= 1000) or \
+                    (logo.startswith("data:image/") and len(logo) <= 300_000)   # a logo set on the TV itself
+                chans[c["k"]] = [one_line(c.get("n"), 60), one_line(c.get("num"), 6), fav] + ([logo] if fav and ok else [])
         groups = []
         for g in j.get("groups") or []:
             if not isinstance(g, dict):
@@ -284,6 +290,14 @@ class TiviBro:
         if favs and not any(g["id"] == "fav" for g in groups):   # TiviBro's favourites first, as on the TV
             groups.insert(0, {"id": "fav", "name": "Favorieten", "keys": favs})
         self.lineup = {"rev": int(j.get("rev", 0)), "at": int(time.time()), "groups": groups, "channels": chans}
+
+    def favourites(self) -> list[dict]:
+        """TiviBro's favourites in its order: [{"k", "name", "num", "logo_url"}] (NOIR's own channel list)."""
+        ch = self.lineup.get("channels") or {}
+        fav = next((g for g in self.lineup.get("groups") or [] if g["id"] == "fav"), None)
+        keys = fav["keys"] if fav else [k for k, v in ch.items() if v[2]]
+        return [{"k": k, "name": ch[k][0], "num": ch[k][1], "logo_url": ch[k][3] if len(ch[k]) > 3 else ""}
+                for k in keys if k in ch]
 
     # ---- for the remote ----
     def names(self) -> dict:

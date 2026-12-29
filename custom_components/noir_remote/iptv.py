@@ -16,6 +16,7 @@ answer ("z:"), so the remote can show a short message when it failed.
 from __future__ import annotations
 
 import asyncio
+import base64
 import hashlib
 import io
 import json
@@ -25,6 +26,7 @@ import re
 import time
 import zipfile
 
+import aiohttp
 from PIL import Image
 
 from homeassistant.core import HomeAssistant
@@ -61,11 +63,11 @@ def _safe(name: str) -> bool:
         and ".." not in name.split("/") and "\x00" not in name
 
 
-def _logo(raw: bytes) -> bytes:
-    """A real PNG -> square, at most LOGO_SIDE, see-through parts on black (the colour behind the logo on the remote)."""
+def _logo(raw: bytes, formats: tuple = ("PNG",)) -> bytes:
+    """A real picture -> square PNG, at most LOGO_SIDE, see-through parts on black (the colour behind the logo on the remote)."""
     img = Image.open(io.BytesIO(raw))
-    if img.format != "PNG":
-        raise ValueError("not a PNG")
+    if img.format not in formats:
+        raise ValueError(f"not a {'/'.join(formats)}")
     if img.width > 4096 or img.height > 4096:
         raise ValueError("too large")
     img = img.convert("RGBA")
@@ -174,8 +176,77 @@ def clean(v) -> dict:
               "logo": str(c.get("logo") or "") if ID.match(str(c.get("logo") or "")) else ""}
         if isinstance(c.get("num"), int):
             ch["num"] = c["num"]
+        k = c.get("k")
+        if isinstance(k, str) and 0 < len(k) <= 200 and k.isprintable():   # a TiviBro favourite: its own channel key
+            ch["k"] = k
         chans.append(ch)
     return {"source": str(v.get("source") or "")[:40], "channels": chans[:MAX_CHANNELS]}
+
+
+WEB_LOGO = 2 * 1024 * 1024          # one logo from the provider's server
+
+
+def _store_logo(hass: HomeAssistant, raw: bytes) -> str:
+    png = _logo(raw, ("PNG", "JPEG", "WEBP", "GIF", "BMP", "ICO"))
+    lid = hashlib.sha1(png).hexdigest()[:12]
+    d = folder(hass)
+    d.mkdir(parents=True, exist_ok=True)
+    (d / f"{lid}.png").write_bytes(png)
+    return lid
+
+
+async def _web_logo(hass: HomeAssistant, session, url: str) -> str:
+    """A favourite's logo from the address TiviBro uses -> logo id ("" when it cannot be had: the name stays)."""
+    try:
+        if url.startswith("data:image/"):
+            raw = base64.b64decode(url.split(",", 1)[1], validate=False)
+        else:
+            async with session.get(url, timeout=aiohttp.ClientTimeout(total=15), allow_redirects=True) as r:
+                if r.status != 200:
+                    raise ValueError(f"HTTP {r.status}")
+                raw = await r.content.read(WEB_LOGO + 1)   # a stream: read on until the end, at most WEB_LOGO
+                while len(raw) <= WEB_LOGO:
+                    more = await r.content.read(WEB_LOGO + 1 - len(raw))
+                    if not more:
+                        break
+                    raw += more
+                if len(raw) > WEB_LOGO:
+                    raise ValueError("too large")
+        return await hass.async_add_executor_job(_store_logo, hass, raw)
+    except Exception as err:  # noqa: BLE001 - a logo that does not come: the channel keeps its name
+        _LOGGER.info("NOIR IPTV: logo %s not used: %s", url[:80], err)
+        return ""
+
+
+async def from_tivibro(hass: HomeAssistant, favs: list[dict]) -> list[dict]:
+    """TiviBro's favourites as NOIR's channel list, with their logos (stored here, like a ZIP's)."""
+    from homeassistant.helpers.aiohttp_client import async_get_clientsession
+    session = async_get_clientsession(hass)
+    favs = favs[:MAX_CHANNELS]
+    sem = asyncio.Semaphore(6)
+    cache: dict[str, asyncio.Task] = {}
+
+    async def one(url: str) -> str:
+        async with sem:
+            return await _web_logo(hass, session, url)
+
+    for f in favs:
+        u = f.get("logo_url") or ""
+        if u and u not in cache:
+            cache[u] = asyncio.ensure_future(one(u))
+    logos = dict(zip(cache, await asyncio.gather(*cache.values()))) if cache else {}
+    out, used = [], set()
+    for f in favs:
+        sid = int(hashlib.sha1(f["k"].encode()).hexdigest()[:7], 16) + 1   # stable number for the remote
+        while sid in used:
+            sid += 1
+        used.add(sid)
+        ch = {"sid": sid, "name": f["name"][:40] or "?", "cat": "TiviBro", "fav": True,
+              "logo": logos.get(f.get("logo_url") or "", ""), "k": f["k"]}
+        if str(f.get("num") or "").isdigit():
+            ch["num"] = int(f["num"])
+        out.append(ch)
+    return out
 
 
 def block(v: dict) -> dict:
@@ -252,7 +323,7 @@ class Zapper:
 
     async def zap(self, hass: HomeAssistant, model: dict, sid: int) -> None:
         tv = model.get("tv", {})
-        known = {c["sid"] for c in (tv.get("iptv") or {}).get("channels", [])}
+        known = {c["sid"]: c for c in (tv.get("iptv") or {}).get("channels", [])}
         if sid not in known:   # only channels from your own list - the remote cannot send anything else to the TV
             _LOGGER.warning("NOIR IPTV: stream %s is not in the channel list - ignored", sid)
             self._done(sid, False, "Unknown channel")
@@ -274,7 +345,8 @@ class Zapper:
             if mine != self.seq:
                 return   # a newer tap took over
         try:
-            await client.launch_app_with_params(APP, {"open": {"action": "channel", "key": f"x{sid}"}})
+            key = known[sid].get("k") or f"x{sid}"   # a TiviBro favourite has its own key; a ZIP's: the stream id
+            await client.launch_app_with_params(APP, {"open": {"action": "channel", "key": key}})
         except Exception as err:  # noqa: BLE001 - the TV refused it or went away
             _LOGGER.warning("NOIR IPTV: the TV did not take channel %s: %s", sid, err)
             self._done(sid, False, "TV did not switch")

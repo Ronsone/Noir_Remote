@@ -154,3 +154,13 @@ nog niet getest.**
 | 8.32 | Tv uit, zender uit een lijst kiezen | Tv gaat aan, TiviBro speelt hem; lukt het niet: korte melding | |
 | 8.33 | Eco (via de dock) | Lijsten laden en zappen werkt ook | |
 | 8.34 | Home Assistant herstarten | Koppeling en laatste lijsten blijven; niets van de sleutel in de repo of de remote-config | |
+
+### Favorieten uit TiviBro (app 0.11.52)
+
+| # | Stap | Verwacht | OK |
+|---|------|----------|----|
+| 8.35 | Builder > TV > IPTV: **Favorieten uit TiviBro** (TiviBro open op de tv) | Je favorieten in de volgorde van TiviBro, met logo's; "N zenders geladen – druk op Opslaan" | |
+| 8.36 | Opslaan, op de remote de bron TiviBro | Dezelfde tegels met de logo's van je nieuwe provider; geen oude logo's | |
+| 8.37 | Tik een zender | TiviBro springt naar die favoriet | |
+| 8.38 | Een favoriet zonder logo in TiviBro | Alleen de naam, geen fout | |
+| 8.39 | Lijst wissen + Opslaan | Lijst en logo's weg op Builder en remote | |

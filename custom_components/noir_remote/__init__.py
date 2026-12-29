@@ -237,7 +237,7 @@ class IptvUploadView(HomeAssistantView):
 
 
 @websocket_api.websocket_command({vol.Required("type"): "noir_remote/tivibro",
-                                  vol.Required("op"): vol.In(["status", "pair", "refresh", "forget"]),
+                                  vol.Required("op"): vol.In(["status", "pair", "refresh", "forget", "favs"]),
                                   vol.Optional("host", default=""): str, vol.Optional("code", default=""): str})
 @websocket_api.require_admin
 @websocket_api.async_response
@@ -253,6 +253,13 @@ async def ws_tivibro(hass, connection, msg):
             await tb.refresh()
         elif msg["op"] == "forget":
             await tb.forget()
+        elif msg["op"] == "favs":   # TiviBro's favourites + their logos -> the Builder's channel list (no ZIP)
+            if not tb.paired:
+                raise noir_tivibro.TiviBroError("Not paired with TiviBro")
+            await tb.refresh(whole=True)
+            chans = await noir_iptv.from_tivibro(hass, tb.favourites())
+            connection.send_result(msg["id"], dict(tb.status(), channels=chans))
+            return
     except noir_tivibro.TiviBroError as err:
         connection.send_result(msg["id"], dict(tb.status(), error=str(err)))
         return
