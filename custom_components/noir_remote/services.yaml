@@ -6,6 +6,14 @@ set_mode:
         select:
           options: ["full", "eco"]
 
+set_ir_via:
+  fields:
+    via:
+      required: true
+      selector:
+        select:
+          options: ["remote", "dock"]
+
 pointer:
   fields:
     dx:

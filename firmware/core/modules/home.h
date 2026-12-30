@@ -86,6 +86,15 @@ struct Home : Module {
         noir::toast(eco ? "Eco" : "Full");
         return true;
       }
+      case noir::SET_IR_REMOTE: case noir::SET_IR_DOCK: {   // TV infrared chosen on the remote: now, and in the NOIR Builder
+        const bool by_dock = a == noir::SET_IR_DOCK;
+        dock().via = by_dock ? "dock" : "remote";
+        noir::ir_via() = by_dock ? 1 : 0;
+        ha("noir_remote.set_ir_via", {{"via", dock().via}});
+        noir::rebuild_all();
+        noir::toast(by_dock ? "TV-infrarood: Dock" : "TV-infrarood: Remote");
+        return true;
+      }
       case noir::SET_WIFI:
         noir::toast("Reconnecting Wi-Fi\xE2\x80\xA6", 2500);
         esphome::wifi::global_wifi_component->retry_connect();

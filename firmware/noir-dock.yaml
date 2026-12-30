@@ -14,7 +14,7 @@
 substitutions:
   device_name: noir-dock
   friendly_name: NOIR Dock
-  version: "0.3.0"
+  version: "0.3.1"
   manifest: https://ronsone.github.io/Noir_Remote/firmware/dock/manifest.json
 
 esphome:
@@ -26,6 +26,7 @@ esphome:
     version: ${version}
   includes:
     - core/dock_bridge.h   # the remote in Eco mode talks to Home Assistant through the dock (ESP-NOW)
+    - core/nec_hold.h      # a held key (OK held = options): NEC repeat codes
   on_boot:
     - priority: -100
       then:
@@ -200,6 +201,12 @@ script:
       - script.execute: {id: flash}
       - lambda: |-
           auto call = id(ir_tx).transmit();
+          if (repeats == noirnec::HOLD) {   // a held key: the frame and repeat codes, one long press at the TV
+            call.get_data()->set_carrier_frequency(38000);
+            call.get_data()->set_data(noirnec::hold_timings(address, command));
+            call.perform();
+            return;
+          }
           esphome::remote_base::NECData d;
           d.address = (uint16_t) ((address & 0xFF) | ((~address & 0xFF) << 8));
           d.command = (uint16_t) ((command & 0xFF) | ((~command & 0xFF) << 8));
