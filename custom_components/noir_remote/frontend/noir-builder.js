@@ -997,8 +997,8 @@ class NoirBuilder extends HTMLElement {
       : `${fa.latest_version ? L("Up to date") : L("not checked yet")} · ${esc(fwNow)}`;
     const icon = d.dock ? "mdi:access-point" : (d.caps || []).includes("battery") ? "mdi:remote" : "mdi:tablet";
     const name = d.dock ? L("NOIR Dock") : (this.s.devices || []).length > 1 ? esc(d.name) : L("Remote");
-    // the dock: no list of builds (that list is per screen board), the update button does it
-    return `<p><ha-icon icon="${icon}" style="--mdc-icon-size:18px"></ha-icon> <b>${name}</b> · ${line}</p>${fs && !d.dock ? this._fwList(d.name, fwNow) : ""}`;
+    // every device its last builds - the dock too (its own folder, firmware/dock/)
+    return `<p><ha-icon icon="${icon}" style="--mdc-icon-size:18px"></ha-icon> <b>${name}</b> · ${line}</p>${fs ? this._fwList(d.name, fwNow) : ""}`;
   }
   // The last 5 builds for this device (the workflow keeps them): pick one - also an older one - and install it
   _fwList(dev, fwNow) {

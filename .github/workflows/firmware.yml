@@ -106,7 +106,7 @@ jobs:
           }
           plan REMOTE noir-remote.yaml . firmware/noir-remote.yaml firmware/boards/rev6.yaml firmware/components $CORE
           plan WALL noir-wall.yaml wall firmware/noir-wall.yaml firmware/boards/crowpanel101.yaml $CORE
-          plan DOCK noir-dock.yaml dock firmware/noir-dock.yaml   # no screen: none of the shared core
+          plan DOCK noir-dock.yaml dock firmware/noir-dock.yaml firmware/core/dock_bridge.h firmware/core/nec_hold.h   # no screen: only these of the core
           if [ "${{ github.event_name }}" = "release" ] && [ "${{ github.event.release.tag_name }}" != "v$(sed -n 's/^  version: "\(.*\)"/\1/p' firmware/noir-remote.yaml)" ]; then
             echo "::error::Release tag ${{ github.event.release.tag_name }} does not match the version in firmware/noir-remote.yaml"; exit 1
           fi

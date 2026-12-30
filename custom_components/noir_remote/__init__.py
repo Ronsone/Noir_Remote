@@ -110,10 +110,19 @@ class NoirData:
             except Exception as err:  # noqa: BLE001
                 _LOGGER.warning("Could not reach NOIR device %s (%s): %s", dev, action, err)
 
+    def is_dock(self, device: str) -> bool:
+        d = noir_dock.find(self.hass)
+        return bool(d) and device.replace("-", "_") == d["slug"]
+
+    def board(self, device: str) -> str:
+        return "dock" if self.is_dock(device) else self.info(device).get("board", "")
+
     def update_url(self, device: str = "") -> str:
         """Where a device gets its updates: "" = the URL built into its firmware (stable). Each board has its own
         firmware, so the test channel of a board other than the Rev6 lives in its own folder (firmware/<folder>/beta)."""
         url = UPDATE_URLS.get(self.model.get("channel", "stable"), "")
+        if device and self.is_dock(device):   # the dock: its own folder (firmware/dock/, link.py sends the same)
+            return url.replace("/firmware/", "/firmware/dock/") if url else ""
         if device and device != self.device and device not in self.devices:
             return ""   # board not known yet (it reports it with its first config fetch): keep its own built-in URL
         folder = BOARDS.get(self.info(device).get("board", ""), {}).get("folder", "") if device else ""
@@ -390,7 +399,7 @@ async def ws_test(hass, connection, msg):
 async def ws_firmwares(hass, connection, msg):
     """NOIR Builder > Updates: the last 5 firmware builds for this device's board (firmware.py)."""
     nd: NoirData = hass.data[DOMAIN]
-    board = nd.info(msg.get("device") or nd.device).get("board", "")
+    board = nd.board(msg.get("device") or nd.device)
     connection.send_result(msg["id"], {"list": await noir_firmware.history(hass, board)})
 
 
@@ -411,7 +420,7 @@ async def ws_firmware_source(hass, connection, msg):
     installs it through the device's update entity."""
     nd: NoirData = hass.data[DOMAIN]
     dev = msg.get("device") or nd.device
-    board = nd.info(dev).get("board", "")
+    board = nd.board(dev)
     ver = msg["version"].strip()
     if ver and ver not in [x["v"] for x in await noir_firmware.history(hass, board)]:
         connection.send_error(msg["id"], "unknown", "Unknown firmware version")
