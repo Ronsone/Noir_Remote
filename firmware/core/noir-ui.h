@@ -144,6 +144,7 @@ struct Fonts { const lv_font_t *f12{nullptr}, *f14{nullptr}, *f16{nullptr}, *ico
 struct TvExtra { std::string label, entity; };   // a button of its own for this source (e.g. PS5 on/off)
 struct TvApp { std::string name, source, logo, img; std::vector<TvExtra> extra; };   // img: your own picture (NOIR Builder), else the logo
 inline int &tv_now() { static int i = -1; return i; }   // the source the TV screen drives (-1 = none)
+inline bool &tv_drive() { static bool b = true; return b; }   // the sources screen: the D-pad drives the TV (hold 45: the remote)
 inline std::vector<TvApp> &tv_apps() { static std::vector<TvApp> a; return a; }
 inline std::map<std::string, const void *> &logos() { static std::map<std::string, const void *> m; return m; }
 inline const void *logo_src(const std::string &k) { auto it = logos().find(k); return it == logos().end() ? nullptr : it->second; }

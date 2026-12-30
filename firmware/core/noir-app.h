@@ -101,6 +101,26 @@ inline void setup(const std::string &host, const std::string &key) {
 struct Images { esphome::image::Image *wall, *tv, *audio, *light, *scenes; };
 // Logos for the TV source tiles (registered by logos.yaml, before build)
 inline void logo(const char *key, esphome::image::Image *img) { noir::logos()[key] = img->get_lv_image_dsc(); }
+// After an idle sleep (a reboot): back on the screen you were on instead of Home. Screens that need more than the
+// configuration (a room, a device, settings, the test screens) start on Home.
+inline void resume_view() {
+  const power::View v = power::resume();
+  power::resume() = power::View{};
+  noir::tv_drive() = v.drive;
+  switch (v.screen) {
+    case noir::S_TV: case noir::S_LIGHTS: case noir::S_SCENES: case noir::S_MOUSE: case noir::S_KEYS:
+      noir::show_screen(v.screen);
+      break;
+    case noir::S_TVNOW:
+      if (v.tv >= -1 && v.tv < (int) noir::tv_apps().size()) Tv::drive(v.tv);
+      break;
+    case noir::S_MUSIC:
+      action(noir::MUSIC);
+      break;
+    default:
+      break;
+  }
+}
 inline void build(lv_obj_t *home, const noir::Fonts &f, const Images &b) {
   noir::ImageSet bl;
   bl.wall = b.wall->get_lv_image_dsc();
@@ -112,6 +132,7 @@ inline void build(lv_obj_t *home, const noir::Fonts &f, const Images &b) {
   noir::tv_status("", "");
   noir::show_page(true);
   noir::show_screen(noir::S_HOME);
+  resume_view();
   noir::airco::show();
   fetch_config();
 }

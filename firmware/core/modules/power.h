@@ -35,9 +35,14 @@ struct Pins { int vsw{-1}, vsw_off{1}, backlight{-1}, backlight_off{1}, wake{-1}
 RTC_DATA_ATTR static uint8_t key_wake_off = 0;
 RTC_DATA_ATTR static uint64_t slept_at_us = 0;
 RTC_DATA_ATTR static uint8_t idle_ch = 0;   // != 0: the last sleep was an idle sleep, on this ESP-NOW channel
+RTC_DATA_ATTR static int8_t idle_view[3] = {-1, -1, 1};   // where you were before the idle sleep: screen, TV source, D-pad on the TV
 inline Pins &pins() { static Pins p; return p; }
 // After a key woke it from an idle sleep: start with Wi-Fi off on this channel (modules/link.h); 0 = normal start
 inline uint8_t &quiet_ch() { static uint8_t c = 0; return c; }
+// After an idle sleep: the screen to come back on (-1 = Home), the TV source it drove and who the D-pad drove there
+struct View { int screen{-1}, tv{-1}; bool drive{true}; };
+inline View &resume() { static View v; return v; }
+inline void remember(int screen, int tv, bool drive) { idle_view[0] = (int8_t) screen; idle_view[1] = (int8_t) tv; idle_view[2] = drive ? 1 : 0; }
 // The board's panel off command (display controller in sleep), used before an idle sleep
 inline std::function<void()> &panel_sleep() { static std::function<void()> f; return f; }
 // before an idle sleep: clear the accelerometer's latched "moved" (its INT1 line goes high again), so the next pick-up wakes it
@@ -154,6 +159,7 @@ inline void early(Bus *bus, uint8_t addr, int vsw, int vsw_off, int backlight, i
     const bool picked_up = cause == ESP_SLEEP_WAKEUP_EXT1 && motion >= 0 &&
                            (esp_sleep_get_ext1_wakeup_status() & (1ULL << motion)) != 0;
     if (cause == ESP_SLEEP_WAKEUP_EXT0 || picked_up) quiet_ch() = idle_ch;
+    resume() = View{idle_view[0], idle_view[1], idle_view[2] != 0};   // back where you were, not on Home
     idle_ch = 0;
     return;
   }

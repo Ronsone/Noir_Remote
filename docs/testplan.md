@@ -167,3 +167,16 @@ nog niet getest.**
 | 8.40 | Builder > TV > IPTV | Geen knop ZIP uploaden meer; zonder koppeling alleen het koppelen van TiviBro | |
 | 8.41 | Remote 0.8.7: bron TiviBro | Favorieten als tegels met alleen het logo, 3 naast elkaar; zonder logo: de naam in de tegel | |
 | 8.42 | D-pad op de tegels | Omhoog/omlaag = een rij, links/rechts = een tegel; OK zapt; streepje onder de zender die aan staat | |
+
+## 9. TV-tegel, terug na slapen, eigen plaatjes (remote 0.8.8)
+
+| # | Stap | Verwacht | OK |
+|---|------|----------|----|
+| 9.1 | Tv uit, tik de TV-tegel | Tv gaat aan, het scherm met de bronnen (PS5, Switch, TiviBro …) staat open | |
+| 9.2 | D-pad, OK en Terug op dat scherm | Bedienen de tv (niet de ring op de remote) | |
+| 9.3 | Houd toets 45 vast en laat los | Melding "Bedient remote"; nu kiest de D-pad een bron op de remote; nog eens = "Bedient tv" | |
+| 9.4 | Eén keer kort op 45 | Nog steeds het muisscherm | |
+| 9.5 | Home 1x / 2x snel op het bronnenscherm | 1x = Home van de tv, 2x = Home van de remote | |
+| 9.6 | Eco: laat de remote op het bronnen- of TiviBro-scherm liggen tot hij slaapt (2 min), druk een toets | Hij komt terug op hetzelfde scherm, niet op Home; ook "Bedient tv/remote" is onthouden | |
+| 9.7 | Eco, eigen tegelplaatjes en achtergrond: laat hem slapen, maak wakker (wifi blijft uit) | Na een paar seconden zijn je eigen plaatjes er weer, zonder opnieuw synchroniseren in HA | |
+| 9.8 | Uit de dock halen, aan/uit-knop (volle herstart) | Begint gewoon op Home | |
