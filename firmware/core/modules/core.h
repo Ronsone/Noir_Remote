@@ -8,6 +8,7 @@
 #include <map>
 #include <string>
 #include <vector>
+#include "../nec_hold.h"   // a held key as NEC repeat codes (shared with the dock)
 #include "driver/gpio.h"
 #include "nvs.h"
 #include "nvs_flash.h"
@@ -183,8 +184,7 @@ inline void ir_nec(int address, int cmd, int repeats = 0) {
 }
 inline void ir_raw(const std::vector<int32_t> &timings, uint32_t carrier);
 // A held key (e.g. OK held = "options" in TiviBro): the NEC frame and then NEC repeat codes every 108 ms, as a real remote
-// sends while a key is down - the TV sees one long press, not many presses. About 1.2 s. Through the dock: the frame
-// a few times more (the dock knows no repeat codes).
+// sends while a key is down - the TV sees one long press, not many presses (core/nec_hold.h). About 1.2 s.
 inline void ir_nec_hold(int address, int cmd) {
   if (address < 0 || cmd < 0) return;
   const DockLink &dk = dock();
@@ -193,23 +193,8 @@ inline void ir_nec_hold(int address, int cmd) {
 #else
   const bool by_dock = !dk.svc.empty();
 #endif
-  if (by_dock) { dock_nec(address, cmd, 8); return; }
-  std::vector<int32_t> t{9000, -4500};
-  const uint32_t bits = (uint32_t) (address & 0xFF) | (uint32_t) (~address & 0xFF) << 8 | (uint32_t) (cmd & 0xFF) << 16 | (uint32_t) (~cmd & 0xFF) << 24;
-  int32_t len = 13500;
-  for (int i = 0; i < 32; i++) {
-    const int32_t sp = (bits >> i) & 1 ? 1690 : 560;
-    t.push_back(560); t.push_back(-sp);
-    len += 560 + sp;
-  }
-  t.push_back(560);
-  len += 560;
-  t.push_back(-(108000 - len));
-  for (int r = 0; r < 10; r++) {   // repeat code: 9 ms mark, 2.25 ms space, 560 us mark, the rest of the 108 ms quiet
-    t.push_back(9000); t.push_back(-2250); t.push_back(560);
-    t.push_back(r < 9 ? -(108000 - 11810) : -1000);
-  }
-  ir_raw(t, 38000);
+  if (by_dock) { dock_nec(address, cmd, noirnec::HOLD); return; }   // the dock sends the same repeat codes (dock 0.3.1)
+  ir_raw(noirnec::hold_timings(address, cmd), 38000);
 }
 // Raw timings (us, + = mark, - = space) at a carrier, e.g. airco frames that carry the whole state
 inline void ir_raw(const std::vector<int32_t> &timings, uint32_t carrier = 38000) {
