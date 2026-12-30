@@ -1018,10 +1018,13 @@ inline void item_tile(lv_obj_t *body, JsonObjectConst it, int index, const Fonts
     else info_slot(b, e, [e, title, pw, ph, f](lv_obj_t *o) { value_tile(o, e, title.c_str(), pw, ph, f); });
     return;
   }
-  const void *art = pics::on() ? pics::get(it["img"] | "", sc(pw), sc(ph)) : nullptr;   // skin Custom: your tile picture
+  // skin Custom: your tile picture, whole and as big as fits above the name (Home Assistant scales it, on black)
+  const int art_h = *label_t && ph >= 46 ? ph - 24 : ph;
+  const void *art = pics::on() ? pics::get(it["img"] | "", sc(pw), sc(art_h)) : nullptr;
   if (art != nullptr) {
     lv_obj_t *b = btn(body, px, py, pw, ph, ITEM + index);
     lv_obj_set_style_clip_corner(b, true, 0);
+    lv_obj_set_style_bg_color(b, lv_color_hex(0x000000), 0);
     lv_obj_t *im = lv_image_create(b);
     lv_image_set_src(im, art);
     lv_obj_set_pos(im, 0, 0);
@@ -2462,7 +2465,7 @@ inline void tvnow_fill() {
   const int vh = lay().hd >= 400 ? 140 : 92;   // the picture: big, but leave room for the buttons
   const void *art = a != nullptr && pics::on() ? pics::get(a->img, sc(W), sc(vh)) : nullptr;
   if (art != nullptr) {
-    lv_obj_t *box = detail(body, 0, 22, W, vh, SURF2, 255, 16);
+    lv_obj_t *box = detail(body, 0, 22, W, vh, 0x000000, 255, 16);   // the picture comes whole on black
     lv_obj_set_style_clip_corner(box, true, 0);
     lv_obj_t *im = lv_image_create(box);
     lv_image_set_src(im, art);
@@ -2535,10 +2538,12 @@ inline void tv_build(lv_obj_t *layer_obj, const Fonts &f, const ImageSet &bl) {
   for (size_t i = 0; i < apps.size() && i < 8; i++) {
     const int x = (i % n) * (cw + COL_GAP), y = 60 + (i / n) * 80;
     lv_obj_t *b = btn(body, x, y, cw, 76, TV_APP + (int) i);
-    if (const void *art = pics::on() ? pics::get(apps[i].img, sc(cw), sc(76)) : nullptr) {   // skin Custom: your picture
+    if (const void *art = pics::on() ? pics::get(apps[i].img, sc(cw), sc(52)) : nullptr) {   // skin Custom: your picture, whole above the name
       lv_obj_set_style_clip_corner(b, true, 0);
+      lv_obj_set_style_bg_color(b, lv_color_hex(0x000000), 0);
       lv_obj_t *im = lv_image_create(b);
       lv_image_set_src(im, art);
+      lv_obj_set_pos(im, 0, 0);
       lv_obj_remove_flag(im, LV_OBJ_FLAG_CLICKABLE);
       lv_obj_t *strip = detail(b, 0, 52, cw, 24, 0x000000, 150, 0);
       label(strip, apps[i].name.c_str(), 8, 4, cw - 16, f.f12, 0xF2F3F5);

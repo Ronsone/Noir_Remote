@@ -552,7 +552,7 @@ class NoirBuilder extends HTMLElement {
       }
       if (p.q) return `<span class="${cls}" data-a="pick" data-drag="tiles" data-i="${i}" style="${box};align-items:center;justify-content:center;padding:0" title="${esc(t.label)}"><ha-icon icon="${esc(haIcon(t.icon))}"></ha-icon></span>`;   // a quarter: the icon only
       const art = this._thumb(t.img);
-      if (art) return `<span class="nvk big ${sel === i ? "sel" : ""}" data-a="pick" data-drag="tiles" data-i="${i}" style="left:${p.x}px;top:${top + p.y}px;width:${p.w}px;height:${p.h}px;background:url(${art}) center/cover;justify-content:flex-end;padding:0;overflow:hidden"><b style="background:rgba(0,0,0,.55);width:100%;padding:3px 8px;box-sizing:border-box">${esc(t.label)}</b></span>`;
+      if (art) return `<span class="nvk big ${sel === i ? "sel" : ""}" data-a="pick" data-drag="tiles" data-i="${i}" style="left:${p.x}px;top:${top + p.y}px;width:${p.w}px;height:${p.h}px;background:#000;justify-content:flex-end;padding:0;overflow:hidden"><i style="position:absolute;left:0;top:0;right:0;bottom:${t.label ? 24 : 0}px;background:url(${art}) center/contain no-repeat"></i><b style="position:relative;background:rgba(0,0,0,.55);width:100%;padding:3px 8px;box-sizing:border-box">${esc(t.label)}</b></span>`;
       return `<span class="nvk big ${sel === i ? "sel" : ""}" data-a="pick" data-drag="tiles" data-i="${i}" style="left:${p.x}px;top:${top + p.y}px;width:${p.w}px;height:${p.h}px"><ha-icon icon="${esc(haIcon(t.icon))}"></ha-icon>${live ? `<b style="font-size:18px">${esc(live)}</b>` : ""}<b>${esc(t.label)}</b></span>`;
     }).join("");
     const head = g.big && list.some((t) => t.opens === "clock") ? ""   // a clock tile: no header at all (like the wall panel)
@@ -617,8 +617,8 @@ class NoirBuilder extends HTMLElement {
     const tv = this.s.model.tv, at = `data-l="tv" data-i="0"`, st = this._hass?.states || {};
     const apps = tv.apps || [];
     // preview: same grid as the remote (2 columns, logo + name)
-    const tiles = apps.slice(0, 6).map((a, n) => this._thumb(a.img)   // your own picture: fills the tile, name on a strip (like the remote)
-      ? `<span class="nvk big" style="left:${(n % 2) * 112}px;top:${52 + Math.floor(n / 2) * 80}px;width:104px;height:76px;background:url(${this._thumb(a.img)}) center/cover;justify-content:flex-end;padding:0;overflow:hidden"><b style="font-size:12px;background:rgba(0,0,0,.55);width:100%;padding:3px 8px;box-sizing:border-box">${esc(a.name)}</b></span>`
+    const tiles = apps.slice(0, 6).map((a, n) => this._thumb(a.img)   // your own picture: whole above the name, on black (like the remote)
+      ? `<span class="nvk big" style="left:${(n % 2) * 112}px;top:${52 + Math.floor(n / 2) * 80}px;width:104px;height:76px;background:#000;justify-content:flex-end;padding:0;overflow:hidden"><i style="position:absolute;left:0;top:0;right:0;bottom:24px;background:url(${this._thumb(a.img)}) center/contain no-repeat"></i><b style="position:relative;font-size:12px;background:rgba(0,0,0,.55);width:100%;padding:3px 8px;box-sizing:border-box">${esc(a.name)}</b></span>`
       : `<span class="nvk big" style="left:${(n % 2) * 112}px;top:${52 + Math.floor(n / 2) * 80}px;width:104px;height:76px;align-items:center;justify-content:flex-end;gap:4px">
       ${a.logo ? `<img src="${LOGO_URL(esc(a.logo))}" width="34" height="34" style="margin-bottom:auto;margin-top:6px">` : ""}<b style="font-size:12px;color:#bfc2c9">${esc(a.name)}</b></span>`).join("")
       || `<small class="nvs" style="top:80px">${L("No sources yet")}</small>`;

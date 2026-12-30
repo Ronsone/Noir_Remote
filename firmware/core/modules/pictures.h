@@ -90,7 +90,8 @@ struct Pictures : Module {
       if (job.task == nullptr) return;
     }
     cur = w;
-    job.url = "http://" + app().host + "/api/noir_remote/img?k=" + app().key + "&id=" + w.id + "&w=" + std::to_string(w.w) + "&h=" + std::to_string(w.h);
+    job.url = "http://" + app().host + "/api/noir_remote/img?k=" + app().key + "&id=" + w.id + "&w=" + std::to_string(w.w) + "&h=" + std::to_string(w.h) +
+              (w.quiet || w.id == noir::pics::bg() ? "" : "&fit=whole");   // your icons: whole, as big as fits (the background fills)
     job.want = (size_t) w.w * w.h * 2;
     job.busy = true;
     job.done = false;

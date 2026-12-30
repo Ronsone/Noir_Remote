@@ -180,3 +180,5 @@ nog niet getest.**
 | 9.6 | Eco: laat de remote op het bronnen- of TiviBro-scherm liggen tot hij slaapt (2 min), druk een toets | Hij komt terug op hetzelfde scherm, niet op Home; ook "Bedient tv/remote" is onthouden | |
 | 9.7 | Eco, eigen tegelplaatjes en achtergrond: laat hem slapen, maak wakker (wifi blijft uit) | Na een paar seconden zijn je eigen plaatjes er weer, zonder opnieuw synchroniseren in HA | |
 | 9.8 | Uit de dock halen, aan/uit-knop (volle herstart) | Begint gewoon op Home | |
+| 9.9 | App 0.11.54: tegel- of bronplaatje met een breed logo | Het hele logo zichtbaar boven de naam, op zwart; niets afgesneden. Achtergrond vult nog steeds het hele scherm | |
+| 9.10 | Builder-voorbeeld van die tegel | Ziet er net zo uit als op de remote | |
