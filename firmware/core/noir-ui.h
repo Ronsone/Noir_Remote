@@ -121,7 +121,7 @@ enum Action : int { BACK = 1, HOME = 100, TV = 101, AUDIO = 102, LIGHTS = 103, S
                    MEDIA_BTN = 5200 /* 5200 + tile*3 + 0 previous, 1 play/pause, 2 next (Now playing tiles) */,
                    VACUUM = 115, VAC_START = 116, VAC_DOCK = 117, VAC_LOCATE = 118, VAC_SET = 4720 /* 4720-4722: mode, suction, mop */,
                    VAC_ROOM = 4700 /* 4700+i: room i of the vacuum */,
-                   SET_WIFI = 131, SET_FULL = 132, SET_ECO = 133, DIM_DONE = 128,
+                   SET_WIFI = 131, SET_FULL = 132, SET_ECO = 133, SET_IR_REMOTE = 134, SET_IR_DOCK = 135, DIM_DONE = 128,
                    AIRCO_POWER = 140, AIRCO_MIN = 141, AIRCO_PLUS = 142, AIRCO_FAN = 143, AIRCO_SWING = 144, AIRCO_UNIT = 147, KEYTEST = 160, TEST_RESET = 161, SCENE_ALL_OFF = 170,
                    AUDIO_NOW = 107 /* tap "now playing": the music screen */, AUDIO_POWER = 189,
                    CAL_PREV = 190, CAL_NEXT = 191, CAL_TODAY = 192, CAL_WEEK = 193, CAL_MONTH = 194, CAL_CLOSE = 195,
@@ -144,6 +144,7 @@ struct Fonts { const lv_font_t *f12{nullptr}, *f14{nullptr}, *f16{nullptr}, *ico
 struct TvExtra { std::string label, entity; };   // a button of its own for this source (e.g. PS5 on/off)
 struct TvApp { std::string name, source, logo, img; std::vector<TvExtra> extra; };   // img: your own picture (NOIR Builder), else the logo
 inline int &tv_now() { static int i = -1; return i; }   // the source the TV screen drives (-1 = none)
+inline int &ir_via() { static int v = -1; return v; }   // TV infrared: 0 the remote, 1 the dock, -1 no choice (no dock / no own infrared)
 inline bool &tv_drive() { static bool b = true; return b; }   // the sources screen: the D-pad drives the TV (hold 45: the remote)
 inline std::vector<TvApp> &tv_apps() { static std::vector<TvApp> a; return a; }
 inline std::map<std::string, const void *> &logos() { static std::map<std::string, const void *> m; return m; }
@@ -262,7 +263,7 @@ inline const char *tr(const char *nl) {
   if (!texts().empty()) { auto it = texts().find(nl); if (it != texts().end()) return it->second.c_str(); }
   static const char *const T[][2] = {
     {"Terug", "Back"}, {"Thuis", "Home"}, {"Verlichting", "Lights"}, {"Sc\xC3\xA8nes", "Scenes"}, {"Alles uit", "All off"},
-    {"Instellingen", "Settings"}, {"Skin", "Skin"}, {"Modus", "Mode"}, {"Wi-Fi herstellen", "Restore Wi-Fi"},
+    {"Instellingen", "Settings"}, {"TV-infrarood", "TV infrared"}, {"TV-infrarood: Dock", "TV infrared: Dock"}, {"TV-infrarood: Remote", "TV infrared: Remote"}, {"Skin", "Skin"}, {"Modus", "Mode"}, {"Wi-Fi herstellen", "Restore Wi-Fi"},
     {"Kies je bronnen in de NOIR Builder", "Choose your sources in NOIR Builder"}, {"TV aan", "TV on"}, {"TV uit", "TV off"},
     {"Gedempt", "Muted"}, {"Geluid aan", "Sound on"},
     {"Uit", "Off"}, {"Aan", "On"}, {"Niet bereikbaar", "Unreachable"}, {"Gereed", "Done"},
@@ -3964,7 +3965,7 @@ inline void ip_show(const std::string &ip) {
 }
 inline void settings_build(lv_obj_t *layer_obj, const Fonts &f) {
   // NOIR Remote: only what matters - mode, skin, Wi-Fi
-  lv_obj_t *body = body_make(layer_obj, false);
+  lv_obj_t *body = body_make(layer_obj, ir_via() >= 0);   // with the infrared choice it is longer: it scrolls
   label(body, "Instellingen", 0, 0, 216, f.f20 != nullptr ? f.f20 : f.f16, TEXT);
   label(body, "Modus", 0, 34, 216, f.f12, MUTED);
   auto mode = [&](int x, int actie, const char *name_s, bool is_on) {
@@ -3974,12 +3975,24 @@ inline void settings_build(lv_obj_t *layer_obj, const Fonts &f) {
   };
   mode(0, SET_FULL, "Full", !eco_mode());
   mode(112, SET_ECO, "Eco", eco_mode());
+  int y = 218;
   label(body, "Skin", 0, 104, 216, f.f12, MUTED);
   choice_list_(body, 122, f);
   btn_text_(btn(body, 0, 170, 104, 40, SET_WIFI), "Wi-Fi", f);
   btn_text_(btn(body, 112, 170, 104, 40, KEYTEST), "Knoppentest", f);
   // the device's address on your network (no need to look it up in the router)
-  st().ip_lbl = label(body, "", 0, 218, 216, f.f12, MUTED);
+  if (ir_via() >= 0) {   // who sends the TV's infrared (also in the NOIR Builder > TV); one only - both at once garbles it
+    label(body, "TV-infrarood", 0, 218, 216, f.f12, MUTED);
+    lv_obj_t *r = btn(body, 0, 236, 104, 40, SET_IR_REMOTE);
+    btn_text_(r, "Remote", f);
+    lv_obj_t *d = btn(body, 112, 236, 104, 40, SET_IR_DOCK);
+    btn_text_(d, "Dock", f);
+    lv_obj_t *on = ir_via() == 1 ? d : r;
+    lv_obj_set_style_border_color(on, k(0xBFC2C9), 0);
+    lv_obj_set_style_border_opa(on, 230, 0);
+    y = 284;
+  }
+  st().ip_lbl = label(body, "", 0, y, 216, f.f12, MUTED);
   ip_show(st().ip);
 }
 

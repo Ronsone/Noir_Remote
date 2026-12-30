@@ -137,6 +137,12 @@ inline void dock_configure(JsonObjectConst o) {
 #if defined(USE_ESPNOW)
   if (d.mac_ok) noir_espnow->add_peer(d.mac);   // an existing peer is fine
 #endif
+#ifdef NOIR_HAS_IR
+  const int via = d.svc.empty() ? -1 : d.via == "dock" ? 1 : 0;   // the Settings screen shows the choice with a dock
+#else
+  const int via = -1;   // no infrared of its own: always the dock
+#endif
+  if (via != noir::ir_via()) { noir::ir_via() = via; if (app().built) noir::rebuild_all(); }
   if (!d.svc.empty() && d.via != "remote") ESP_LOGI("noir", "TV infrared via the dock (%s, %s)", d.via.c_str(), d.mac_ok ? "ESP-NOW" : "Home Assistant");
 }
 inline void dock_by_ha(int address, int cmd, int repeats) {

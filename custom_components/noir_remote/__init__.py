@@ -441,6 +441,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
 
     hass.services.async_register(DOMAIN, "set_mode", set_mode, schema=vol.Schema({vol.Required("mode"): vol.In(["full", "eco"])}))
 
+    async def set_ir_via(call) -> None:   # the remote's settings screen: who sends the TV's infrared
+        cur: NoirData = hass.data[DOMAIN]
+        tv = {**cur.model.get("tv", {}), "ir_via": "dock" if call.data.get("via") == "dock" else "remote"}
+        await cur.save({**cur.model, "tv": tv})
+
+    hass.services.async_register(DOMAIN, "set_ir_via", set_ir_via, schema=vol.Schema({vol.Required("via"): vol.In(["remote", "dock"])}))
+
     async def mouse(call) -> None:   # the remote's touchpad screen -> the TV's cursor (pointer.py)
         cur: NoirData = hass.data[DOMAIN]
         d = call.data
