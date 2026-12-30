@@ -205,3 +205,19 @@ sensor:
     humidity:
       name: "Humidity"
       accuracy_decimals: 0
+  # Free fast (internal) memory and its largest piece: a secure download (the online update) needs a large piece;
+  # with voice running it failed to start (HTTP code -1). Diagnostic - shows whether that is the cause.
+  - platform: template
+    name: "Free internal memory"
+    unit_of_measurement: kB
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: 60s
+    lambda: 'return heap_caps_get_free_size(MALLOC_CAP_INTERNAL) / 1024.0f;'
+  - platform: template
+    name: "Largest internal block"
+    unit_of_measurement: kB
+    accuracy_decimals: 0
+    entity_category: diagnostic
+    update_interval: 60s
+    lambda: 'return heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL) / 1024.0f;'
