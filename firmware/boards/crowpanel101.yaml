@@ -191,3 +191,17 @@ media_player:
             media_player.is_idle: noir_media
           then:
             - switch.turn_off: speaker_amp
+
+# SHT41 temperature / humidity on the touch bus (SDA GPIO45, SCL GPIO46, address 0x44; the touch controller has
+# another address). Not connected: ESPHome logs it once and the two sensors stay unknown - the panel works as before.
+sensor:
+  - platform: sht4x
+    i2c_id: touch_bus
+    address: 0x44
+    update_interval: 60s
+    temperature:
+      name: "Temperature"
+      accuracy_decimals: 1
+    humidity:
+      name: "Humidity"
+      accuracy_decimals: 0
