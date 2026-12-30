@@ -241,8 +241,10 @@ inline void tick(bool charging) {
   if (!w->is_disabled() && w->is_connected() && now - s.wifi_on_at > WIFI_MIN_MS) wifi_set_(false);
   // nobody uses it: sleep until a key (Wi-Fi off, the dock answers, nothing on its way)
   if (w->is_disabled() && idle_ms() > IDLE_MS && !screen_on() && out().q.empty() &&
-      (int32_t) (now - s.busy_until) > 0 && power::state().sleep_at == 0)
+      (int32_t) (now - s.busy_until) > 0 && power::state().sleep_at == 0) {
+    power::remember(noir::st().cur_screen, noir::tv_now(), noir::tv_drive());
     power::sleep_idle(noir_espnow->get_wifi_channel());
+  }
 }
 
 // every 20 ms (main loop): the queued packets go out

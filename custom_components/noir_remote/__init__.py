@@ -187,7 +187,8 @@ class ImageView(HomeAssistantView):
         except ValueError:
             return web.Response(status=400)
         pid = request.query.get("id", "")
-        data = (await noir_images.rgb565(hass, pid, w, h) or await noir_iptv.rgb565(hass, pid, w, h)
+        whole = request.query.get("fit") == "whole"   # an icon on a tile: the whole picture, not cropped
+        data = (await noir_images.rgb565(hass, pid, w, h, whole) or await noir_iptv.rgb565(hass, pid, w, h)
                 or await noir_music.rgb565(hass, pid, w, h))   # yours, a channel logo, or music art
         if data is None:
             return web.Response(status=404)

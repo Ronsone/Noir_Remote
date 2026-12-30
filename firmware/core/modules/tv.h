@@ -32,7 +32,8 @@ struct Tv : Module {
   static bool repeats(int k) { return arrow(k) || k == 33 || k == 43; }   // hold = repeat (arrows, volume)
   static bool nav(int k) { return arrow(k) || k == 34 || k == 31 || k == 13 || k == 3; }   // remote navigation elsewhere
   static bool on_screen() { return noir::st().cur_screen == noir::S_TVNOW; }   // driving a source: the D-pad goes to the TV
-  static bool on_list() { return noir::st().cur_screen == noir::S_TV; }        // the sources: the D-pad picks one (module Nav)
+  static bool on_list() { return noir::st().cur_screen == noir::S_TV && !noir::tv_drive(); }   // the sources, "Bedient remote": module Nav picks one
+  static bool driving() { return on_screen() || (noir::st().cur_screen == noir::S_TV && noir::tv_drive()); }   // the D-pad goes to the TV
   static const std::string &entity() { return noir::tv::entity_ref(); }
   static bool on_iptv() {   // the TV screen drives a source that has a channel list
     const auto &apps = noir::tv_apps();
@@ -282,9 +283,10 @@ struct Tv : Module {
       return true;
     }
     if (a == noir::IPTV_LISTS) { lists_view(noir::iptv::d().view == noir::iptv::MINE ? noir::iptv::LISTS : noir::iptv::MINE); return true; }
-    if (a == noir::TV) {   // straight to driving the TV: the D-pad works at once (the sources: "Bronnen" / hold Back)
-      drive(noir::tv_aan() ? playing() : -1);   // a known source: its screen; otherwise the TV itself
+    if (a == noir::TV) {   // the TV on, the sources on screen - and the D-pad drives the TV at once (hold 45: the remote)
       if (!noir::tv_aan()) power_on();
+      noir::tv_drive() = true;
+      noir::show_screen(noir::S_TV);
       return true;
     }
     if (a == noir::BACK && on_screen()) { noir::show_screen(noir::S_TV); return true; }   // "Bronnen": back to the sources
@@ -309,7 +311,7 @@ struct Tv : Module {
     if ((k == 42 || k == 22) && !noir::iptv::d().tv && (on_iptv() || iptv_playing())) { zap_step(k == 42 ? 1 : -1); return true; }   // CH+ / CH-: your list
     if (k == 102) { action(noir::TV_POWER); return true; }   // power key
     if (k == 41) {   // Home key on the TV screen: the TV's Home at once; again within 0.5 s = NOIR Home (elsewhere: module Home)
-      if (!on_screen()) return false;
+      if (!driving()) return false;
       const uint32_t t = millis();
       if (home_at != 0 && (int32_t) (t - home_at) < 0) { home_at = 0; noirapp::action(noir::HOME); return true; }
       home_at = t + 500;
@@ -318,7 +320,7 @@ struct Tv : Module {
     }
     const int c = code(k);
     if (c < 0) return false;
-    if (!on_screen() && nav(k)) return false;   // outside the TV screen these navigate the remote
+    if (!driving() && nav(k)) return false;   // outside the TV screens (or "Bedient remote") these navigate the remote
     ir.send(c);                                  // the rest (media, channel, colour, volume) reaches the TV everywhere
     if (repeats(k)) { held = k; held_next = millis() + 450; }
     return true;

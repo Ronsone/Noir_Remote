@@ -4,6 +4,7 @@
 // NOIR Remote passes both to the TV. Only when the TV can show a cursor (config tv.mouse, LG webOS for now).
 //  - Opens from a Home tile (fn "mouse"), the mouse button on the TV screen, or key 45:
 //    once = the mouse, twice quickly = switch between mouse and keyboard.
+//    Held on the sources screen or the IPTV list: switch who the D-pad drives (see hold()).
 //  - Mouse screen: the D-pad moves in small steps, OK clicks.
 //  - Keyboard screen: up/down turn the letter wheel (hold = faster and faster), OK types, left = delete, right = space.
 namespace noirapp {
@@ -17,6 +18,13 @@ struct Mouse : Module {
   const char *name() const override { return "mouse"; }
   static bool on_mouse() { return noir::st().cur_screen == noir::S_MOUSE; }
   static bool on_keys() { return noir::st().cur_screen == noir::S_KEYS; }
+  // key 45 held: who the D-pad drives - on the sources screen the TV or the remote, on the IPTV list the list or TiviBro
+  static bool hold_here() { return noir::iptv::here() || noir::st().cur_screen == noir::S_TV; }
+  static void hold() {
+    if (noir::st().cur_screen != noir::S_TV) { noir::iptv::drive_tv(!noir::iptv::d().tv); return; }
+    noir::tv_drive() = !noir::tv_drive();
+    noir::toast(noir::tv_drive() ? noir::tr("Bedient tv") : noir::tr("Bedient remote"), 1500);
+  }
   static bool dpad(int k) { return k == 14 || k == 35 || k == 15 || k == 32 || k == 34; }
 
   void configure(JsonObjectConst cfg) override {
@@ -41,9 +49,9 @@ struct Mouse : Module {
   }
   bool key(int k, bool pressed) override {
     if (k == 45) {
-      if (!pressed) {   // released: held past the wait on the IPTV list = switch the D-pad between the list and TiviBro
+      if (!pressed) {   // released: held past the wait on the sources / the IPTV list = switch who the D-pad drives
         down45 = false;
-        if (k45_at != 0 && (int32_t) (millis() - k45_at) >= 0 && noir::iptv::here()) { k45_at = 0; noir::iptv::drive_tv(!noir::iptv::d().tv); }
+        if (k45_at != 0 && (int32_t) (millis() - k45_at) >= 0 && hold_here()) { k45_at = 0; hold(); }
         return true;
       }
       down45 = true;
@@ -75,7 +83,7 @@ struct Mouse : Module {
     }
   }
   void tick(uint32_t now) override {
-    if (k45_at != 0 && (int32_t) (now - k45_at) >= 0 && !(down45 && noir::iptv::here())) { k45_at = 0; if (!on_mouse()) open(noir::S_MOUSE); }
+    if (k45_at != 0 && (int32_t) (now - k45_at) >= 0 && !(down45 && hold_here())) { k45_at = 0; if (!on_mouse()) open(noir::S_MOUSE); }
     if (held == 0) return;
     if (!on_keys()) { held = 0; return; }
     if ((int32_t) (now - held_next) < 0) return;

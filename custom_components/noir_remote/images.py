@@ -63,8 +63,8 @@ def _open(hass: HomeAssistant, pid: str) -> Image.Image | None:
     return Image.open(p).convert("RGB") if p.exists() else None
 
 
-def _rgb565(hass: HomeAssistant, pid: str, w: int, h: int) -> bytes | None:
-    key = (pid, w, h)
+def _rgb565(hass: HomeAssistant, pid: str, w: int, h: int, whole: bool = False) -> bytes | None:
+    key = (pid, w, h, whole)
     if key in _cache:
         return _cache[key]
     img = _open(hass, pid)
@@ -72,13 +72,25 @@ def _rgb565(hass: HomeAssistant, pid: str, w: int, h: int) -> bytes | None:
         return None
     if len(_cache) > 64:
         _cache.clear()
-    _cache[key] = to_rgb565(img, w, h)
+    _cache[key] = to_rgb565(img, w, h, whole)
     return _cache[key]
 
 
-def to_rgb565(img: Image.Image, w: int, h: int) -> bytes:
-    """Fill w x h (crop what sticks out) and give raw RGB565, little endian - what the device draws as it is."""
-    img = ImageOps.fit(img.convert("RGB"), (w, h), Image.Resampling.LANCZOS)
+def to_rgb565(img: Image.Image, w: int, h: int, whole: bool = False) -> bytes:
+    """Raw RGB565, little endian, exactly w x h - what the device draws as it is.
+
+    whole=False: fill w x h, crop what sticks out (a background). whole=True: the whole picture as big as fits, centred
+    on black (an icon or logo on a tile: nothing cut off, the right size whatever was uploaded).
+    """
+    img = img.convert("RGB")
+    if whole:
+        f = min(w / img.width, h / img.height)
+        sw, sh = max(1, round(img.width * f)), max(1, round(img.height * f))
+        canvas = Image.new("RGB", (w, h), (0, 0, 0))
+        canvas.paste(img.resize((sw, sh), Image.Resampling.LANCZOS), ((w - sw) // 2, (h - sh) // 2))
+        img = canvas
+    else:
+        img = ImageOps.fit(img, (w, h), Image.Resampling.LANCZOS)
     px = img.tobytes()
     out = bytearray(w * h * 2)
     for i in range(w * h):
@@ -89,10 +101,10 @@ def to_rgb565(img: Image.Image, w: int, h: int) -> bytes:
     return bytes(out)
 
 
-async def rgb565(hass: HomeAssistant, pid: str, w: int, h: int) -> bytes | None:
+async def rgb565(hass: HomeAssistant, pid: str, w: int, h: int, whole: bool = False) -> bytes | None:
     if not (8 <= w <= 2048 and 8 <= h <= 2048):
         return None
-    return await hass.async_add_executor_job(_rgb565, hass, pid, w, h)
+    return await hass.async_add_executor_job(_rgb565, hass, pid, w, h, whole)
 
 
 def _thumb(hass: HomeAssistant, pid: str) -> str:

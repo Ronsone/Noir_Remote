@@ -90,7 +90,8 @@ struct Pictures : Module {
       if (job.task == nullptr) return;
     }
     cur = w;
-    job.url = "http://" + app().host + "/api/noir_remote/img?k=" + app().key + "&id=" + w.id + "&w=" + std::to_string(w.w) + "&h=" + std::to_string(w.h);
+    job.url = "http://" + app().host + "/api/noir_remote/img?k=" + app().key + "&id=" + w.id + "&w=" + std::to_string(w.w) + "&h=" + std::to_string(w.h) +
+              (w.quiet || w.id == noir::pics::bg() ? "" : "&fit=whole");   // your icons: whole, as big as fits (the background fills)
     job.want = (size_t) w.w * w.h * 2;
     job.busy = true;
     job.done = false;
@@ -157,8 +158,11 @@ struct Pictures : Module {
     auto &wants = noir::pics::wants();
     while (!wants.empty() && failed.count(noir::pics::key(wants[0].id, wants[0].w, wants[0].h))) wants.erase(wants.begin());
     if (!wants.empty()) {
-      // through the dock only the small ones (channel logos, music art: a few kB); a background (150 kB) waits for Wi-Fi
-      auto it = api ? wants.begin() : std::find_if(wants.begin(), wants.end(), [](const noir::pics::Want &w) { return w.quiet; });
+      // through the dock (Eco, Wi-Fi off - also after every wake from sleep): everything, the smallest first (logos and
+      // music art, then your tiles, the background last). Waiting for Wi-Fi left your own pictures away after a sleep.
+      auto it = api ? wants.begin() : std::min_element(wants.begin(), wants.end(), [](const noir::pics::Want &a, const noir::pics::Want &b) {
+        return (long) a.w * a.h < (long) b.w * b.h;
+      });
       if (it != wants.end() && !app().host.empty() && !app().key.empty()) start(*it);
       if (it != wants.end() || api) return;
     }
