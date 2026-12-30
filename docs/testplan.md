@@ -182,3 +182,5 @@ nog niet getest.**
 | 9.8 | Uit de dock halen, aan/uit-knop (volle herstart) | Begint gewoon op Home | |
 | 9.9 | App 0.11.54: tegel- of bronplaatje met een breed logo | Het hele logo zichtbaar boven de naam, op zwart; niets afgesneden. Achtergrond vult nog steeds het hele scherm | |
 | 9.10 | Builder-voorbeeld van die tegel | Ziet er net zo uit als op de remote | |
+| 9.11 | Remote 0.8.9, TiviBro op de tv, "Bedient tv": OK kort | Gewoon OK (serie start), zoals eerst | |
+| 9.12 | OK vasthouden (langer dan een halve seconde) | TiviBro opent de opties, de serie start niet. Werkt dit niet: zeg of de tv-IR van de remote of van de dock komt | |

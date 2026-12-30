@@ -19,6 +19,7 @@ struct Tv : Module {
   std::string speaker_source;   // some speakers (KEF LSX II) only wake up by choosing a source
   int held{0};
   uint32_t held_next{0};
+  uint32_t ok_at{0};     // OK down on the TV: held until this time = a long OK (TiviBro: options); released before = OK
   uint32_t home_at{0};   // Home key on the TV screen: a second press before this time = NOIR Home
   std::string iptv_sig;
   int tb_n{-1};           // TiviBro plays Home Assistant reported ("t:"): a new one = a play finished
@@ -307,6 +308,11 @@ struct Tv : Module {
       else { iptv_move(k); held = k; held_next = millis() + 450; }
       return true;
     }
+    if (k == 34 && driving() && code(34) >= 0) {   // OK on the TV: short = OK (on release), held 0.4 s = a long OK
+      if (pressed) ok_at = millis() + 400;
+      else if (ok_at != 0) { ok_at = 0; ir.send(code(34)); }
+      return true;
+    }
     if (!pressed) { held = 0; return false; }
     if ((k == 42 || k == 22) && !noir::iptv::d().tv && (on_iptv() || iptv_playing())) { zap_step(k == 42 ? 1 : -1); return true; }   // CH+ / CH-: your list
     if (k == 102) { action(noir::TV_POWER); return true; }   // power key
@@ -338,6 +344,7 @@ struct Tv : Module {
   }
   void tick(uint32_t now) override {
     noir::speaker_e::repeat_tick(now);
+    if (ok_at != 0 && (int32_t) (now - ok_at) >= 0) { ok_at = 0; ir.hold(code(34)); }   // OK still down: the long press
     if (held != 0 && list_keys()) {   // hold up/down in the channel list: keep moving
       if (arrow(held) && (int32_t) (now - held_next) >= 0) { iptv_move(held); held_next = now + 120; }
       return;
