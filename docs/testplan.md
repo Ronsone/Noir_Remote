@@ -188,3 +188,13 @@ nog niet getest.**
 | 9.14 | Remote 0.8.11, app 0.11.55, met dock: Instellingen op de remote (omlaag scrollen) | "TV-infrarood" met Remote / Dock; de huidige keuze heeft een rand | |
 | 9.15 | Tik Dock (of Remote) | Melding "TV-infrarood: Dock"; de tv-knoppen gaan meteen via die zender; NOIR Builder > TV toont dezelfde keuze | |
 | 9.16 | Zonder dock | Geen keuze TV-infrarood op Instellingen | |
+
+## 10. Temperatuursensor wandpaneel (wand 0.2.14)
+
+| # | Stap | Verwacht | OK |
+|---|------|----------|----|
+| 10.1 | Wand online bijwerken naar 0.2.14 | Update loopt tot het eind; het paneel start gewoon | |
+| 10.2 | Home Assistant > Apparaten > noir-wall | Twee nieuwe sensoren: Temperature en Humidity, met een waarde (elke minuut nieuw) | |
+| 10.3 | Touchscreen | Werkt als voorheen (zelfde bus) | |
+| 10.4 | App 0.11.57: Builder > Updates, wandpaneel bijwerken (Mute staat uit) | Mute gaat vanzelf aan tijdens de update en daarna weer uit; de melding noemt noir-wall, niet "de remote" | |
+| 10.5 | noir-wall > Diagnose | "Free internal memory" en "Largest internal block" met waarden | |

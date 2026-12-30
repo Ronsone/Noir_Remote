@@ -1051,6 +1051,7 @@ class NoirBuilder extends HTMLElement {
     if (!window.confirm(`${dev}: ${L("Install firmware")} ${target}?`)) return;
     this.s.appBusy = true;
     const back = () => this._hass.callWS({ type: "noir_remote/firmware_source", device: dev, version: "" }).catch(() => {});   // its own channel again
+    let unmute = async () => {};
     try {
       say(`${dev}: ${L("Checking…")}`);
       await this._hass.callWS({ type: "noir_remote/firmware_source", device: dev, version: target });
@@ -1060,22 +1061,42 @@ class NoirBuilder extends HTMLElement {
         await this._hass.callService("homeassistant", "update_entity", { entity_id: fe }).catch(() => {});
         await new Promise((r) => setTimeout(r, 3000));
       }
+      unmute = await this._quiet(fe);
       await this._hass.callService("update", "install", { entity_id: fe });
       until = Date.now() + 6 * 60000;
       while (!(st() && st().state !== "unavailable" && this._fwNow(fe) === target)) {
         if (Date.now() > until) throw new Error(L("The remote takes long – NOIR Remote itself was not updated yet. Press Update again when the remote is back."));
         const p = st()?.attributes?.update_percentage ?? st()?.attributes?.in_progress;
-        say(`${dev}: ${L("Updating the remote…")}${typeof p === "number" ? " " + p + "%" : ""} – ${L("keep the remote close to your Wi-Fi.")}`);
+        say(this._updMsg(this._fwDevs().find((x) => x.name === dev) || { name: dev }, p));
         await new Promise((r) => setTimeout(r, 3000));
       }
+      await unmute();
       await back();
       this.s.appBusy = false;
       say(`${dev}: ${L("Installed")} · ${target}`);
     } catch (err) {
+      await unmute();
       await back();
       this.s.appBusy = false;
       say(`${dev}: ${err?.message || err}`, true);
     }
+  }
+  // A device with voice (the wall panel) has a switch Mute: on during its update - the wake word and the assistant use
+  // the same fast memory the secure download needs (the wall panel's download failed with them on, worked muted).
+  // Returns a function that puts it back as it was.
+  async _quiet(fe) {
+    const h = this._hass, ents = h.entities || {}, dev = ents[fe]?.device_id;
+    const mute = dev && Object.keys(ents).find((e) => e.startsWith("switch.") && ents[e].device_id === dev && /mute/i.test(e));
+    if (!mute || h.states[mute]?.state !== "off") return async () => {};
+    await h.callService("switch", "turn_on", { entity_id: mute }).catch(() => {});
+    await new Promise((r) => setTimeout(r, 1500));
+    return async () => { await h.callService("switch", "turn_off", { entity_id: mute }).catch(() => {}); };
+  }
+  // what the message says while a device updates: the remote's own text, or the device's name
+  _updMsg(d, p) {
+    const pct = typeof p === "number" ? " " + p + "%" : "";
+    const remote = !d.dock && (d.caps || []).includes("battery");
+    return remote ? `${L("Updating the remote…")}${pct} – ${L("keep the remote close to your Wi-Fi.")}` : `${d.dock ? L("NOIR Dock") : esc(d.name)}: ${L("Updating…")}${pct}`;
   }
   async _updateAll() {
     const say = (t, err) => { this.s.appMsg = t; this.s.appErr = !!err; this._render(); };
@@ -1097,19 +1118,22 @@ class NoirBuilder extends HTMLElement {
     for (const d of todo) {
       const target = st(d.fe)?.attributes?.latest_version || "";
       const runs = () => { const s = st(d.fe); return !!target && s && s.state !== "unavailable" && (this._fwNow(d.fe) === target || s.attributes?.installed_version === target); };
+      const unmute = await this._quiet(d.fe);
       try { await this._hass.callService("update", "install", { entity_id: d.fe }); }
-      catch (err) { this.s.appBusy = false; say(`${d.name}: ${err?.message || err}`, true); return; }
+      catch (err) { await unmute(); this.s.appBusy = false; say(`${d.name}: ${err?.message || err}`, true); return; }
       const until = Date.now() + 6 * 60000;
       while (!runs()) {
         if (Date.now() > until) {
+          await unmute();
           this.s.appBusy = false;
           say(`${d.name}: ${L("The remote takes long – NOIR Remote itself was not updated yet. Press Update again when the remote is back.")}`, true);
           return;
         }
         const p = st(d.fe)?.attributes?.update_percentage ?? st(d.fe)?.attributes?.in_progress;
-        say(`${todo.length > 1 ? d.name + ": " : ""}${L("Updating the remote…")}${typeof p === "number" ? " " + p + "%" : ""} – ${L("keep the remote close to your Wi-Fi.")}`);
+        say(this._updMsg(d, p));
         await new Promise((r) => setTimeout(r, 3000));
       }
+      await unmute();
     }
     say(L("The remote is up to date."));
     if (app || this._appInfo()?.update) { await this._restart(true); return; }
