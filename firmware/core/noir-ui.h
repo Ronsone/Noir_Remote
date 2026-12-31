@@ -272,7 +272,7 @@ inline const char *tr(const char *nl) {
     {"Eigen sc\xC3\xA8nes: configurator \xE2\x86\x92 NOIR \xE2\x86\x92 Sc\xC3\xA8nes.", "Add scenes in the NOIR Builder."},
     {"Apparaten en apps", "Devices and apps"}, {"Wordt geladen\xE2\x80\xA6", "Loading\xE2\x80\xA6"},
     {"TV aan", "TV on"}, {"TV uit", "TV off"}, {"Volle helderheid", "Full brightness"},
-    {"TV niet bereikbaar", "TV not reachable"}, {"Laden\xE2\x80\xA6", "Loading\xE2\x80\xA6"}, {"Leeg", "Empty"}, {"Meer\xE2\x80\xA6", "More\xE2\x80\xA6"}, {"Geen lijsten - koppel TiviBro in NOIR Builder", "No lists - pair TiviBro in NOIR Builder"}, {"Lijst veranderd", "List changed"}, {"Bedient tv", "Drives the TV"}, {"Thuis 20\xC2\xB0", "Home 20\xC2\xB0"}, {"Eco 18\xC2\xB0", "Eco 18\xC2\xB0"}, {"Uit 7\xC2\xB0", "Off 7\xC2\xB0"}, {"Bedient remote", "Drives the remote"}, {"Zender onbekend", "Unknown channel"}, {"Zappen lukte niet", "Could not switch channel"},
+    {"TV niet bereikbaar", "TV not reachable"}, {"Laden\xE2\x80\xA6", "Loading\xE2\x80\xA6"}, {"Leeg", "Empty"}, {"Meer\xE2\x80\xA6", "More\xE2\x80\xA6"}, {"Geen lijsten - koppel TiviBro in NOIR Builder", "No lists - pair TiviBro in NOIR Builder"}, {"Lijst veranderd", "List changed"}, {"Bedient tv", "Drives the TV"}, {"Ingesteld", "Set"}, {"ingesteld", "set"}, {"Thuis 20\xC2\xB0", "Home 20\xC2\xB0"}, {"Eco 18\xC2\xB0", "Eco 18\xC2\xB0"}, {"Uit 7\xC2\xB0", "Off 7\xC2\xB0"}, {"Bedient remote", "Drives the remote"}, {"Zender onbekend", "Unknown channel"}, {"Zappen lukte niet", "Could not switch channel"},
     {"Ingang", "Input"}, {"Niveau", "Level"}, {"Niets aan het afspelen", "Nothing playing"}, {"MUZIEK", "MUSIC"},
     {"Volumetoetsen op de remote regelen deze speaker.", "The volume keys control this speaker."},
     {"uit", "off"}, {"aan", "on"}, {"niet bereikbaar", "unreachable"},
@@ -3322,9 +3322,14 @@ inline void show() {
   lv_label_set_text(x.title, title().empty() ? tr("Thermostaat") : title().c_str());
   lv_label_set_text(x.status, tr(status(n)));
   lv_obj_set_style_text_color(x.status, k(fx_of(n) == FX_NONE ? MUTED : tint(n)), 0);
+  // big: the room temperature; small: the set one. While you change it (- / + / the ring) the set temperature is
+  // big for a moment, so you see what you choose.
+  const bool adjusting = n.changed != 0 && lv_tick_get() - n.changed < 2500;
+  const bool big_now = n.current > -999 && !adjusting;
+  const float big_v = big_now ? n.current : n.target;
   std::string w = "--", fr = "\xC2\xB0";
-  if (n.target > -999) {
-    const std::string s = num(n.target, halves(n));
+  if (big_v > -999) {
+    const std::string s = num(big_v, big_now ? true : halves(n));
     const size_t p = s.find(sep());
     w = s.substr(0, p);
     if (p != std::string::npos) fr = s.substr(p) + fr;
@@ -3334,7 +3339,14 @@ inline void show() {
   const lv_opa_t opa = n.known && n.state != "off" ? 255 : 110;
   lv_obj_set_style_text_opa(x.whole, opa, 0);
   lv_obj_set_style_text_opa(x.frac, opa, 0);
-  lv_label_set_text(x.now, n.current > -999 ? (std::string(tr("Nu")) + " " + num(n.current, true) + "\xC2\xB0").c_str() : "");
+  if (big_now) lv_label_set_text(x.now, n.target > -999 ? (std::string(tr("Ingesteld")) + " " + num(n.target, halves(n)) + "\xC2\xB0").c_str() : "");
+  else lv_label_set_text(x.now, n.current > -999 ? (std::string(tr("Nu")) + " " + num(n.current, true) + "\xC2\xB0").c_str() : "");
+  if (adjusting) {   // back to the room temperature once you stop
+    static lv_timer_t *back = nullptr;
+    if (back != nullptr) lv_timer_delete(back);
+    back = lv_timer_create([](lv_timer_t *) { back = nullptr; show(); }, 2600, nullptr);
+    lv_timer_set_repeat_count(back, 1);
+  }
   const float span = std::max(0.5f, n.tmax - n.tmin);
   lv_arc_set_value(x.ring, n.target > -999 ? std::max(0, std::min(1000, (int) lroundf((n.target - n.tmin) * 1000 / span))) : 0);
   lv_obj_set_style_arc_color(x.ring, k(tint(n)), LV_PART_INDICATOR);
@@ -3383,7 +3395,9 @@ inline void tile(lv_obj_t *b, const std::string &e, const char *name, int w, int
   const Unit n = it == units().end() ? Unit{} : it->second;
   const Fx x = fx_of(n);
   const char *nm = *name ? name : "Thermostaat";
-  const std::string t = n.target > -999 ? num(n.target, halves(n)) + "\xC2\xB0" : "--";
+  // big: the room temperature (the set one when the thermostat reports none), small: the set temperature
+  const bool cur_big = n.current > -999;
+  const std::string t = cur_big ? num(n.current, true) + "\xC2\xB0" : n.target > -999 ? num(n.target, halves(n)) + "\xC2\xB0" : "--";
   if (h < 60) {   // one row: name and temperature
     lv_obj_t *l = label(b, nm, 14, 0, w - 90, f.f12, TEXT2);
     lv_obj_align(l, LV_ALIGN_LEFT_MID, sc(14), 0);
@@ -3398,7 +3412,7 @@ inline void tile(lv_obj_t *b, const std::string &e, const char *name, int w, int
   const lv_font_t *big = f.f20 != nullptr ? f.f20 : f.f16;
   label(b, t.c_str(), pad, small ? h / 2 - 12 : low ? 28 : 36, w - pad * 2, big, TEXT);
   std::string sub = small ? std::string() : std::string(tr(status(n)));
-  if (n.current > -999) sub += (sub.empty() ? std::string() : std::string(" \xC2\xB7 ")) + tr(small ? "Nu" : "nu") + " " + num(n.current, true) + "\xC2\xB0";
+  if (cur_big && n.target > -999) sub += (sub.empty() ? std::string() : std::string(" \xC2\xB7 ")) + tr(small ? "Ingesteld" : "ingesteld") + " " + num(n.target, halves(n)) + "\xC2\xB0";
   if (!sub.empty()) label(b, sub.c_str(), pad, h - (small || low ? 22 : 28), w - pad * 2, f.f12, x == FX_NONE ? MUTED : tint(n));
   lv_obj_t *badge = detail(b, w - bs - 10, 10, bs, bs, x == FX_FLAME ? 0x3A1C0A : x == FX_SNOW ? 0x102A38 : SURF2, 255, bs / 2);
   lv_obj_set_style_radius(badge, LV_RADIUS_CIRCLE, 0);

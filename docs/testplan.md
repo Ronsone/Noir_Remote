@@ -205,3 +205,4 @@ nog niet getest.**
 | 10.10 | App 0.11.58: Builder > Airco, een airco met bediening "Infrarood: Mitsubishi Heavy" | In HA verschijnt climate "NOIR Airco <naam>"; aan/uit, stand, temperatuur, ventilator en swing vanuit HA gaan via de dock naar de airco | |
 | 10.11 | Remote/wand: airco-tegel op die climate-entiteit zetten | Bediening vanaf remote en wandpaneel gaat via HA en de dock | |
 | 10.12 | Remote 0.8.13 / wand 0.2.16: "Alles uit" (ook na wakker worden uit slaap) | TV gaat uit (via HA als de tv een entiteit heeft), lampen uit, CV naar 7 °C, airco uit | |
+| 10.13 | Thermostaatscherm + tegel | Groot = gemeten kamertemperatuur, klein = "Ingesteld 20,5°"; bij - / + / draaien even de ingestelde groot, na ~2,5 s weer de gemeten | |
