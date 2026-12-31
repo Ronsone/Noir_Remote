@@ -69,6 +69,13 @@ struct Thermostat : Module {
     return false;
   }
 
+  void all_off() override {   // "Alles uit": the heating to 7 degrees (frost guard), every thermostat on Home
+    for (const std::string &e : ents) {
+      ESP_LOGI("noir", "Alles uit: %s -> 7", e.c_str());
+      ha("climate.set_temperature", {{"entity_id", e}, {"temperature", "7.0"}});
+    }
+  }
+
   bool key(int k, bool pressed) override {   // up / down on the thermostat screen
     if (!on_screen() || (k != 14 && k != 35)) return false;
     if (pressed) noir::cv::step(k == 14 ? 1 : -1);

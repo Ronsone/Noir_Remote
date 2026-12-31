@@ -55,9 +55,11 @@ struct Tv : Module {
     }
   }
   void power_off() {
+    // Off through Home Assistant when the TV has an entity: that works whatever the remote thinks the TV does (after
+    // a wake from sleep it does not know yet, and the power toggle was then never sent - "Alles uit" left the TV on)
     if (off >= 0) ir.send(off);
-    else if (power >= 0 && noir::tv_aan()) ir.send(power);
     else if (!entity().empty()) ha("media_player.turn_off", {{"entity_id", entity()}});
+    else if (power >= 0 && noir::tv_aan()) ir.send(power);
     if (!speaker.empty()) ha("media_player.turn_off", {{"entity_id", speaker}});
   }
   static void select(const std::string &source) {
