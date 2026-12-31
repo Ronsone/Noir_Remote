@@ -207,3 +207,8 @@ nog niet getest.**
 | 10.12 | Remote 0.8.13 / wand 0.2.16: "Alles uit" (ook na wakker worden uit slaap) | TV gaat uit (via HA als de tv een entiteit heeft), lampen uit, CV naar 7 °C, airco uit | |
 | 10.13 | Thermostaatscherm + tegel | Groot = gemeten kamertemperatuur, klein = "Ingesteld 20,5°"; bij - / + / draaien even de ingestelde groot, na ~2,5 s weer de gemeten | |
 | 10.14 | Thermostaat (SAT) staat op Uit; op remote/wand temperatuur of Thuis/Eco kiezen | Thermostaat gaat naar Verwarmen met die temperatuur | |
+| 10.15 | Builder > Airco > 2 Slim verwarmen: sensoren kiezen, Aan, Opslaan | sensor.noir_slim_verwarmen toont wat hij doet (bijv. "airco", "buiten venster") | |
+| 10.16 | In het venster, kamer >1° te koud | Airco verwarmt + CV erbij ("airco + CV"); bij <0,3° te koud CV weer 7 | |
+| 10.17 | Thuis op de remote buiten het venster | Vandaag begint het venster nu (status niet meer "buiten venster") | |
+| 10.18 | Uit op de remote in het venster | Airco uit, CV 7, rest van de dag geen venster | |
+| 10.19 | Airco-kaart in HA | Toont de kamertemperatuur van de gekozen kamersensor | |

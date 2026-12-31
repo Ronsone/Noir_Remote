@@ -209,7 +209,21 @@
   "Thermostat": "Thermostat",
   "Quarter": "Viertel",
   "Drag": "Ziehen",
-  "Tap a tile to edit it – drag it onto another to swap them": "Tippe auf eine Kachel, um sie anzupassen – ziehe sie auf eine andere, um sie zu tauschen"
+  "Tap a tile to edit it – drag it onto another to swap them": "Tippe auf eine Kachel, um sie anzupassen – ziehe sie auf eine andere, um sie zu tauschen",
+  "Smart heating": "Intelligentes Heizen",
+  "Per quarter of an hour the cheapest heat: the airco or the central heating. Preheats in the cheapest hour before your window; outside it the heating goes to 7°. Net negative power price: the airco at its limit, also when nobody is home.": "Pro Viertelstunde die günstigste Wärme: Klimaanlage oder Zentralheizung. Vorheizen in der günstigsten Stunde vor deinem Zeitfenster; außerhalb geht die Heizung auf 7°. Netto negativer Strompreis: die Klimaanlage an ihrer Grenze, auch wenn niemand zu Hause ist.",
+  "Now": "Jetzt",
+  "Room temperature": "Raumtemperatur",
+  "Outside temperature": "Außentemperatur",
+  "Power price now (all-in, €/kWh)": "Strompreis jetzt (all-in, €/kWh)",
+  "Gas price (€/m³)": "Gaspreis (€/m³)",
+  "Central heating": "Zentralheizung",
+  "Warm": "Warm",
+  "Cool (summer)": "Kühl (Sommer)",
+  "Workdays from": "Werktags ab",
+  "Weekend from": "Wochenende ab",
+  "Until": "Bis",
+  "Thuis / Eco on the remote: today the window starts now. Uit / All off: no window today. Prices ahead come from EnergyZero (add it in Home Assistant).": "Thuis / Eco auf der Fernbedienung: heute beginnt das Zeitfenster jetzt. Uit / Alles aus: heute kein Zeitfenster. Die Preise im Voraus kommen von EnergyZero (in Home Assistant hinzufügen)."
  },
  "remote": {
   "Terug": "Zurück",

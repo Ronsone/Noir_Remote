@@ -209,7 +209,21 @@
   "Thermostat": "Thermostat",
   "Quarter": "Quart",
   "Drag": "Glisser",
-  "Tap a tile to edit it – drag it onto another to swap them": "Touchez une tuile pour la modifier – faites-la glisser sur une autre pour les échanger"
+  "Tap a tile to edit it – drag it onto another to swap them": "Touchez une tuile pour la modifier – faites-la glisser sur une autre pour les échanger",
+  "Smart heating": "Chauffage intelligent",
+  "Per quarter of an hour the cheapest heat: the airco or the central heating. Preheats in the cheapest hour before your window; outside it the heating goes to 7°. Net negative power price: the airco at its limit, also when nobody is home.": "Chaque quart d'heure la chaleur la moins chère : la clim ou le chauffage central. Préchauffe pendant l'heure la moins chère avant ta plage ; en dehors, le chauffage passe à 7°. Prix de l'électricité net négatif : la clim à sa limite, même si personne n'est là.",
+  "Now": "Maintenant",
+  "Room temperature": "Température de la pièce",
+  "Outside temperature": "Température extérieure",
+  "Power price now (all-in, €/kWh)": "Prix de l'électricité (tout compris, €/kWh)",
+  "Gas price (€/m³)": "Prix du gaz (€/m³)",
+  "Central heating": "Chauffage central",
+  "Warm": "Chaud",
+  "Cool (summer)": "Frais (été)",
+  "Workdays from": "Jours ouvrés dès",
+  "Weekend from": "Week-end dès",
+  "Until": "Jusqu'à",
+  "Thuis / Eco on the remote: today the window starts now. Uit / All off: no window today. Prices ahead come from EnergyZero (add it in Home Assistant).": "Thuis / Eco sur la télécommande : aujourd'hui la plage commence maintenant. Uit / Tout éteindre : pas de plage aujourd'hui. Les prix à venir viennent d'EnergyZero (à ajouter dans Home Assistant)."
  },
  "remote": {
   "Terug": "Retour",

@@ -51,6 +51,8 @@ DEFAULT_MODEL = {
     "audio": {"speaker": "", "sources": [], "music": "", "sub": ""},
     # airco: up to 4 units - control = "climate.x" (Home Assistant) or "ir:mhi" (the remote's infrared, Mitsubishi Heavy)
     "airco": {"units": []},
+    # smart heating / cooling (smart.py): off until switched on in the NOIR Builder (Airco tab)
+    "smart": {"on": False},
     # vacuum: any robot vacuum - name on the screen, select entities for cleaning mode / suction / mop water (optional),
     # rooms [{"name": "Kitchen", "seg": 3} | {"name": "Hall", "entity": "script.hall"}] (up to 8)
     "vacuum": {"entity": "", "name": "", "mode": "", "suction": "", "mop": "", "rooms": []},

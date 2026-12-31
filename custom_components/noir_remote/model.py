@@ -7,6 +7,7 @@ import re
 from .const import AIRCO_IR, BOARDS, DEFAULT_MODEL, LANG_PACKS, LANGUAGES, LEGACY_DEVICE, MAX_AIRCO_UNITS, MAX_AUDIO_SOURCES, MAX_VACUUM_ROOMS, PROFILES
 from .tv import clean_apps, ir_block
 from . import iptv as noir_iptv
+from . import smart as noir_smart
 
 FN = {"tv", "lights", "scenes", "settings", "alloff", "tv_power", "audio", "airco", "mouse", "vacuum", "music"}
 INFO = {"weather", "calendar", "value"}   # tiles that show information (info.py) instead of opening something
@@ -42,6 +43,7 @@ def normalize(model: dict | None) -> dict:
     m["audio"] = {k: m["audio"].get(k, d) for k, d in DEFAULT_MODEL["audio"].items()}
     m["audio"]["sources"] = clean_sources(m["audio"]["sources"])
     m["airco"] = {"units": clean_units(m["airco"].get("units"))}
+    m["smart"] = noir_smart.clean(m.get("smart"))
     lk = m["look"]
     acc = str(lk.get("accent", "")).strip().lower()
     m["look"] = {"accent": acc if re.fullmatch(r"#[0-9a-f]{6}", acc) else "",

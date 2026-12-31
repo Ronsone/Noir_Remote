@@ -14,6 +14,7 @@ from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import ATTR_TEMPERATURE, UnitOfTemperature
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.restore_state import RestoreEntity
 
 from . import dock as noir_dock
@@ -90,7 +91,22 @@ class DockAirco(ClimateEntity, RestoreEntity):
         self._attr_unique_id = f"{entry.entry_id}_dock_airco_{index}"
         self._on, self._mode, self._temp, self._fan, self._swing = False, 4, 21, 0, 0
 
+    def _room(self) -> str:
+        """The room temperature: the sensor of smart heating (NOIR Builder > Airco) - infrared reports none."""
+        return self.hass.data[DOMAIN].model.get("smart", {}).get("room", "")
+
+    @property
+    def current_temperature(self) -> float | None:
+        st = self.hass.states.get(self._room()) if self._room() else None
+        try:
+            return round(float(st.state), 1) if st else None
+        except ValueError:
+            return None
+
     async def async_added_to_hass(self) -> None:
+        if self._room():
+            self.async_on_remove(async_track_state_change_event(
+                self.hass, [self._room()], lambda _e: self.async_write_ha_state()))
         last = await self.async_get_last_state()
         if last is None:
             return
