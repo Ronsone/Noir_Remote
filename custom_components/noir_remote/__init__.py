@@ -42,6 +42,11 @@ from .model import normalize, payload
 from .tv import guess_logo, logo_list
 
 _LOGGER = logging.getLogger(__name__)
+PLATFORMS = ["climate"]
+
+
+def _ir_aircos(model: dict) -> list:
+    return [(u.get("name"), u.get("control")) for u in model.get("airco", {}).get("units", []) if str(u.get("control", "")).startswith("ir:")]
 PANEL = "noir-builder"
 STATIC = "/noir_remote_static"
 
@@ -110,6 +115,13 @@ class NoirData:
             except Exception as err:  # noqa: BLE001
                 _LOGGER.warning("Could not reach NOIR device %s (%s): %s", dev, action, err)
 
+    async def _reload_climate(self) -> None:
+        try:
+            await self.hass.config_entries.async_unload_platforms(self.entry, PLATFORMS)
+            await self.hass.config_entries.async_forward_entry_setups(self.entry, PLATFORMS)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("NOIR Airco entities not reloaded: %s", err)
+
     def is_dock(self, device: str) -> bool:
         d = noir_dock.find(self.hass)
         return bool(d) and device.replace("-", "_") == d["slug"]
@@ -135,7 +147,10 @@ class NoirData:
 
     async def save(self, model: dict) -> None:
         old_url = self.update_url()
+        old_ac = _ir_aircos(self.model)
         self.model = normalize(model)
+        if _ir_aircos(self.model) != old_ac:   # other infrared aircos: their entities again (climate.py)
+            self.hass.async_create_task(self._reload_climate())
         await self.hass.async_add_executor_job(noir_iptv.prune, self.hass, self.model["tv"]["iptv"])   # logos of an older list
         if self.update_url() != old_url:   # other update channel: tell every device right away
             for dev in self.names():   # each device its own channel URL (its board's firmware)
@@ -549,10 +564,12 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             hass, webcomponent_name="noir-builder", frontend_url_path=PANEL,
             module_url=f"{STATIC}/noir-builder.js?v={stamp}", sidebar_title="NOIR Builder",
             sidebar_icon="mdi:view-grid-outline", require_admin=True)
+    await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)   # climate.py: aircos through the dock
     return True
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
+    await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
     frontend.async_remove_panel(hass, PANEL)
     frontend.async_remove_panel(hass, "noir", warn_if_unknown=False)   # the phone panel of older versions
     return True

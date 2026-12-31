@@ -202,3 +202,5 @@ nog niet getest.**
 | 10.7 | Na een paar uur: noir-wall > Diagnose | Free internal memory / Largest internal block blijven ongeveer gelijk (zakken ze steeds verder: lek) | |
 | 10.8 | Wand 0.2.15: noir-wall > Configuratie > Temperature correction op -1,0 | Temperature is binnen een minuut 1 graad lager; blijft zo na herstart | |
 | 10.9 | Remote 0.8.12 / wand 0.2.15: thermostaatscherm | Onder de draaiknop drie knoppen Thuis 20°, Eco 18°, Uit 7°; tik = meteen die temperatuur op de CV | |
+| 10.10 | App 0.11.58: Builder > Airco, een airco met bediening "Infrarood: Mitsubishi Heavy" | In HA verschijnt climate "NOIR Airco <naam>"; aan/uit, stand, temperatuur, ventilator en swing vanuit HA gaan via de dock naar de airco | |
+| 10.11 | Remote/wand: airco-tegel op die climate-entiteit zetten | Bediening vanaf remote en wandpaneel gaat via HA en de dock | |
