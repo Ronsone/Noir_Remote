@@ -32,13 +32,14 @@ COP = ((-10.0, 2.40), (7.0, 4.26))    # SRK35ZS (Eurovent): heating COP at -10 a
 AC_HEAT_MAX, AC_COOL_MIN = 30, 18
 # The airco measures at its indoor unit (high on the wall, in its own warm air): set to the target it soon thinks it
 # is warm enough and blows softly. While the room (the room sensor) is cold it gets a higher setpoint and more fan.
+AC_BACK = 0.5                         # warm: the airco off, on again this much below the target
 AC_PUSH = 2                           # degrees above the target while the room is more than 0.3 degree too cold
 FAN_HARD, FAN_SOFT = "4", "Auto"      # fan more than 1 degree too cold / otherwise (NOIR Airco fan modes)
 AWAY_T = 12.0                         # away (Weg): enough against frost, damp and for the plants
 BACK_HM = "10:00"                     # the day you come back: warm from here
 # what it does now, in sensor.noir_slim_verwarmen (the screens get the code and say it in their own language)
 LABEL = {"idle": "buiten venster", "ac": "airco", "ac_cv": "airco + CV", "cv": "CV", "pre": "voorverwarmen",
-         "cool": "koelen", "neg": "negatieve stroomprijs", "noroom": "geen kamertemperatuur", "away": "weg"}
+         "cool": "koelen", "neg": "negatieve stroomprijs", "noroom": "geen kamertemperatuur", "away": "weg", "warm": "warm genoeg"}
 
 
 def clean(s: dict | None) -> dict:
@@ -89,6 +90,7 @@ class Smart:
         self.sent_ac: tuple | None = None
         self.override: tuple | None = None     # (date, temperature) - the buttons; temperature None = no window today
         self.boost = False
+        self.rest = False   # the airco is off because the room is warm
         self.view: dict = {}                   # for the screens: what it does now (row())
         self.prices: list[tuple[datetime, float]] = []
         self.prices_at: datetime | None = None
@@ -227,6 +229,7 @@ class Smart:
             return
         ac, cv, code = ("off", None), OFF_T, "idle"
         boost, self.boost = self.boost, False
+        rest, self.rest = self.rest, False   # only kept while the airco keeps heating
         summer = (outside is not None and outside >= 20) or room >= 24
         if away:   # Weg: the heating low all day, the airco off - except free power
             cv, code = AWAY_T, "away"
@@ -252,22 +255,22 @@ class Smart:
                 info.update(heat_airco=round(c_ac, 3), heat_gas=round(c_gas, 3), cop=round(cop(outside), 2))
                 if c_ac < c_gas:
                     self.boost = room < warm - 1 or (boost and room < warm - 0.3)
-                    ac, cv = self._ac_heat(room, warm), (warm if self.boost and in_win else OFF_T)
-                    code = ("ac_cv" if self.boost else "ac") if in_win else "pre"
+                    ac, cv = self._ac_heat(room, warm, rest), (warm if self.boost and in_win else OFF_T)
+                    code = ("ac_cv" if self.boost else "ac" if ac[0] != "off" else "warm") if in_win else "pre"
                 elif in_win:
                     cv, code = warm, "cv"
         self.view["code"] = code
         self.hass.states.async_set(STATUS, LABEL[code], {**info, "code": code})
         await self._apply(s, ac, cv)
 
-    def _ac_heat(self, room: float, warm: float) -> tuple:
-        """("heat", setpoint, fan): pushed while the room is cold, the plain target once it is nearly warm, and
-        held low once it is too warm (until it is back at the target) - the airco keeps running and modulating, which
-        is cheaper than switching it off and on."""
+    def _ac_heat(self, room: float, warm: float, rest: bool) -> tuple:
+        """("heat", setpoint, fan) or ("off", None): off once the room is warm (the target), on again below the
+        target - 0.5; while it is cold pushed (a higher setpoint, more fan)."""
+        if room >= warm or (rest and room > warm - AC_BACK):
+            self.rest = True
+            return "off", None
+        self.rest = False
         t = int(round(warm))
-        held = bool(self.sent_ac) and self.sent_ac[0] == "heat" and self.sent_ac[1] < t
-        if room >= warm + 0.5 or (held and room > warm):
-            return "heat", t - AC_PUSH, FAN_SOFT
         return "heat", min(AC_HEAT_MAX, t + (AC_PUSH if room < warm - 0.3 else 0)), FAN_HARD if room < warm - 1 else FAN_SOFT
 
     async def _apply(self, s: dict, ac: tuple, cv: float) -> None:
