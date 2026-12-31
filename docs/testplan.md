@@ -218,3 +218,4 @@ nog niet getest.**
 | 10.23 | Wand: tik op Airco | Het airco-scherm opent (ventilator, swing) | |
 | 10.24 | Builder Airco › 2: Weg tot = morgen | Bovenregel "Weg tot dd-mm", CV 12°, airco uit; op de terugkomdag vanaf 10:00 opwarmen | |
 | 10.25 | Wand: Regeling › Weg aan, daarna Thuis op de remote | Weg licht op, CV 12°; Thuis zet Weg uit en verwarmt meteen | |
+| 10.26 | Slim, kamer > 1° te koud, airco verwarmt | Airco op doel + 2° en ventilator 4; vanaf 0,3° onder het doel: doel en ventilator Auto | |

@@ -30,6 +30,10 @@ OFF_T = 7.0
 GAS_KWH = 9.77 * 0.9                  # heat from one m3 of gas
 COP = ((-10.0, 2.40), (7.0, 4.26))    # SRK35ZS (Eurovent): heating COP at -10 and +7 outside
 AC_HEAT_MAX, AC_COOL_MIN = 30, 18
+# The airco measures at its indoor unit (high on the wall, in its own warm air): set to the target it soon thinks it
+# is warm enough and blows softly. While the room (the room sensor) is cold it gets a higher setpoint and more fan.
+AC_PUSH = 2                           # degrees above the target while the room is more than 0.3 degree too cold
+FAN_HARD, FAN_SOFT = "4", "Auto"      # fan more than 1 degree too cold / otherwise (NOIR Airco fan modes)
 AWAY_T = 12.0                         # away (Weg): enough against frost, damp and for the plants
 BACK_HM = "10:00"                     # the day you come back: warm from here
 # what it does now, in sensor.noir_slim_verwarmen (the screens get the code and say it in their own language)
@@ -248,13 +252,19 @@ class Smart:
                 info.update(heat_airco=round(c_ac, 3), heat_gas=round(c_gas, 3), cop=round(cop(outside), 2))
                 if c_ac < c_gas:
                     self.boost = room < warm - 1 or (boost and room < warm - 0.3)
-                    ac, cv = ("heat", int(round(warm))), (warm if self.boost and in_win else OFF_T)
+                    ac, cv = self._ac_heat(room, warm), (warm if self.boost and in_win else OFF_T)
                     code = ("ac_cv" if self.boost else "ac") if in_win else "pre"
                 elif in_win:
                     cv, code = warm, "cv"
         self.view["code"] = code
         self.hass.states.async_set(STATUS, LABEL[code], {**info, "code": code})
         await self._apply(s, ac, cv)
+
+    @staticmethod
+    def _ac_heat(room: float, warm: float) -> tuple:
+        """("heat", setpoint, fan): pushed while the room is cold, the plain target once it is (nearly) warm."""
+        set_t = min(AC_HEAT_MAX, int(round(warm)) + (AC_PUSH if room < warm - 0.3 else 0))
+        return "heat", set_t, FAN_HARD if room < warm - 1 else FAN_SOFT
 
     async def _apply(self, s: dict, ac: tuple, cv: float) -> None:
         call = self.hass.services.async_call
@@ -268,3 +278,6 @@ class Smart:
             else:
                 await call("climate", "set_temperature", {"entity_id": s["airco"], "temperature": ac[1], "hvac_mode": ac[0]},
                            blocking=False)
+                st = self.hass.states.get(s["airco"])
+                if len(ac) > 2 and st and ac[2] in (st.attributes.get("fan_modes") or []):
+                    await call("climate", "set_fan_mode", {"entity_id": s["airco"], "fan_mode": ac[2]}, blocking=False)
