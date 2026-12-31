@@ -4,8 +4,14 @@ than its own. The chosen build only points the device's update source at that bu
 is back online (link.py) it gets its normal channel again."""
 from __future__ import annotations
 
+import asyncio
 import logging
+import os
+import re
 import time
+
+from aiohttp import web
+from homeassistant.components.http import HomeAssistantView
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -24,6 +30,91 @@ def base(board: str) -> str:
 
 def manifest(board: str, version: str) -> str:
     return f"{base(board)}/v/{version}/manifest.json"
+
+
+# ---- Local mirror (the wall panel) -----------------------------------------------------------------------------------
+# The wall panel's own download from GitHub failed again and again (ESP_ERR_HTTP_CONNECT, "Error reading data: -1"
+# while 6.5 MB came in over TLS). Home Assistant fetches the build from GitHub itself, keeps it on disk and gives it
+# to the panel over plain HTTP in the house. The md5 in the manifest is GitHub's, so the panel still checks every
+# byte. Only public files under SITE, by a fixed pattern - nothing else can be asked for.
+LOCAL = "/api/noir_remote/fw"
+MIRRORED = {"crowpanel101"}   # boards that get their updates through Home Assistant
+_PATH = re.compile(r"^(?:[a-z]+/)?(?:beta/|v/[0-9A-Za-z.\-]+/)?(?:manifest\.json|firmware\.ota\.bin)$")
+_locks: dict[str, asyncio.Lock] = {}
+
+
+def local(host: str, url: str) -> str:
+    """A SITE URL as the same file through Home Assistant (http://host/api/noir_remote/fw/...)."""
+    if not url.startswith(SITE + "/") or not host or "x.x" in host:
+        return url
+    return f"http://{host}{LOCAL}/{url[len(SITE) + 1:]}"
+
+
+def builtin(board: str) -> str:
+    """The stable channel's manifest (the URL built into the firmware)."""
+    return f"{base(board)}/manifest.json"
+
+
+class MirrorView(HomeAssistantView):
+    url = LOCAL + "/{path:.+}"
+    name = "api:noir_remote:fw"
+    requires_auth = False   # public files (GitHub Pages); the device has no HA token
+
+    async def get(self, request: web.Request, path: str) -> web.StreamResponse:
+        hass = request.app["hass"]
+        if not _PATH.match(path) or ".." in path:
+            return web.Response(status=404)
+        src = f"{SITE}/{path}"
+        session = async_get_clientsession(hass)
+        if path.endswith("manifest.json"):   # small and changes with every build: always fresh
+            try:
+                async with session.get(src, timeout=20) as r:
+                    body = await r.read()
+                    return web.Response(status=r.status, body=body, content_type="application/json",
+                                        headers={"Cache-Control": "no-store"})
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.warning("NOIR firmware mirror: %s failed: %s", src, err)
+                return web.Response(status=502)
+        folder = hass.config.path(".storage", "noir_remote_fw")
+        # a test build keeps its name (beta/) while its content changes: the file name carries the manifest's md5
+        md5 = ""
+        try:
+            async with session.get(src.rsplit("/", 1)[0] + "/manifest.json", timeout=20) as r:
+                md5 = str(((await r.json(content_type=None)).get("builds") or [{}])[0].get("ota", {}).get("md5", ""))
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("NOIR firmware mirror: manifest for %s failed: %s", src, err)
+        if not re.fullmatch(r"[0-9a-f]{32}", md5):
+            return web.Response(status=502)
+        file = os.path.join(folder, md5 + ".bin")
+        lock = _locks.setdefault(md5, asyncio.Lock())
+        async with lock:
+            if not os.path.exists(file):
+                tmp = file + ".part"
+                try:
+                    await hass.async_add_executor_job(lambda: os.makedirs(folder, exist_ok=True))
+                    async with session.get(src, timeout=600) as r:
+                        if r.status != 200:
+                            return web.Response(status=r.status)
+                        data = await r.read()
+                    import hashlib
+                    if hashlib.md5(data).hexdigest() != md5:
+                        _LOGGER.warning("NOIR firmware mirror: %s does not match its md5", src)
+                        return web.Response(status=502)
+
+                    def write() -> None:
+                        with open(tmp, "wb") as f:
+                            f.write(data)
+                        os.replace(tmp, file)
+                        old = sorted((os.path.join(folder, n) for n in os.listdir(folder) if n.endswith(".bin")),
+                                     key=os.path.getmtime)
+                        for o in old[:-3]:   # keep the last three builds
+                            os.remove(o)
+                    await hass.async_add_executor_job(write)
+                    _LOGGER.info("NOIR firmware mirror: %s ready (%d bytes)", path, len(data))
+                except Exception as err:  # noqa: BLE001
+                    _LOGGER.warning("NOIR firmware mirror: %s failed: %s", src, err)
+                    return web.Response(status=502)
+        return web.FileResponse(file, headers={"Cache-Control": "no-store", "Content-Type": "application/octet-stream"})
 
 
 async def history(hass: HomeAssistant, board: str) -> list[dict]:

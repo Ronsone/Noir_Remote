@@ -125,8 +125,13 @@ class NoirData:
             return url.replace("/firmware/", "/firmware/dock/") if url else ""
         if device and device != self.device and device not in self.devices:
             return ""   # board not known yet (it reports it with its first config fetch): keep its own built-in URL
-        folder = BOARDS.get(self.info(device).get("board", ""), {}).get("folder", "") if device else ""
-        return url.replace("/firmware/", f"/firmware/{folder}/") if url and folder else url
+        board = self.info(device).get("board", "") if device else ""
+        folder = BOARDS.get(board, {}).get("folder", "")
+        url = url.replace("/firmware/", f"/firmware/{folder}/") if url and folder else url
+        if board in noir_firmware.MIRRORED:   # through Home Assistant (firmware.py), the stable channel too
+            from .config_flow import ha_host
+            return noir_firmware.local(ha_host(self.hass), url or noir_firmware.builtin(board))
+        return url
 
     async def save(self, model: dict) -> None:
         old_url = self.update_url()
@@ -425,7 +430,11 @@ async def ws_firmware_source(hass, connection, msg):
     if ver and ver not in [x["v"] for x in await noir_firmware.history(hass, board)]:
         connection.send_error(msg["id"], "unknown", "Unknown firmware version")
         return
-    await nd.tell(dev, "channel", {"url": noir_firmware.manifest(board, ver) if ver else nd.update_url(dev)})
+    url = noir_firmware.manifest(board, ver) if ver else nd.update_url(dev)
+    if ver and board in noir_firmware.MIRRORED:
+        from .config_flow import ha_host
+        url = noir_firmware.local(ha_host(hass), url)
+    await nd.tell(dev, "channel", {"url": url})
     connection.send_result(msg["id"], {"ok": True})
 
 
@@ -514,6 +523,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.http.register_view(ConfigView())
         hass.http.register_view(StatesView())
         hass.http.register_view(ImageView())
+        hass.http.register_view(noir_firmware.MirrorView())
         websocket_api.async_register_command(hass, ws_iptv_logos)
         websocket_api.async_register_command(hass, ws_tivibro)
         websocket_api.async_register_command(hass, ws_image_upload)

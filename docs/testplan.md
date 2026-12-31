@@ -198,3 +198,5 @@ nog niet getest.**
 | 10.3 | Touchscreen | Werkt als voorheen (zelfde bus) | |
 | 10.4 | App 0.11.57: Builder > Updates, wandpaneel bijwerken (Mute staat uit) | Mute gaat vanzelf aan tijdens de update en daarna weer uit; de melding noemt noir-wall, niet "de remote" | |
 | 10.5 | noir-wall > Diagnose | "Free internal memory" en "Largest internal block" met waarden | |
+| 10.6 | App 0.11.58: wandpaneel bijwerken via Builder | Logboek noir-wall toont `http://<HA-ip>:8123/api/noir_remote/fw/wall/...` in plaats van github.io; HA-log "NOIR firmware mirror: ... ready"; update loopt tot het eind | |
+| 10.7 | Na een paar uur: noir-wall > Diagnose | Free internal memory / Largest internal block blijven ongeveer gelijk (zakken ze steeds verder: lek) | |
