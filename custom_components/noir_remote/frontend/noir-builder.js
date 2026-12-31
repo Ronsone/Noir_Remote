@@ -269,7 +269,9 @@ class NoirBuilder extends HTMLElement {
   // ---- helpers ----
   _ents(doms) {
     const st = this._hass?.states || {};
-    return Object.keys(st).filter((e) => doms.includes(e.split(".")[0])).sort();
+    // in the order of doms (e.g. the weather before the hundreds of sensors), then by name
+    const at = (e) => doms.indexOf(e.split(".")[0]);
+    return Object.keys(st).filter((e) => at(e) >= 0).sort((a, b) => at(a) - at(b) || (a < b ? -1 : a > b ? 1 : 0));
   }
   _list(id, doms) {
     const st = this._hass?.states || {};
