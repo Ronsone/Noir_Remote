@@ -1054,6 +1054,7 @@ class NoirBuilder extends HTMLElement {
     let unmute = async () => {};
     try {
       say(`${dev}: ${L("Checking…")}`);
+      unmute = await this._quiet(fe);   // before the manifest too: with voice on even that request failed
       await this._hass.callWS({ type: "noir_remote/firmware_source", device: dev, version: target });
       let until = Date.now() + 30000;   // the device fetches that build's manifest: its update entity then offers it
       while (st()?.attributes?.latest_version !== target) {
@@ -1061,7 +1062,6 @@ class NoirBuilder extends HTMLElement {
         await this._hass.callService("homeassistant", "update_entity", { entity_id: fe }).catch(() => {});
         await new Promise((r) => setTimeout(r, 3000));
       }
-      unmute = await this._quiet(fe);
       await this._hass.callService("update", "install", { entity_id: fe });
       until = Date.now() + 6 * 60000;
       while (!(st() && st().state !== "unavailable" && this._fwNow(fe) === target)) {
@@ -1107,18 +1107,21 @@ class NoirBuilder extends HTMLElement {
     const ae = this._appEntity();
     // HACS only looks at GitHub now and then: let it look now (as its own "Update information")
     await this._hacs(true);
+    // devices with voice muted before the check too: with voice on even the manifest request failed (wall panel)
+    const backs = await Promise.all(devs.map((d) => this._quiet(d.fe)));
+    const unmuteAll = async () => { await Promise.all(backs.map((f) => f())); };
     // ask everything for its newest version first (each device fetches its manifest itself), then wait for the answers
     await Promise.all([...devs.map((d) => d.fe), ae].filter(Boolean).map((e) => this._hass.callService("homeassistant", "update_entity", { entity_id: e }).catch(() => {})));
     await new Promise((r) => setTimeout(r, 4000));
     const todo = devs.filter((d) => st(d.fe)?.state === "on" && st(d.fe)?.attributes?.latest_version !== this._fwNow(d.fe));
     const app = !!this._appInfo()?.update;
-    if (!todo.length && !app) { this.s.appBusy = false; say(L("Everything is up to date.")); return; }
+    if (!todo.length && !app) { await unmuteAll(); this.s.appBusy = false; say(L("Everything is up to date.")); return; }
     // the devices one after the other, each until it runs its new firmware: a Home Assistant restart in the middle of a
     // download leaves a device hanging
     for (const d of todo) {
       const target = st(d.fe)?.attributes?.latest_version || "";
       const runs = () => { const s = st(d.fe); return !!target && s && s.state !== "unavailable" && (this._fwNow(d.fe) === target || s.attributes?.installed_version === target); };
-      const unmute = await this._quiet(d.fe);
+      const unmute = unmuteAll;
       try { await this._hass.callService("update", "install", { entity_id: d.fe }); }
       catch (err) { await unmute(); this.s.appBusy = false; say(`${d.name}: ${err?.message || err}`, true); return; }
       const until = Date.now() + 6 * 60000;
@@ -1133,8 +1136,8 @@ class NoirBuilder extends HTMLElement {
         say(this._updMsg(d, p));
         await new Promise((r) => setTimeout(r, 3000));
       }
-      await unmute();
     }
+    await unmuteAll();
     say(L("The remote is up to date."));
     if (app || this._appInfo()?.update) { await this._restart(true); return; }
     this.s.appBusy = false;

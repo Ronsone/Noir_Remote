@@ -126,7 +126,7 @@ enum Action : int { BACK = 1, HOME = 100, TV = 101, AUDIO = 102, LIGHTS = 103, S
                    AUDIO_NOW = 107 /* tap "now playing": the music screen */, AUDIO_POWER = 189,
                    CAL_PREV = 190, CAL_NEXT = 191, CAL_TODAY = 192, CAL_WEEK = 193, CAL_MONTH = 194, CAL_CLOSE = 195,
                    CAL_DAY = 4800 /* 4800+i: day i of the calendar screen (up to 42) */,
-                   CV_MIN = 196, CV_PLUS = 197 /* the thermostat screen: - and + */,
+                   CV_MIN = 196, CV_PLUS = 197 /* the thermostat screen: - and + */, CV_HOME = 198, CV_ECO = 199, CV_OFF = 213 /* presets 20 / 18 / 7 degrees */,
                    MUSIC = 4900, MUS_PLAY = 4901, MUS_PREV = 4902, MUS_NEXT = 4903, MUS_SHUFFLE = 4904, MUS_REPEAT = 4905, MUS_VOL = 4906, MUS_FIND = 4907, MUS_LIST = 4908,
                    MUS_PLAYER = 4910 /* 4910+i: room i */, MUS_TAB = 4920 /* 4920-4923 */, MUS_CLOSE = 4924 /* an opened playlist: back */, MUS_ALL = 4925 /* play all */, MUS_SHUF = 4926 /* shuffle and play */, MUS_ITEM = 4930 /* 4930+i: library tile i (up to MUS_MAX = 60, below TV_EXTRA) */,
                    AUDIO_SOURCE = 4600 /* 4600+i: source i of the speaker */,
@@ -272,7 +272,7 @@ inline const char *tr(const char *nl) {
     {"Eigen sc\xC3\xA8nes: configurator \xE2\x86\x92 NOIR \xE2\x86\x92 Sc\xC3\xA8nes.", "Add scenes in the NOIR Builder."},
     {"Apparaten en apps", "Devices and apps"}, {"Wordt geladen\xE2\x80\xA6", "Loading\xE2\x80\xA6"},
     {"TV aan", "TV on"}, {"TV uit", "TV off"}, {"Volle helderheid", "Full brightness"},
-    {"TV niet bereikbaar", "TV not reachable"}, {"Laden\xE2\x80\xA6", "Loading\xE2\x80\xA6"}, {"Leeg", "Empty"}, {"Meer\xE2\x80\xA6", "More\xE2\x80\xA6"}, {"Geen lijsten - koppel TiviBro in NOIR Builder", "No lists - pair TiviBro in NOIR Builder"}, {"Lijst veranderd", "List changed"}, {"Bedient tv", "Drives the TV"}, {"Bedient remote", "Drives the remote"}, {"Zender onbekend", "Unknown channel"}, {"Zappen lukte niet", "Could not switch channel"},
+    {"TV niet bereikbaar", "TV not reachable"}, {"Laden\xE2\x80\xA6", "Loading\xE2\x80\xA6"}, {"Leeg", "Empty"}, {"Meer\xE2\x80\xA6", "More\xE2\x80\xA6"}, {"Geen lijsten - koppel TiviBro in NOIR Builder", "No lists - pair TiviBro in NOIR Builder"}, {"Lijst veranderd", "List changed"}, {"Bedient tv", "Drives the TV"}, {"Thuis 20\xC2\xB0", "Home 20\xC2\xB0"}, {"Eco 18\xC2\xB0", "Eco 18\xC2\xB0"}, {"Uit 7\xC2\xB0", "Off 7\xC2\xB0"}, {"Bedient remote", "Drives the remote"}, {"Zender onbekend", "Unknown channel"}, {"Zappen lukte niet", "Could not switch channel"},
     {"Ingang", "Input"}, {"Niveau", "Level"}, {"Niets aan het afspelen", "Nothing playing"}, {"MUZIEK", "MUSIC"},
     {"Volumetoetsen op de remote regelen deze speaker.", "The volume keys control this speaker."},
     {"uit", "off"}, {"aan", "on"}, {"niet bereikbaar", "unreachable"},
@@ -3357,6 +3357,12 @@ inline void set_(float t, uint32_t wait_ms) {
   timer_() = lv_timer_create([](lv_timer_t *) { timer_() = nullptr; if (sender()) sender()(cur(), u().target); }, wait_ms, nullptr);
   lv_timer_set_repeat_count(timer_(), 1);
 }
+// The preset buttons under the dial: Thuis 20, Eco 18, Uit 7 degrees (sent at once)
+inline void preset(float t) {
+  const Unit &n = u();
+  if (!n.known) return;
+  set_(t, 150);
+}
 inline void step(int dir) {
   const Unit &n = u();
   if (!n.known || n.target < -999) return;
@@ -3484,6 +3490,17 @@ inline void cv_build(lv_obj_t *layer_obj, const Fonts &f) {
   lv_obj_t *pl = icon_button_(layer_obj, cx + bx, by, bs, bs, CV_PLUS, ICO_PLUS, f);
   lv_obj_set_style_radius(mn, LV_RADIUS_CIRCLE, 0);
   lv_obj_set_style_radius(pl, LV_RADIUS_CIRCLE, 0);
+  // Thuis 20 / Eco 18 / Uit 7 under the dial (on the remote only when the screen has room for them)
+  const int pw = big ? 120 : 64, ph = big ? 48 : 30, gap = big ? 16 : 6, py = top + D + (big ? 24 : 8);
+  if (py + ph <= L.hd - 4) {
+    const int x0 = cx - (3 * pw + 2 * gap) / 2;
+    const int acts[3] = {CV_HOME, CV_ECO, CV_OFF};
+    const char *names[3] = {"Thuis 20\xC2\xB0", "Eco 18\xC2\xB0", "Uit 7\xC2\xB0"};
+    for (int i = 0; i < 3; i++) {
+      lv_obj_t *b = text_button_(layer_obj, x0 + i * (pw + gap), py, pw, ph, acts[i], tr(names[i]), f);
+      lv_obj_set_style_radius(b, sc(ph / 2), 0);
+    }
+  }
   cv::show();
 }
 
