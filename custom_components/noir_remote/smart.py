@@ -1,0 +1,201 @@
+"""Smart heating / cooling (NOIR Builder > Airco > Smart heating): airco or central heating, whichever is cheapest.
+
+Every 5 minutes, with the settings of model["smart"]:
+- In the window (workdays from "work", weekends from "weekend", until "end") the room goes to "warm" degrees.
+  Per quarter it compares the price of one kWh of heat: gas / (9.77 kWh/m3 x 90 %) against power / COP of the airco
+  (COP from the outside temperature, Mitsubishi Heavy SRK35ZS: 4.26 at +7, 2.40 at -10). The airco heats when it is
+  cheaper; the central heating joins in when the room is more than 1 degree too cold (and stays on until 0.3 below).
+- Before the window: preheating with the airco from the cheapest hour of the 3 hours before (EnergyZero's prices).
+- Outside the window: central heating 7 degrees, airco off.
+- Net negative power price: the airco at its limit (heat 30 / cool 18), also when nobody is home; heating 7.
+- Summer (outside 20 degrees or more, or the room 24 or more): in the window the airco cools to "cool" degrees.
+- The remote / wall panel buttons work as overrides for today: the heating set to 15 or more (Thuis 20, Eco 18) =
+  the window starts now with that temperature; set to 8 or less (Uit 7, Alles uit) = no window today.
+- Missing room temperature: nothing happens. Missing prices: central heating only, on the window.
+Commands only go out when NOIR's own choice changes: you can still change the airco by hand in between.
+The state is in sensor.noir_slim_verwarmen (what it does and why).
+"""
+from __future__ import annotations
+
+import logging
+from datetime import datetime, timedelta
+
+from homeassistant.core import HomeAssistant, callback
+from homeassistant.helpers.event import async_call_later, async_track_time_interval
+from homeassistant.util import dt as dt_util
+
+_LOGGER = logging.getLogger(__name__)
+STATUS = "sensor.noir_slim_verwarmen"
+OFF_T = 7.0
+GAS_KWH = 9.77 * 0.9                  # heat from one m3 of gas
+COP = ((-10.0, 2.40), (7.0, 4.26))    # SRK35ZS (Eurovent): heating COP at -10 and +7 outside
+AC_HEAT_MAX, AC_COOL_MIN = 30, 18
+
+
+def clean(s: dict | None) -> dict:
+    s = s if isinstance(s, dict) else {}
+    ent = lambda k, doms: str(s.get(k, "")) if str(s.get(k, "")).split(".")[0] in doms else ""   # noqa: E731
+    hm = lambda k, d: str(s.get(k, d)) if _hm(str(s.get(k, d))) is not None else d               # noqa: E731
+
+    def num(k, d, lo, hi):
+        try:
+            return max(lo, min(hi, round(float(s.get(k, d)) * 2) / 2))
+        except (TypeError, ValueError):
+            return d
+    return {"on": bool(s.get("on")), "room": ent("room", ("sensor",)), "outside": ent("outside", ("weather", "sensor")),
+            "price": ent("price", ("sensor",)), "gas": ent("gas", ("sensor",)), "cv": ent("cv", ("climate",)),
+            "airco": ent("airco", ("climate",)), "warm": num("warm", 20.0, 15, 24), "cool": num("cool", 20.0, 18, 28),
+            "work": hm("work", "15:00"), "weekend": hm("weekend", "13:00"), "end": hm("end", "23:30")}
+
+
+def _hm(v: str) -> int | None:
+    try:
+        h, m = v.split(":")
+        return int(h) * 60 + int(m) if 0 <= int(h) < 24 and 0 <= int(m) < 60 else None
+    except ValueError:
+        return None
+
+
+def cop(outside: float | None) -> float:
+    (t0, c0), (t1, c1) = COP
+    if outside is None:
+        return c0
+    return max(2.0, min(4.8, c0 + (outside - t0) * (c1 - c0) / (t1 - t0)))
+
+
+class Smart:
+    def __init__(self, hass: HomeAssistant, get_model) -> None:
+        self.hass, self.get = hass, get_model
+        self.sent_cv: float | None = None      # what NOIR last set
+        self.sent_ac: tuple | None = None
+        self.override: tuple | None = None     # (date, temperature) - the buttons; temperature None = no window today
+        self.boost = False
+        self.prices: list[tuple[datetime, float]] = []
+        self.prices_at: datetime | None = None
+        self._stop = []
+
+    def start(self):
+        self._stop.append(async_track_time_interval(self.hass, self._tick, timedelta(minutes=5)))
+        self._stop.append(async_call_later(self.hass, 30, self._tick))
+        return self.stop
+
+    @callback
+    def stop(self) -> None:
+        for s in self._stop:
+            s()
+        self._stop.clear()
+
+    def poke(self) -> None:   # settings saved: decide again now
+        self.sent_cv = self.sent_ac = None
+        self.hass.async_create_task(self._tick())
+
+    # ---- inputs ----
+    def _f(self, ent: str, attr: str | None = None) -> float | None:
+        st = self.hass.states.get(ent) if ent else None
+        if st is None:
+            return None
+        v = st.attributes.get(attr) if attr else st.state
+        try:
+            return float(v)
+        except (TypeError, ValueError):
+            return None
+
+    def _outside(self, ent: str) -> float | None:
+        return self._f(ent, "temperature") if ent.startswith("weather.") else self._f(ent)
+
+    async def _forecast(self, now: datetime) -> None:
+        """EnergyZero's hourly prices for today and tomorrow (refreshed every hour). Only the shape matters."""
+        if self.prices_at and now - self.prices_at < timedelta(hours=1):
+            return
+        self.prices_at = now
+        entries = self.hass.config_entries.async_entries("energyzero")
+        if not entries or not self.hass.services.has_service("energyzero", "get_energy_prices"):
+            return
+        start = dt_util.start_of_local_day(now)
+        try:
+            r = await self.hass.services.async_call("energyzero", "get_energy_prices", {
+                "config_entry": entries[0].entry_id, "start": start.isoformat(), "end": (start + timedelta(days=2)).isoformat(),
+                "incl_vat": True}, blocking=True, return_response=True)
+            self.prices = [(dt_util.parse_datetime(p["timestamp"]), float(p["price"])) for p in (r or {}).get("prices", [])]
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("NOIR smart: no EnergyZero prices: %s", err)
+
+    # ---- the decision ----
+    def _window(self, s: dict, now: datetime) -> tuple[datetime, datetime]:
+        day = dt_util.start_of_local_day(now)
+        start = _hm(s["weekend"] if now.weekday() >= 5 else s["work"])
+        return day + timedelta(minutes=start), day + timedelta(minutes=_hm(s["end"]))
+
+    def _preheat(self, now: datetime, start: datetime) -> bool:
+        """From the cheapest hour of the 3 hours before the window."""
+        hours = [(t, p) for t, p in self.prices if t and start - timedelta(hours=3) <= t < start]
+        if not hours:
+            return False
+        first = min(hours, key=lambda x: x[1])[0]
+        return first <= now < start
+
+    async def _tick(self, *_) -> None:
+        s = clean(self.get().get("smart"))
+        if not s["on"]:
+            self.hass.states.async_set(STATUS, "uit", {"friendly_name": "NOIR Slim verwarmen"})
+            return
+        now = dt_util.now()
+        room, outside = self._f(s["room"]), self._outside(s["outside"])
+        price, gas = self._f(s["price"]), self._f(s["gas"])
+        await self._forecast(now)
+        cv_t = self._f(s["cv"], "temperature")
+        # the buttons on the remote / wall panel: someone else changed the heating
+        if cv_t is not None and self.sent_cv is not None and abs(cv_t - self.sent_cv) > 0.2:
+            self.override = (now.date(), cv_t if cv_t >= 15 else None if cv_t <= 8 else cv_t)
+            self.sent_cv = cv_t
+            _LOGGER.info("NOIR smart: heating set to %s by hand - today's plan follows it", cv_t)
+        if self.override and self.override[0] != now.date():
+            self.override = None
+        start, end = self._window(s, now)
+        warm = s["warm"]
+        in_win = start <= now < end
+        if self.override:
+            in_win = self.override[1] is not None and now < end
+            warm = self.override[1] or warm
+        info = {"friendly_name": "NOIR Slim verwarmen", "room": room, "outside": outside, "price": price,
+                "window": f"{start:%H:%M}-{end:%H:%M}", "target": warm}
+        if room is None:
+            self.hass.states.async_set(STATUS, "geen kamertemperatuur", info)
+            return
+        ac, cv, why = ("off", None), OFF_T, "buiten venster"
+        boost, self.boost = self.boost, False
+        summer = (outside is not None and outside >= 20) or room >= 24
+        if price is not None and price < 0:
+            ac = ("cool", AC_COOL_MIN) if summer else ("heat", AC_HEAT_MAX)
+            why = "negatieve stroomprijs"
+        elif in_win and summer:
+            ac, why = ("cool", s["cool"]), "koelen"
+        elif in_win or self._preheat(now, start):
+            if price is None or gas is None:
+                cv, why = warm, "geen prijs: alleen CV"
+            else:
+                c_ac, c_gas = price / cop(outside), gas / GAS_KWH
+                info.update(heat_airco=round(c_ac, 3), heat_gas=round(c_gas, 3), cop=round(cop(outside), 2))
+                if c_ac < c_gas:
+                    self.boost = room < warm - 1 or (boost and room < warm - 0.3)
+                    ac, cv = ("heat", int(round(warm))), (warm if self.boost and in_win else OFF_T)
+                    why = ("airco + CV" if self.boost and in_win else "airco") if in_win else "voorverwarmen"
+                elif in_win:
+                    cv, why = warm, "CV goedkoper"
+                else:
+                    why = "buiten venster"
+        self.hass.states.async_set(STATUS, why, info)
+        await self._apply(s, ac, cv)
+
+    async def _apply(self, s: dict, ac: tuple, cv: float) -> None:
+        call = self.hass.services.async_call
+        if s["cv"] and cv != self.sent_cv:
+            self.sent_cv = cv
+            await call("climate", "set_temperature", {"entity_id": s["cv"], "temperature": cv, "hvac_mode": "heat"}, blocking=False)
+        if s["airco"] and ac != self.sent_ac:
+            self.sent_ac = ac
+            if ac[0] == "off":
+                await call("climate", "set_hvac_mode", {"entity_id": s["airco"], "hvac_mode": "off"}, blocking=False)
+            else:
+                await call("climate", "set_temperature", {"entity_id": s["airco"], "temperature": ac[1], "hvac_mode": ac[0]},
+                           blocking=False)

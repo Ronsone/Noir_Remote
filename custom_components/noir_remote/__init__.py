@@ -36,6 +36,7 @@ from . import dock as noir_dock
 from . import voice as noir_voice
 from . import firmware as noir_firmware
 from . import iptv as noir_iptv
+from . import smart as noir_smart
 from .autoadd import maybe_add
 from .const import AIRCO_IR, BOARDS, CAPS, DOMAIN, LANG_PACKS, LANGUAGES, LEGACY_DEVICE, PROFILES, STORE_VERSION, UPDATE_URLS
 from .model import normalize, payload
@@ -60,6 +61,7 @@ class NoirData:
         self.version = ""
         self.devices: dict[str, dict] = {}   # NOIR devices seen: {name: {board, w, h, caps, seen}}
         self.zapper = noir_iptv.Zapper()     # IPTV: one zap at a time, its outcome for the remote ("z:")
+        self.smart = noir_smart.Smart(hass, lambda: self.model)   # smart heating / cooling (smart.py)
         self.tivibro = noir_tivibro.TiviBro(hass)   # TiviBro's own lists, through its phone app connection (tivibro.py)
 
     @property
@@ -157,6 +159,7 @@ class NoirData:
                 await self.tell(dev, "channel", {"url": self.update_url(dev)})
         self.version = dt_util.now().isoformat(timespec="seconds")
         await self._store()
+        self.smart.poke()
         # every device fetches its new screens (ESPHome action noir_reload); offline ones do it within 15 min
         await self.tell_all("reload", {})
 
@@ -556,6 +559,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     entry.async_on_unload(follow.start(hass, lambda: hass.data[DOMAIN].names()))   # the app follows the remotes' release
     entry.async_on_unload(link.start(hass, nd.device, ha_host, nd.key, lambda dev: hass.data[DOMAIN].update_url(dev)))   # the remote links itself
     entry.async_on_unload(noir_voice.start(hass))   # "speel <artist / playlist / album / song>" through Music Assistant
+    entry.async_on_unload(nd.smart.start())   # smart heating / cooling: airco or central heating, the cheapest
     if PANEL not in hass.data.get("frontend_panels", {}):
         # cache-buster follows the file itself, so a new Builder always loads after an update
         js = os.path.join(os.path.dirname(__file__), "frontend", "noir-builder.js")

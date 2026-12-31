@@ -209,7 +209,21 @@
   "Thermostat": "Thermostat",
   "Quarter": "Quarter",
   "Drag": "Drag",
-  "Tap a tile to edit it – drag it onto another to swap them": "Tap a tile to edit it – drag it onto another to swap them"
+  "Tap a tile to edit it – drag it onto another to swap them": "Tap a tile to edit it – drag it onto another to swap them",
+  "Smart heating": "Smart heating",
+  "Per quarter of an hour the cheapest heat: the airco or the central heating. Preheats in the cheapest hour before your window; outside it the heating goes to 7°. Net negative power price: the airco at its limit, also when nobody is home.": "Per quarter of an hour the cheapest heat: the airco or the central heating. Preheats in the cheapest hour before your window; outside it the heating goes to 7°. Net negative power price: the airco at its limit, also when nobody is home.",
+  "Now": "Now",
+  "Room temperature": "Room temperature",
+  "Outside temperature": "Outside temperature",
+  "Power price now (all-in, €/kWh)": "Power price now (all-in, €/kWh)",
+  "Gas price (€/m³)": "Gas price (€/m³)",
+  "Central heating": "Central heating",
+  "Warm": "Warm",
+  "Cool (summer)": "Cool (summer)",
+  "Workdays from": "Workdays from",
+  "Weekend from": "Weekend from",
+  "Until": "Until",
+  "Thuis / Eco on the remote: today the window starts now. Uit / All off: no window today. Prices ahead come from EnergyZero (add it in Home Assistant).": "Thuis / Eco on the remote: today the window starts now. Uit / All off: no window today. Prices ahead come from EnergyZero (add it in Home Assistant)."
  },
  "remote": {
   "Terug": "Back",
