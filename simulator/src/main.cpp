@@ -623,7 +623,9 @@ static void demo_cb(lv_timer_t *tm) {
         {"t":"media","label":"Spotify","size":"L","entity":"media_player.spotify"},{"t":"action","label":"TV","icon":"noir:tv","fn":"tv","size":"S"},
         {"t":"action","label":"Alles uit","icon":"mdi:power","fn":"alloff","size":"S"}])");
       cv::Unit &n = cv::units()["climate.woonkamer"];
-      n.known = true; n.state = "heat"; n.action = "heating"; n.target = 20.5f; n.current = 19.6f; n.step = 0.5f; n.tmin = 5; n.tmax = 30;
+      n.known = true; n.state = "heat"; n.action = "heating"; n.target = 20.0f; n.current = 19.6f; n.step = 0.5f; n.tmin = 5; n.tmax = 30;
+      cv::Smart &sm = cv::smart();   // smart heating: the airco heats, it is cheaper than gas
+      sm.on = true; sm.mode = "smart"; sm.code = "ac"; sm.target = 20.0f; sm.ac_on = true; sm.cv_on = false; sm.start = "15:00"; sm.ent = "climate.woonkamer";
       cv::sender() = [](const std::string &e, float v) { char b[16]; std::snprintf(b, sizeof b, "%.1f", v); ha_print("climate.set_temperature", {{"entity_id", e}, {"temperature", b}}); };
       mus::d().open_uri.clear();
       g_home.set(h.as<JsonArrayConst>());
@@ -634,6 +636,7 @@ static void demo_cb(lv_timer_t *tm) {
     else if (steps[step].action == -18) {   // summer: the airco cools - snow
       cv::Unit &n = cv::units()["climate.woonkamer"];
       n.state = "cool"; n.action = "cooling"; n.target = 22.0f; n.current = 25.3f; n.changed = 0;
+      cv::smart().mode = "cool"; cv::smart().code = "cool"; cv::smart().target = 22.0f;
       cv::show();
     }
     else if (steps[step].action == -19 || steps[step].action == -20) {   // the wall with a thermostat: lamps half, TV / All off a quarter

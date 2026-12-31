@@ -30,6 +30,9 @@ OFF_T = 7.0
 GAS_KWH = 9.77 * 0.9                  # heat from one m3 of gas
 COP = ((-10.0, 2.40), (7.0, 4.26))    # SRK35ZS (Eurovent): heating COP at -10 and +7 outside
 AC_HEAT_MAX, AC_COOL_MIN = 30, 18
+# what it does now, in sensor.noir_slim_verwarmen (the screens get the code and say it in their own language)
+LABEL = {"idle": "buiten venster", "ac": "airco", "ac_cv": "airco + CV", "cv": "CV", "pre": "voorverwarmen",
+         "cool": "koelen", "neg": "negatieve stroomprijs", "noroom": "geen kamertemperatuur"}
 
 
 def clean(s: dict | None) -> dict:
@@ -45,6 +48,7 @@ def clean(s: dict | None) -> dict:
     return {"on": bool(s.get("on")), "room": ent("room", ("sensor",)), "outside": ent("outside", ("weather", "sensor")),
             "price": ent("price", ("sensor",)), "gas": ent("gas", ("sensor",)), "cv": ent("cv", ("climate",)),
             "airco": ent("airco", ("climate",)), "warm": num("warm", 20.0, 15, 24), "cool": num("cool", 20.0, 18, 28),
+            "mode": str(s.get("mode")) if s.get("mode") in ("smart", "heat", "cool") else "smart",
             "work": hm("work", "15:00"), "weekend": hm("weekend", "13:00"), "end": hm("end", "23:30")}
 
 
@@ -70,6 +74,7 @@ class Smart:
         self.sent_ac: tuple | None = None
         self.override: tuple | None = None     # (date, temperature) - the buttons; temperature None = no window today
         self.boost = False
+        self.view: dict = {}                   # for the screens: what it does now (row())
         self.prices: list[tuple[datetime, float]] = []
         self.prices_at: datetime | None = None
         self._stop = []
@@ -134,6 +139,25 @@ class Smart:
         first = min(hours, key=lambda x: x[1])[0]
         return first <= now < start
 
+    def set(self, mode: str | None = None, target: float | None = None) -> None:
+        """From the screens (service noir_remote.smart): the mode (kept), or today's temperature (Thuis / Eco / - +;
+        8 or less = no window today)."""
+        if target is not None:
+            t = float(target)
+            self.override = (dt_util.now().date(), None if t <= 8 else max(15.0, min(28.0, t)))
+        self.poke()
+
+    def row(self) -> list:
+        """For the screens (states key "k:"): [mode, code, target, cv works, airco works, window start, heating entity]."""
+        s = clean(self.get().get("smart"))
+        if not s["on"] or not s["cv"]:
+            return []
+        cv = self.hass.states.get(s["cv"])
+        ac = self.hass.states.get(s["airco"]) if s["airco"] else None
+        return [s["mode"], self.view.get("code", ""), self.view.get("target", s["warm"]),
+                bool(cv and cv.attributes.get("hvac_action") == "heating"),
+                bool(ac and ac.state not in ("off", "unavailable", "unknown")), self.view.get("start", ""), s["cv"]]
+
     async def _tick(self, *_) -> None:
         s = clean(self.get().get("smart"))
         if not s["on"]:
@@ -144,47 +168,56 @@ class Smart:
         price, gas = self._f(s["price"]), self._f(s["gas"])
         await self._forecast(now)
         cv_t = self._f(s["cv"], "temperature")
-        # the buttons on the remote / wall panel: someone else changed the heating
+        # someone else changed the heating (Home Assistant, an older remote): today's plan follows it
         if cv_t is not None and self.sent_cv is not None and abs(cv_t - self.sent_cv) > 0.2:
             self.override = (now.date(), cv_t if cv_t >= 15 else None if cv_t <= 8 else cv_t)
             self.sent_cv = cv_t
             _LOGGER.info("NOIR smart: heating set to %s by hand - today's plan follows it", cv_t)
         if self.override and self.override[0] != now.date():
             self.override = None
+        mode = s["mode"]
         start, end = self._window(s, now)
-        warm = s["warm"]
+        warm = s["cool"] if mode == "cool" else s["warm"]
         in_win = start <= now < end
         if self.override:
             in_win = self.override[1] is not None and now < end
             warm = self.override[1] or warm
-        info = {"friendly_name": "NOIR Slim verwarmen", "room": room, "outside": outside, "price": price,
+        self.view = {"target": warm, "start": f"{start:%H:%M}"}
+        info = {"friendly_name": "NOIR Slim verwarmen", "mode": mode, "room": room, "outside": outside, "price": price,
                 "window": f"{start:%H:%M}-{end:%H:%M}", "target": warm}
         if room is None:
-            self.hass.states.async_set(STATUS, "geen kamertemperatuur", info)
+            self.view["code"] = "noroom"
+            self.hass.states.async_set(STATUS, LABEL["noroom"], info)
             return
-        ac, cv, why = ("off", None), OFF_T, "buiten venster"
+        ac, cv, code = ("off", None), OFF_T, "idle"
         boost, self.boost = self.boost, False
         summer = (outside is not None and outside >= 20) or room >= 24
-        if price is not None and price < 0:
+        if mode == "cool":   # Koelen: the airco cools in the window, the heating stays off
+            if in_win:
+                ac, code = ("cool", int(round(warm))), "cool"
+        elif mode == "heat":   # Verwarmen: only the central heating, as before
+            if in_win:
+                cv, code = warm, "cv"
+        elif price is not None and price < 0:
             ac = ("cool", AC_COOL_MIN) if summer else ("heat", AC_HEAT_MAX)
-            why = "negatieve stroomprijs"
+            code = "neg"
         elif in_win and summer:
-            ac, why = ("cool", s["cool"]), "koelen"
+            ac, code = ("cool", int(round(s["cool"]))), "cool"
         elif in_win or self._preheat(now, start):
             if price is None or gas is None:
-                cv, why = warm, "geen prijs: alleen CV"
+                if in_win:
+                    cv, code = warm, "cv"
             else:
                 c_ac, c_gas = price / cop(outside), gas / GAS_KWH
                 info.update(heat_airco=round(c_ac, 3), heat_gas=round(c_gas, 3), cop=round(cop(outside), 2))
                 if c_ac < c_gas:
                     self.boost = room < warm - 1 or (boost and room < warm - 0.3)
                     ac, cv = ("heat", int(round(warm))), (warm if self.boost and in_win else OFF_T)
-                    why = ("airco + CV" if self.boost and in_win else "airco") if in_win else "voorverwarmen"
+                    code = ("ac_cv" if self.boost else "ac") if in_win else "pre"
                 elif in_win:
-                    cv, why = warm, "CV goedkoper"
-                else:
-                    why = "buiten venster"
-        self.hass.states.async_set(STATUS, why, info)
+                    cv, code = warm, "cv"
+        self.view["code"] = code
+        self.hass.states.async_set(STATUS, LABEL[code], {**info, "code": code})
         await self._apply(s, ac, cv)
 
     async def _apply(self, s: dict, ac: tuple, cv: float) -> None:

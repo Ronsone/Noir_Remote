@@ -127,6 +127,7 @@ enum Action : int { BACK = 1, HOME = 100, TV = 101, AUDIO = 102, LIGHTS = 103, S
                    CAL_PREV = 190, CAL_NEXT = 191, CAL_TODAY = 192, CAL_WEEK = 193, CAL_MONTH = 194, CAL_CLOSE = 195,
                    CAL_DAY = 4800 /* 4800+i: day i of the calendar screen (up to 42) */,
                    CV_MIN = 196, CV_PLUS = 197 /* the thermostat screen: - and + */, CV_HOME = 198, CV_ECO = 199, CV_OFF = 213 /* presets 20 / 18 / 7 degrees */,
+                   CV_AIRCO = 214 /* the climate screen: the airco's own screen */, CV_SMART = 215, CV_HEAT = 216, CV_COOL = 217 /* the climate screen: Slim / Verwarmen / Koelen */,
                    MUSIC = 4900, MUS_PLAY = 4901, MUS_PREV = 4902, MUS_NEXT = 4903, MUS_SHUFFLE = 4904, MUS_REPEAT = 4905, MUS_VOL = 4906, MUS_FIND = 4907, MUS_LIST = 4908,
                    MUS_PLAYER = 4910 /* 4910+i: room i */, MUS_TAB = 4920 /* 4920-4923 */, MUS_CLOSE = 4924 /* an opened playlist: back */, MUS_ALL = 4925 /* play all */, MUS_SHUF = 4926 /* shuffle and play */, MUS_ITEM = 4930 /* 4930+i: library tile i (up to MUS_MAX = 60, below TV_EXTRA) */,
                    AUDIO_SOURCE = 4600 /* 4600+i: source i of the speaker */,
@@ -272,7 +273,7 @@ inline const char *tr(const char *nl) {
     {"Eigen sc\xC3\xA8nes: configurator \xE2\x86\x92 NOIR \xE2\x86\x92 Sc\xC3\xA8nes.", "Add scenes in the NOIR Builder."},
     {"Apparaten en apps", "Devices and apps"}, {"Wordt geladen\xE2\x80\xA6", "Loading\xE2\x80\xA6"},
     {"TV aan", "TV on"}, {"TV uit", "TV off"}, {"Volle helderheid", "Full brightness"},
-    {"TV niet bereikbaar", "TV not reachable"}, {"Laden\xE2\x80\xA6", "Loading\xE2\x80\xA6"}, {"Leeg", "Empty"}, {"Meer\xE2\x80\xA6", "More\xE2\x80\xA6"}, {"Geen lijsten - koppel TiviBro in NOIR Builder", "No lists - pair TiviBro in NOIR Builder"}, {"Lijst veranderd", "List changed"}, {"Bedient tv", "Drives the TV"}, {"Ingesteld", "Set"}, {"ingesteld", "set"}, {"Thuis 20\xC2\xB0", "Home 20\xC2\xB0"}, {"Eco 18\xC2\xB0", "Eco 18\xC2\xB0"}, {"Uit 7\xC2\xB0", "Off 7\xC2\xB0"}, {"Bedient remote", "Drives the remote"}, {"Zender onbekend", "Unknown channel"}, {"Zappen lukte niet", "Could not switch channel"},
+    {"TV niet bereikbaar", "TV not reachable"}, {"Laden\xE2\x80\xA6", "Loading\xE2\x80\xA6"}, {"Leeg", "Empty"}, {"Meer\xE2\x80\xA6", "More\xE2\x80\xA6"}, {"Geen lijsten - koppel TiviBro in NOIR Builder", "No lists - pair TiviBro in NOIR Builder"}, {"Lijst veranderd", "List changed"}, {"Bedient tv", "Drives the TV"}, {"Ingesteld", "Set"}, {"ingesteld", "set"}, {"Wie werkt", "Who works"}, {"Temperatuur", "Temperature"}, {"Regeling", "Control"}, {"Slim", "Smart"}, {"Airco verwarmt", "Airco heats"}, {"Airco + CV", "Airco + heating"}, {"CV verwarmt", "Heating on"}, {"Voorverwarmen", "Preheating"}, {"Airco koelt", "Airco cools"}, {"Gratis stroom: airco", "Free power: airco"}, {"Geen kamertemperatuur", "No room temperature"}, {"Uit tot", "Off until"}, {"Thuis 20\xC2\xB0", "Home 20\xC2\xB0"}, {"Eco 18\xC2\xB0", "Eco 18\xC2\xB0"}, {"Uit 7\xC2\xB0", "Off 7\xC2\xB0"}, {"Bedient remote", "Drives the remote"}, {"Zender onbekend", "Unknown channel"}, {"Zappen lukte niet", "Could not switch channel"},
     {"Ingang", "Input"}, {"Niveau", "Level"}, {"Niets aan het afspelen", "Nothing playing"}, {"MUZIEK", "MUSIC"},
     {"Volumetoetsen op de remote regelen deze speaker.", "The volume keys control this speaker."},
     {"uit", "off"}, {"aan", "on"}, {"niet bereikbaar", "unreachable"},
@@ -3178,6 +3179,24 @@ inline std::string &title() { static std::string t; return t; }     // the name 
 inline Unit &u() { return units()[cur()]; }
 // module Thermostat sends the new set temperature (debounced); the simulator prints it
 inline std::function<void(const std::string &, float)> &sender() { static std::function<void(const std::string &, float)> f; return f; }
+// Smart heating (NOIR Remote app, smart.py): airco or central heating, whichever is cheapest. Its state rides along
+// in the states poll as "k:" [mode, code, target, cv works, airco works, window start, heating entity].
+struct Smart {
+  bool on{false}, cv_on{false}, ac_on{false};
+  std::string mode, code, start, ent;
+  float target{-1000};
+};
+inline Smart &smart() { static Smart s; return s; }
+inline bool smart_here() { return smart().on && smart().ent == cur(); }   // this screen's heating is the smart one
+inline std::string smart_line() {   // what it does now, in words
+  const Smart &m = smart();
+  const char *what = m.code == "ac" ? "Airco verwarmt" : m.code == "ac_cv" ? "Airco + CV" : m.code == "cv" ? "CV verwarmt"
+                   : m.code == "pre" ? "Voorverwarmen" : m.code == "cool" ? "Airco koelt" : m.code == "neg" ? "Gratis stroom: airco"
+                   : m.code == "noroom" ? "Geen kamertemperatuur" : "Uit tot";
+  std::string t = std::string(tr(m.mode == "heat" ? "Verwarmen" : m.mode == "cool" ? "Koelen" : "Slim")) + " \xC2\xB7 " + tr(what);
+  if (m.code == "idle" || m.code.empty()) t += " " + m.start;
+  return t;
+}
 
 enum Fx { FX_NONE, FX_FLAME, FX_SNOW };
 inline Fx fx_of(const Unit &n) {
@@ -3300,6 +3319,7 @@ inline void snow_(lv_obj_t *p, int d, const Fonts &f) {
 
 struct Ui {
   lv_obj_t *title{nullptr}, *status{nullptr}, *ring{nullptr}, *disc{nullptr}, *fx{nullptr}, *whole{nullptr}, *frac{nullptr}, *now{nullptr};
+  lv_obj_t *chip[2]{}, *chip_i[2]{}, *chip_t[2]{}, *mode[3]{}, *smart_box{nullptr};   // the wall's right column
   int fx_on{-1}, d{0};   // the effect that runs (-1: none built yet), size of the dial's inside (dp)
 };
 inline Ui &ui() { static Ui x; return x; }
@@ -3320,8 +3340,29 @@ inline void show() {
   if (x.whole == nullptr) return;
   const Unit &n = u();
   lv_label_set_text(x.title, title().empty() ? tr("Thermostaat") : title().c_str());
-  lv_label_set_text(x.status, tr(status(n)));
+  const bool sm = smart_here();
+  lv_label_set_text(x.status, sm ? smart_line().c_str() : tr(status(n)));
   lv_obj_set_style_text_color(x.status, k(fx_of(n) == FX_NONE ? MUTED : tint(n)), 0);
+  if (x.smart_box != nullptr) {   // the wall: who works, and the mode
+    if (sm) lv_obj_remove_flag(x.smart_box, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(x.smart_box, LV_OBJ_FLAG_HIDDEN);
+    const Smart &m = smart();
+    const bool lit[2] = {sm ? m.cv_on : fx_of(n) == FX_FLAME, sm && m.ac_on};
+    const uint32_t col[2] = {FLAME, ICE_C}, bg[2] = {0x3A1C0A, 0x102A38};
+    for (int i = 0; i < 2; i++) {
+      if (x.chip[i] == nullptr) continue;
+      lv_obj_set_style_bg_color(x.chip[i], k(lit[i] ? bg[i] : SURF), 0);
+      lv_obj_set_style_border_color(x.chip[i], k(lit[i] ? col[i] : BORDER), 0);
+      lv_obj_set_style_text_color(x.chip_i[i], k(lit[i] ? col[i] : MUTED), 0);
+      lv_obj_set_style_text_color(x.chip_t[i], k(lit[i] ? TEXT : MUTED), 0);
+    }
+    const char *modes[3] = {"smart", "heat", "cool"};
+    for (int i = 0; i < 3; i++) {
+      if (x.mode[i] == nullptr) continue;
+      const bool sel = m.mode == modes[i];
+      lv_obj_set_style_bg_color(x.mode[i], k(sel ? TEXT : SURF), 0);
+      lv_obj_set_style_text_color(lv_obj_get_child(x.mode[i], 0), k(sel ? BG : 0xE4E7EC), 0);
+    }
+  }
   // big: the room temperature; small: the set one. While you change it (- / + / the ring) the set temperature is
   // big for a moment, so you see what you choose.
   const bool adjusting = n.changed != 0 && lv_tick_get() - n.changed < 2500;
@@ -3432,7 +3473,10 @@ inline void cv_build(lv_obj_t *layer_obj, const Fonts &f) {
   cv::Ui &x = cv::ui();
   const Layout &L = lay();
   const bool big = L.big;
-  const int cx = L.wd / 2, D = big ? std::min(250, L.hd - 212) : 150, top = big ? 92 : 78;   // wall: room for the presets above Terug / Thuis
+  // wall: the dial left, who heats / the presets / the mode right; remote: the dial in the middle
+  const int col = big ? L.wd * 58 / 100 : L.wd;   // the right column starts here (wall)
+  const int cx = big ? col / 2 : L.wd / 2, D = big ? std::min(250, L.hd - 150) : 150, top = big ? 84 : 78;
+  x = cv::Ui();
   x.title = label(layer_obj, "", cx - 140, top - (big ? 54 : 46), 280, f.f20 != nullptr ? f.f20 : f.f16, TEXT);
   lv_obj_set_style_text_align(x.title, LV_TEXT_ALIGN_CENTER, 0);
   x.status = label(layer_obj, "", cx - 140, top - (big ? 28 : 22), 280, f.f14 != nullptr ? f.f14 : f.f12, MUTED);
@@ -3499,11 +3543,50 @@ inline void cv_build(lv_obj_t *layer_obj, const Fonts &f) {
   lv_obj_align(x.now, LV_ALIGN_CENTER, 0, sc(x.d * (big ? 9 : 12) / 100));
   // - and +: next to the dial (wall), in its lower corners beside the arc's opening (remote)
   const int bs = big ? 64 : 44;
-  const int bx = big ? D / 2 + 28 : 62, by = big ? top + D / 2 - bs / 2 : top + D / 2 + 52 - bs / 2;   // remote: beside the open bottom of the arc
+  const int bx = big ? D / 2 - 30 : 62, by = big ? top + D - bs + 4 : top + D / 2 + 52 - bs / 2;   // beside the open bottom of the arc
   lv_obj_t *mn = icon_button_(layer_obj, cx - bx - bs, by, bs, bs, CV_MIN, ICO_MIN, f);
   lv_obj_t *pl = icon_button_(layer_obj, cx + bx, by, bs, bs, CV_PLUS, ICO_PLUS, f);
   lv_obj_set_style_radius(mn, LV_RADIUS_CIRCLE, 0);
   lv_obj_set_style_radius(pl, LV_RADIUS_CIRCLE, 0);
+  if (big) {   // the right column: who works (smart heating), the presets, the mode
+    const int rx = col, rw2 = L.wd - col - 24, ph = 44, gap = 12, pw3 = (rw2 - 2 * gap) / 3;
+    const lv_font_t *hf = f.f14 != nullptr ? f.f14 : f.f12;
+    const int y2 = top + 24 + ph + 8 + 26, y3 = y2 + ph + 26;
+    label(layer_obj, tr("Temperatuur"), rx, y2 - 24, rw2, hf, MUTED);
+    const int acts[3] = {CV_HOME, CV_ECO, CV_OFF};
+    const char *names[3] = {"Thuis 20\xC2\xB0", "Eco 18\xC2\xB0", "Uit 7\xC2\xB0"};
+    for (int i = 0; i < 3; i++) lv_obj_set_style_radius(text_button_(layer_obj, rx + i * (pw3 + gap), y2, pw3, ph, acts[i], tr(names[i]), f), sc(ph / 2), 0);
+    // only with smart heating: who works now (tap Airco = its own screen) and the mode
+    x.smart_box = lv_obj_create(layer_obj);
+    lv_obj_remove_style_all(x.smart_box);
+    lv_obj_set_pos(x.smart_box, sc(rx), sc(top));
+    lv_obj_set_size(x.smart_box, sc(rw2), sc(y3 + ph - top + 4));
+    lv_obj_remove_flag(x.smart_box, LV_OBJ_FLAG_SCROLLABLE);
+    lv_obj_add_flag(x.smart_box, LV_OBJ_FLAG_EVENT_BUBBLE);
+    lv_obj_remove_flag(x.smart_box, LV_OBJ_FLAG_CLICKABLE);
+    label(x.smart_box, tr("Wie werkt"), 0, 0, rw2, hf, MUTED);
+    const int cw = (rw2 - gap) / 2;
+    const char *ico[2] = {"\U000F0238", "\U000F0717"};   // mdi fire / snowflake
+    const char *nm[2] = {"CV", "Airco"};
+    for (int i = 0; i < 2; i++) {
+      x.chip[i] = btn(x.smart_box, i * (cw + gap), 24, cw, ph + 8, i == 0 ? 0 : CV_AIRCO);
+      lv_obj_set_style_radius(x.chip[i], sc((ph + 8) / 2), 0);
+      if (i == 0) lv_obj_remove_flag(x.chip[i], LV_OBJ_FLAG_CLICKABLE);   // the heating: shows only
+      x.chip_i[i] = glyph_label(x.chip[i], ico[i], 0, 0, f, MUTED);
+      lv_obj_align(x.chip_i[i], LV_ALIGN_LEFT_MID, sc(18), 0);
+      x.chip_t[i] = label(x.chip[i], nm[i], 0, 0, cw / 2, f.f16 != nullptr ? f.f16 : f.f14, MUTED);
+      lv_obj_align(x.chip_t[i], LV_ALIGN_LEFT_MID, sc(52), 0);
+    }
+    label(x.smart_box, tr("Regeling"), 0, y3 - 24 - top, rw2, hf, MUTED);
+    const int macts[3] = {CV_SMART, CV_HEAT, CV_COOL};
+    const char *modes[3] = {"Slim", "Verwarmen", "Koelen"};
+    for (int i = 0; i < 3; i++) {
+      x.mode[i] = text_button_(x.smart_box, i * (pw3 + gap), y3 - top, pw3, ph, macts[i], tr(modes[i]), f);
+      lv_obj_set_style_radius(x.mode[i], sc(ph / 2), 0);
+    }
+    cv::show();
+    return;
+  }
   // Thuis 20 / Eco 18 / Uit 7 under the dial (on the remote only when the screen has room for them)
   const int pw = big ? 120 : 64, ph = big ? 44 : 30, gap = big ? 16 : 6, py = top + D + (big ? 14 : 8);
   if (py + ph <= L.hd - 54) {   // above Terug / Thuis (bottom_button: hd - 50)

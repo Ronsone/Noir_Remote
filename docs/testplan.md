@@ -212,3 +212,7 @@ nog niet getest.**
 | 10.17 | Thuis op de remote buiten het venster | Vandaag begint het venster nu (status niet meer "buiten venster") | |
 | 10.18 | Uit op de remote in het venster | Airco uit, CV 7, rest van de dag geen venster | |
 | 10.19 | Airco-kaart in HA | Toont de kamertemperatuur van de gekozen kamersensor | |
+| 10.20 | Wand: thermostaatscherm met slim verwarmen aan | Links de knop, rechts Wie werkt (CV / Airco licht op), Temperatuur, Regeling; bovenregel bijv. "Slim · Airco verwarmt" | |
+| 10.21 | Wand/remote: - / + of Thuis / Eco terwijl de airco verwarmt | "Ingesteld" toont het doel van de regeling (niet 7°); de regeling neemt het over voor vandaag | |
+| 10.22 | Wand: Regeling Verwarmen / Koelen / Slim | Knop licht op; Verwarmen = alleen CV, Koelen = airco koelt, Slim = goedkoopste | |
+| 10.23 | Wand: tik op Airco | Het airco-scherm opent (ventilator, swing) | |

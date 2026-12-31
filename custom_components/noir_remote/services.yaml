@@ -86,3 +86,13 @@ tivibro_play:
       required: true
       selector:
         number: {min: 0, max: 99999, mode: box}
+
+smart:
+  fields:
+    mode:
+      selector:
+        select:
+          options: ["smart", "heat", "cool"]
+    target:
+      selector:
+        number: {min: 7, max: 28, step: 0.5}
