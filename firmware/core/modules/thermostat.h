@@ -27,18 +27,55 @@ struct Thermostat : Module {
       ESP_LOGI("noir", "Thermostat %s -> %s", e.c_str(), b);
       // a thermostat that is off (SAT after setup: "Uit - Comfort 20") only heats once its mode is heat: changing the
       // temperature on the remote / wall panel switches it on
+      if (noir::cv::smart_here()) {   // smart heating: the temperature is its target for today, it picks airco or heating
+        noir::cv::smart().target = v;
+        ha("noir_remote.smart", {{"target", b}});
+        noir::lights_http::soon(lv_tick_get(), 1500);
+        return;
+      }
       const std::string st = noir::cv::units()[e].state;
       if (st == "off") ha("climate.set_temperature", {{"entity_id", e}, {"temperature", b}, {"hvac_mode", "heat"}});
       else ha("climate.set_temperature", {{"entity_id", e}, {"temperature", b}});
       noir::lights_http::soon(lv_tick_get(), 1500);   // its new state soon
     };
     poll_set("thermostat", {[this]() { return !ents.empty() && (on_screen() || noir::st().cur_screen == noir::S_HOME) && screen_on(); },
-                            [this]() { std::string s; for (const std::string &e : ents) s += e + ","; return s; },
+                            [this]() { std::string s = "k:,"; for (const std::string &e : ents) s += e + ","; return s; },
                             [this](JsonDocument &doc) { read(doc); }});
+  }
+
+  // smart heating ("k:"): [mode, code, target, cv works, airco works, window start, heating entity]
+  bool read_smart(JsonDocument &doc) {
+    noir::cv::Smart &m = noir::cv::smart();
+    JsonArrayConst k = doc["k:"];
+    std::string raw;
+    if (!k.isNull()) serializeJson(k, raw);
+    if (raw == seen["k:"]) return false;
+    seen["k:"] = raw;
+    m = noir::cv::Smart();
+    if (k.isNull() || k.size() < 7) return true;
+    m.on = true;
+    m.mode = k[0] | "smart";
+    m.code = k[1] | "";
+    m.target = k[2] | -1000.0f;
+    m.cv_on = k[3] | false;
+    m.ac_on = k[4] | false;
+    m.start = k[5] | "";
+    m.ent = k[6] | "";
+    return true;
+  }
+
+  // the heating of smart heating shows the smart target and who works, not its own 7 degrees while the airco heats
+  static void apply_smart(noir::cv::Unit &n) {
+    const noir::cv::Smart &m = noir::cv::smart();
+    if (m.target > -999) n.target = m.target;
+    const bool works = m.cv_on || m.ac_on;
+    n.state = m.mode == "cool" ? "cool" : "heat";
+    n.action = works ? (m.code == "cool" || (m.mode == "cool" && m.ac_on) ? "cooling" : "heating") : "idle";
   }
 
   void read(JsonDocument &doc) {
     std::vector<std::string> which;
+    const bool smart_new = read_smart(doc);
     for (const std::string &e : ents) {
       JsonArrayConst v = doc[e];
       if (v.isNull()) continue;
@@ -46,7 +83,8 @@ struct Thermostat : Module {
       if (n.changed != 0 && lv_tick_get() - n.changed < 4000) continue;   // you are just changing it: don't jump back
       std::string raw;
       serializeJson(v, raw);
-      if (seen[e] == raw && n.known) continue;
+      const bool smart_e = noir::cv::smart().on && noir::cv::smart().ent == e;
+      if (seen[e] == raw && n.known && !(smart_e && smart_new)) continue;
       seen[e] = raw;
       n.state = v[0] | "";
       n.known = !n.state.empty() && n.state != "unavailable" && n.state != "unknown";
@@ -57,6 +95,7 @@ struct Thermostat : Module {
       n.action = v[13] | "";          // an older NOIR Remote app sends no hvac_action: the screen judges by itself
       n.step = v[14] | 0.5f;
       if (n.step <= 0) n.step = 0.5f;
+      if (smart_e && n.known) apply_smart(n);
       which.push_back(e);
     }
     if (which.empty() || !app().built) return;
@@ -66,6 +105,15 @@ struct Thermostat : Module {
 
   bool action(int a) override {
     if (a == noir::CV_MIN || a == noir::CV_PLUS) { noir::cv::step(a == noir::CV_PLUS ? 1 : -1); return true; }
+    if (a == noir::CV_SMART || a == noir::CV_HEAT || a == noir::CV_COOL) {   // the climate screen: the mode
+      const char *mode = a == noir::CV_SMART ? "smart" : a == noir::CV_HEAT ? "heat" : "cool";
+      noir::cv::smart().mode = mode;
+      ha("noir_remote.smart", {{"mode", mode}});
+      noir::cv::show();
+      noir::lights_http::soon(lv_tick_get(), 2500);
+      return true;
+    }
+    if (a == noir::CV_AIRCO) { noirapp::action(noir::AIRCO); return true; }   // the airco's own screen (fan, swing)
     if (a == noir::CV_HOME || a == noir::CV_ECO || a == noir::CV_OFF) {   // Thuis / Eco / Uit
       noir::cv::preset(a == noir::CV_HOME ? 20.0f : a == noir::CV_ECO ? 18.0f : 7.0f);
       return true;

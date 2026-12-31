@@ -318,6 +318,11 @@ class StatesView(HomeAssistantView):
                         continue
                     out[e] = nd.tivibro.page(g, o)
                 continue
+            if e == "k:":   # smart heating for the climate screen (smart.py row())
+                r = nd.smart.row()
+                if r:
+                    out[e] = r
+                continue
             if e[:2] in ("i:", "m:", "c:"):
                 t1 = time.monotonic()
                 await self._extra(hass, nd, e, out)
@@ -481,6 +486,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         cur: NoirData = hass.data[DOMAIN]
         tv = {**cur.model.get("tv", {}), "ir_via": "dock" if call.data.get("via") == "dock" else "remote"}
         await cur.save({**cur.model, "tv": tv})
+
+    async def smart(call) -> None:   # the climate screen: Slim / Verwarmen / Koelen, or today's temperature
+        cur: NoirData = hass.data[DOMAIN]
+        mode = call.data.get("mode")
+        if mode in ("smart", "heat", "cool") and cur.model.get("smart", {}).get("cv"):
+            cur.model["smart"] = {**cur.model["smart"], "mode": mode, "on": True}
+            await cur._store()   # no reload of the screens: the mode comes along with the states
+        t = call.data.get("target")
+        cur.smart.set(target=float(t) if t not in (None, "") else None)
+
+    hass.services.async_register(DOMAIN, "smart", smart, schema=vol.Schema({
+        vol.Optional("mode"): vol.In(["smart", "heat", "cool"]), vol.Optional("target"): vol.Any(None, vol.Coerce(float), "")}))
 
     hass.services.async_register(DOMAIN, "set_ir_via", set_ir_via, schema=vol.Schema({vol.Required("via"): vol.In(["remote", "dock"])}))
 

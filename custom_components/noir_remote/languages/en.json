@@ -389,6 +389,18 @@
   "Eco 18°": "Eco 18°",
   "Uit 7°": "Off 7°",
   "Ingesteld": "Set",
-  "ingesteld": "set"
+  "ingesteld": "set",
+  "Wie werkt": "Who works",
+  "Temperatuur": "Temperature",
+  "Regeling": "Control",
+  "Slim": "Smart",
+  "Airco verwarmt": "Airco heats",
+  "Airco + CV": "Airco + heating",
+  "CV verwarmt": "Heating on",
+  "Voorverwarmen": "Preheating",
+  "Airco koelt": "Airco cools",
+  "Gratis stroom: airco": "Free power: airco",
+  "Geen kamertemperatuur": "No room temperature",
+  "Uit tot": "Off until"
  }
 }
