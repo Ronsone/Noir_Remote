@@ -25,7 +25,11 @@ struct Thermostat : Module {
       char b[16];
       snprintf(b, sizeof b, "%.1f", v);
       ESP_LOGI("noir", "Thermostat %s -> %s", e.c_str(), b);
-      ha("climate.set_temperature", {{"entity_id", e}, {"temperature", b}});
+      // a thermostat that is off (SAT after setup: "Uit - Comfort 20") only heats once its mode is heat: changing the
+      // temperature on the remote / wall panel switches it on
+      const std::string st = noir::cv::units()[e].state;
+      if (st == "off") ha("climate.set_temperature", {{"entity_id", e}, {"temperature", b}, {"hvac_mode", "heat"}});
+      else ha("climate.set_temperature", {{"entity_id", e}, {"temperature", b}});
       noir::lights_http::soon(lv_tick_get(), 1500);   // its new state soon
     };
     poll_set("thermostat", {[this]() { return !ents.empty() && (on_screen() || noir::st().cur_screen == noir::S_HOME) && screen_on(); },
