@@ -92,7 +92,7 @@ smart:
     mode:
       selector:
         select:
-          options: ["smart", "heat", "cool"]
+          options: ["smart", "heat", "cool", "away"]
     target:
       selector:
         number: {min: 7, max: 28, step: 0.5}

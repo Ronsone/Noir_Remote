@@ -29,6 +29,7 @@ struct Thermostat : Module {
       // temperature on the remote / wall panel switches it on
       if (noir::cv::smart_here()) {   // smart heating: the temperature is its target for today, it picks airco or heating
         noir::cv::smart().target = v;
+        if (v > 8) noir::cv::smart().away = false;   // Thuis / Eco / - +: you are home
         ha("noir_remote.smart", {{"target", b}});
         noir::lights_http::soon(lv_tick_get(), 1500);
         return;
@@ -53,6 +54,8 @@ struct Thermostat : Module {
     seen["k:"] = raw;
     m = noir::cv::Smart();
     if (k.isNull() || k.size() < 7) return true;
+    m.away = k[7] | false;
+    m.until = k[8] | "";
     m.on = true;
     m.mode = k[0] | "smart";
     m.code = k[1] | "";
@@ -105,9 +108,10 @@ struct Thermostat : Module {
 
   bool action(int a) override {
     if (a == noir::CV_MIN || a == noir::CV_PLUS) { noir::cv::step(a == noir::CV_PLUS ? 1 : -1); return true; }
-    if (a == noir::CV_SMART || a == noir::CV_HEAT || a == noir::CV_COOL) {   // the climate screen: the mode
-      const char *mode = a == noir::CV_SMART ? "smart" : a == noir::CV_HEAT ? "heat" : "cool";
-      noir::cv::smart().mode = mode;
+    if (a == noir::CV_SMART || a == noir::CV_HEAT || a == noir::CV_COOL || a == noir::CV_AWAY) {   // the climate screen: the mode
+      const char *mode = a == noir::CV_SMART ? "smart" : a == noir::CV_HEAT ? "heat" : a == noir::CV_COOL ? "cool" : "away";
+      if (a == noir::CV_AWAY) noir::cv::smart().away = !noir::cv::smart().away;
+      else { noir::cv::smart().mode = mode; noir::cv::smart().away = false; }
       ha("noir_remote.smart", {{"mode", mode}});
       noir::cv::show();
       noir::lights_http::soon(lv_tick_get(), 2500);

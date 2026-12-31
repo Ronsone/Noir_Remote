@@ -61,7 +61,7 @@ class NoirData:
         self.version = ""
         self.devices: dict[str, dict] = {}   # NOIR devices seen: {name: {board, w, h, caps, seen}}
         self.zapper = noir_iptv.Zapper()     # IPTV: one zap at a time, its outcome for the remote ("z:")
-        self.smart = noir_smart.Smart(hass, lambda: self.model)   # smart heating / cooling (smart.py)
+        self.smart = noir_smart.Smart(hass, lambda: self.model, self._store)   # smart heating / cooling (smart.py)
         self.tivibro = noir_tivibro.TiviBro(hass)   # TiviBro's own lists, through its phone app connection (tivibro.py)
 
     @property
@@ -490,14 +490,19 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
     async def smart(call) -> None:   # the climate screen: Slim / Verwarmen / Koelen, or today's temperature
         cur: NoirData = hass.data[DOMAIN]
         mode = call.data.get("mode")
-        if mode in ("smart", "heat", "cool") and cur.model.get("smart", {}).get("cv"):
-            cur.model["smart"] = {**cur.model["smart"], "mode": mode, "on": True}
+        if mode in ("smart", "heat", "cool", "away") and cur.model.get("smart", {}).get("cv"):
+            sm = cur.model["smart"]
+            if mode == "away":   # Weg: on / off (no date: until you switch it off)
+                on = not (sm.get("away") or sm.get("away_until", "") > dt_util.now().strftime("%Y-%m-%d"))
+                cur.model["smart"] = {**sm, "on": True, "away": on, "away_until": "" if not on else sm.get("away_until", "")}
+            else:
+                cur.model["smart"] = {**sm, "mode": mode, "on": True, "away": False, "away_until": ""}
             await cur._store()   # no reload of the screens: the mode comes along with the states
         t = call.data.get("target")
         cur.smart.set(target=float(t) if t not in (None, "") else None)
 
     hass.services.async_register(DOMAIN, "smart", smart, schema=vol.Schema({
-        vol.Optional("mode"): vol.In(["smart", "heat", "cool"]), vol.Optional("target"): vol.Any(None, vol.Coerce(float), "")}))
+        vol.Optional("mode"): vol.In(["smart", "heat", "cool", "away"]), vol.Optional("target"): vol.Any(None, vol.Coerce(float), "")}))
 
     hass.services.async_register(DOMAIN, "set_ir_via", set_ir_via, schema=vol.Schema({vol.Required("via"): vol.In(["remote", "dock"])}))
 
