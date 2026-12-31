@@ -3418,7 +3418,7 @@ inline void cv_build(lv_obj_t *layer_obj, const Fonts &f) {
   cv::Ui &x = cv::ui();
   const Layout &L = lay();
   const bool big = L.big;
-  const int cx = L.wd / 2, D = big ? std::min(250, L.hd - 150) : 150, top = big ? 92 : 78;
+  const int cx = L.wd / 2, D = big ? std::min(250, L.hd - 212) : 150, top = big ? 92 : 78;   // wall: room for the presets above Terug / Thuis
   x.title = label(layer_obj, "", cx - 140, top - (big ? 54 : 46), 280, f.f20 != nullptr ? f.f20 : f.f16, TEXT);
   lv_obj_set_style_text_align(x.title, LV_TEXT_ALIGN_CENTER, 0);
   x.status = label(layer_obj, "", cx - 140, top - (big ? 28 : 22), 280, f.f14 != nullptr ? f.f14 : f.f12, MUTED);
@@ -3491,8 +3491,8 @@ inline void cv_build(lv_obj_t *layer_obj, const Fonts &f) {
   lv_obj_set_style_radius(mn, LV_RADIUS_CIRCLE, 0);
   lv_obj_set_style_radius(pl, LV_RADIUS_CIRCLE, 0);
   // Thuis 20 / Eco 18 / Uit 7 under the dial (on the remote only when the screen has room for them)
-  const int pw = big ? 120 : 64, ph = big ? 48 : 30, gap = big ? 16 : 6, py = top + D + (big ? 24 : 8);
-  if (py + ph <= L.hd - 4) {
+  const int pw = big ? 120 : 64, ph = big ? 44 : 30, gap = big ? 16 : 6, py = top + D + (big ? 14 : 8);
+  if (py + ph <= L.hd - 54) {   // above Terug / Thuis (bottom_button: hd - 50)
     const int x0 = cx - (3 * pw + 2 * gap) / 2;
     const int acts[3] = {CV_HOME, CV_ECO, CV_OFF};
     const char *names[3] = {"Thuis 20\xC2\xB0", "Eco 18\xC2\xB0", "Uit 7\xC2\xB0"};
