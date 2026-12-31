@@ -62,6 +62,10 @@ struct Thermostat : Module {
 
   bool action(int a) override {
     if (a == noir::CV_MIN || a == noir::CV_PLUS) { noir::cv::step(a == noir::CV_PLUS ? 1 : -1); return true; }
+    if (a == noir::CV_HOME || a == noir::CV_ECO || a == noir::CV_OFF) {   // Thuis / Eco / Uit
+      noir::cv::preset(a == noir::CV_HOME ? 20.0f : a == noir::CV_ECO ? 18.0f : 7.0f);
+      return true;
+    }
     return false;
   }
 

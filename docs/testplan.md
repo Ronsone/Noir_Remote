@@ -201,3 +201,4 @@ nog niet getest.**
 | 10.6 | App 0.11.58: wandpaneel bijwerken via Builder | Logboek noir-wall toont `http://<HA-ip>:8123/api/noir_remote/fw/wall/...` in plaats van github.io; HA-log "NOIR firmware mirror: ... ready"; update loopt tot het eind | |
 | 10.7 | Na een paar uur: noir-wall > Diagnose | Free internal memory / Largest internal block blijven ongeveer gelijk (zakken ze steeds verder: lek) | |
 | 10.8 | Wand 0.2.15: noir-wall > Configuratie > Temperature correction op -1,0 | Temperature is binnen een minuut 1 graad lager; blijft zo na herstart | |
+| 10.9 | Remote 0.8.12 / wand 0.2.15: thermostaatscherm | Onder de draaiknop drie knoppen Thuis 20°, Eco 18°, Uit 7°; tik = meteen die temperatuur op de CV | |
