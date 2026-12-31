@@ -260,11 +260,15 @@ class Smart:
         self.hass.states.async_set(STATUS, LABEL[code], {**info, "code": code})
         await self._apply(s, ac, cv)
 
-    @staticmethod
-    def _ac_heat(room: float, warm: float) -> tuple:
-        """("heat", setpoint, fan): pushed while the room is cold, the plain target once it is (nearly) warm."""
-        set_t = min(AC_HEAT_MAX, int(round(warm)) + (AC_PUSH if room < warm - 0.3 else 0))
-        return "heat", set_t, FAN_HARD if room < warm - 1 else FAN_SOFT
+    def _ac_heat(self, room: float, warm: float) -> tuple:
+        """("heat", setpoint, fan): pushed while the room is cold, the plain target once it is nearly warm, and
+        held low once it is too warm (until it is back at the target) - the airco keeps running and modulating, which
+        is cheaper than switching it off and on."""
+        t = int(round(warm))
+        held = bool(self.sent_ac) and self.sent_ac[0] == "heat" and self.sent_ac[1] < t
+        if room >= warm + 0.5 or (held and room > warm):
+            return "heat", t - AC_PUSH, FAN_SOFT
+        return "heat", min(AC_HEAT_MAX, t + (AC_PUSH if room < warm - 0.3 else 0)), FAN_HARD if room < warm - 1 else FAN_SOFT
 
     async def _apply(self, s: dict, ac: tuple, cv: float) -> None:
         call = self.hass.services.async_call
