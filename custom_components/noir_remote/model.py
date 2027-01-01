@@ -61,6 +61,7 @@ def normalize(model: dict | None) -> dict:
         m["lang"] = "nl"
     if m.get("channel") not in ("stable", "test"):
         m["channel"] = "stable"
+    m["auto_update"] = m.get("auto_update") is True
     return m
 
 

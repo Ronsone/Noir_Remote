@@ -228,3 +228,5 @@ nog niet getest.**
 | 7.15 | Remote: muis of toetsenbord openen vanaf Bronnen of de IPTV-lijst, dan Terug (knop of toets) | Terug naar dat scherm, niet Home | |
 | 7.16 | Remote: IPTV-lijst, 45 vasthouden = "Bedient tv", laten inslapen (Eco), wekken | Weer op de IPTV-lijst, D-pad bedient nog de tv (lijst gedimd) | |
 | 10.33 | Slim: airco uit door "warm genoeg", kamer zakt naar 19,5 | Airco gaat vanzelf weer aan (log: "NOIR smart: airco ('heat', …)") | |
+| 10.35 | Builder › Updates › **Vanzelf** + Opslaan; nieuwe testbuild uitbrengen | Binnen ~10 min: wandpaneel en dock bijgewerkt (speaker even gedempt), remote als hij wakker is; daarna app gedownload en HA herstart vanzelf (log: "installing … by itself", "restarting Home Assistant by itself") | |
+| 10.36 | **Met de hand** (standaard) | Niets vanzelf; alleen stabiele versie van de app volgt met melding (zoals vroeger) | |
