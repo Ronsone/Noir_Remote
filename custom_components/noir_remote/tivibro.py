@@ -51,6 +51,11 @@ VOD_LISTS = (({"nl": "Verder kijken", "en": "Continue watching", "de": "Weitersc
              ({"nl": "Mijn films", "en": "My movies", "de": "Meine Filme", "fr": "Mes films", "es": "Mis películas"}, "movie", "_my"),
              ({"nl": "Mijn series", "en": "My shows", "de": "Meine Serien", "fr": "Mes séries", "es": "Mis series"}, "series", "_my"))
 SHOW = {"nl": "Serie", "en": "Show", "de": "Serie", "fr": "Série", "es": "Serie"}
+SEASON = {"nl": "Seizoen", "en": "Season", "de": "Staffel", "fr": "Saison", "es": "Temporada"}
+GO_ON = {"nl": "Verder kijken", "en": "Continue", "de": "Weiterschauen", "fr": "Reprendre", "es": "Seguir"}
+# A show opens like a folder: list ids above the groups' (which stay under SEASONS) - its seasons, then one season
+SEASONS, EPISODES = 1_000_000, 100_000_000
+INFO_KEEP = 300           # s a show's seasons and episodes are kept
 TIMEOUT = aiohttp.ClientTimeout(total=20)
 HOST = re.compile(r"^[A-Za-z0-9.\-]{1,253}(:\d{2,5})?$")
 CODE_OK = re.compile(r"^[A-Z0-9]{12}$")
@@ -107,6 +112,8 @@ class TiviBro:
         self.vod_at = 0.0
         self._vod_task: asyncio.Task | None = None
         self.lang = "nl"
+        self.info: dict[str, tuple[float, dict]] = {}   # show id -> (when, vodinfo)
+        self._info_task: dict[str, asyncio.Task] = {}
 
     # ---- storage (outside the repository) ----
     def _path(self, name: str) -> str:
@@ -390,20 +397,117 @@ class TiviBro:
         if kind == "vod":
             items = x["items"]
             off = max(0, min(off, max(0, len(items) - 1)))
-            return {"v": self.rev(), "g": gi, "o": off, "n": len(items), "c": [[f"{it[2]}  \u00b7 {it[3]}" if it[3] else it[2], ""] for it in items[off:off + PAGE]]}
+            rows = []
+            for j, it in enumerate(items[off:off + PAGE], off):
+                row = [f"{it[2]}  \u00b7 {it[3]}" if it[3] else it[2], ""]
+                if it[0] == "series" and j < 1000 and gi < 1000:
+                    row.append(SEASONS + gi * 1000 + j)   # tap: its seasons
+                rows.append(row)
+            return {"v": self.rev(), "g": gi, "o": off, "n": len(items), "c": rows}
         keys = x["keys"]
         ch = self.lineup.get("channels") or {}
         off = max(0, min(off, max(0, len(keys) - 1)))
         rows = [[ch[k][0], ch[k][1]] for k in keys[off:off + PAGE] if k in ch]
         return {"v": self.rev(), "g": gi, "o": off, "n": len(keys), "c": rows}
 
+    def _show(self, lid: int) -> tuple[list | None, int]:
+        """The show item of a seasons / season list id, and the season index (-1: the seasons list)."""
+        if lid >= EPISODES:
+            lid, season = SEASONS + (lid - EPISODES) // 100, (lid - EPISODES) % 100
+        else:
+            season = -1
+        gi, j = divmod(lid - SEASONS, 1000)
+        g = self._lists()
+        if not 0 <= gi < len(g) or g[gi][0] != "vod" or not 0 <= j < len(g[gi][1]["items"]):
+            return None, season
+        it = g[gi][1]["items"][j]
+        return (it if it[0] == "series" else None), season
+
+    async def _info(self, vid: str, wait: float) -> dict | None:
+        """vodinfo of a show (kept 5 minutes); None while it is still coming (the remote asks again)."""
+        got = self.info.get(vid)
+        if got and time.time() - got[0] < INFO_KEEP:
+            return got[1]
+        t = self._info_task.get(vid)
+        if t is None or t.done():
+            async def read() -> None:
+                try:
+                    d = await self._ask("vodinfo", {"kind": "series", "id": vid})
+                    if d is not None:
+                        self.info[vid] = (time.time(), d)
+                except TiviBroError as err:
+                    _LOGGER.debug("NOIR TiviBro: show not read: %s", err)
+            t = self._info_task[vid] = self.hass.async_create_task(read())
+        try:
+            await asyncio.wait_for(asyncio.shield(t), wait)
+        except asyncio.TimeoutError:
+            return None
+        got = self.info.get(vid)
+        return got[1] if got else None
+
+    @staticmethod
+    def _seasons(info: dict) -> list[dict]:
+        return [x for x in info.get("seasons") or [] if isinstance(x, dict)][:99]
+
+    @staticmethod
+    def _next_ep(eps: list[dict]) -> dict | None:
+        return next((e for e in eps if not e.get("w") and (e.get("pos") or 0) > 0), None) or \
+            next((e for e in eps if not e.get("w")), None) or (eps[0] if eps else None)
+
+    async def page_async(self, lid: int, off: int) -> dict | None:
+        """A page for the remote; a show's seasons / episodes need TiviBro's answer first (None: ask again)."""
+        if lid < SEASONS:
+            return self.page(lid, off)
+        it, season = self._show(lid)
+        if it is None:
+            return {"v": self.rev(), "g": lid, "o": 0, "n": 0, "c": []}
+        info = await self._info(it[1], 1.5)
+        if info is None:
+            return None
+        seasons = self._seasons(info)
+        L = self.lang
+        if season < 0:   # Continue, then the seasons (folders)
+            eps = [e for x in seasons for e in x.get("eps") or [] if isinstance(e, dict)]
+            nxt = self._next_ep(eps)
+            rows = []
+            if nxt:
+                sn = next((x.get("s") for x in seasons if nxt in (x.get("eps") or [])), "")
+                rows.append([f"\u25b6 {GO_ON.get(L, GO_ON['nl'])}: S{sn} E{nxt.get('e', '')}", ""])
+            for si, x in enumerate(seasons):
+                rows.append([f"{SEASON.get(L, SEASON['nl'])} {x.get('s', si + 1)}", "", EPISODES + (lid - SEASONS) * 100 + si])
+        else:
+            if not 0 <= season < len(seasons):
+                return {"v": self.rev(), "g": lid, "o": 0, "n": 0, "c": []}
+            eps = [e for e in seasons[season].get("eps") or [] if isinstance(e, dict)]
+            rows = [[("\u2713 " if e.get("w") else "") + f"{e.get('e') or n + 1}. {one_line(e.get('t'), 50)}".rstrip(". "), ""]
+                    for n, e in enumerate(eps)]   # a watched episode has a tick
+        off = max(0, min(off, max(0, len(rows) - 1)))
+        return {"v": self.rev(), "g": lid, "o": off, "n": len(rows), "c": rows[off:off + PAGE]}
+
+    async def _sub_play(self, lid: int, i: int) -> str:
+        """Play row i of a show's seasons list (row 0: Continue) or of one season. Returns the title."""
+        it, season = self._show(lid)
+        if it is None:
+            raise TiviBroError("List changed")
+        info = await self._info(it[1], 10) or {}
+        seasons = self._seasons(info)
+        if season < 0:
+            if i != 0:
+                raise TiviBroError("List changed")
+            await self._vod_play("series", it[1], it[2])
+            return it[2]
+        eps = [e for e in (seasons[season].get("eps") or []) if isinstance(e, dict)] if 0 <= season < len(seasons) else []
+        if not 0 <= i < len(eps):
+            raise TiviBroError("List changed")
+        await self.call("POST", "/v1/ask", {"what": "vodplay", "args": {"kind": "series", "id": it[1], "ep": eps[i].get("id")}})
+        return f"{it[2]} {eps[i].get('e', '')}"
+
     async def _vod_play(self, kind: str, vid: str, title: str) -> None:
         args: dict[str, Any] = {"kind": kind, "id": vid}
         if kind == "series":   # the episode you were watching, else the first not watched yet, else the first
-            info = await self._ask("vodinfo", {"kind": kind, "id": vid}) or {}
-            eps = [e for s in info.get("seasons") or [] if isinstance(s, dict) for e in s.get("eps") or [] if isinstance(e, dict)]
-            ep = next((e for e in eps if not e.get("w") and (e.get("pos") or 0) > 0), None) or \
-                next((e for e in eps if not e.get("w")), None) or (eps[0] if eps else None)
+            info = await self._info(vid, 10) or {}
+            eps = [e for x in self._seasons(info) for e in x.get("eps") or [] if isinstance(e, dict)]
+            ep = self._next_ep(eps)
             if ep is None:
                 raise TiviBroError("No episodes")
             args["ep"] = ep.get("id")
@@ -412,8 +516,19 @@ class TiviBro:
 
     async def play(self, rev: int, gi: int, i: int) -> None:
         """Play item i of list gi - only from the lists Home Assistant holds (the remote sends positions)."""
+        if rev != self.rev():
+            self._done(False, "List changed")
+            return
+        if gi >= SEASONS:   # a show's Continue / one of its episodes
+            self.seq += 1
+            try:
+                _LOGGER.info("NOIR TiviBro: playing %s", await self._sub_play(gi, i))
+                self._done(True)
+            except TiviBroError as err:
+                self._done(False, "List changed" if str(err) == "List changed" else "TV did not switch")
+            return
         g = self._lists()
-        if rev != self.rev() or not 0 <= gi < len(g):
+        if not 0 <= gi < len(g):
             self._done(False, "List changed")
             return
         kind, x = g[gi]

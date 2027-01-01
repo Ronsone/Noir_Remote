@@ -2236,6 +2236,9 @@ struct Data {
   bool lists_known{false};
   int open{-1}, off{0}, total{0};  // the list shown, from which channel, how many it has
   std::vector<std::string> page;   // its channels from off ("l:<open>.<off>"): name, with the number in front
+  std::vector<int> sub;            // per row: a list it opens (a show: its seasons, a season: its episodes), 0 = plays
+  struct Up { int open, off, sel; };
+  std::vector<Up> up;              // the lists opened on the way down (Back goes up one)
   bool page_known{false};
   int lists_sel{0};                // the list the ring was on (Back from a list)
   lv_obj_t *box{nullptr};          // the body the rows are in
@@ -2325,13 +2328,14 @@ inline void view(int v) {
   if (x.view == LISTS) x.lists_sel = std::max(0, x.sel);
   x.view = v;
   if (v == MINE) x.sel = std::max(0, index_of(x.last));
-  else if (v == LISTS) { x.sel = x.lists_sel; x.lists_known = false; }   // asked again each time: TiviBro may have changed
+  else if (v == LISTS) { x.sel = x.lists_sel; x.lists_known = false; x.up.clear(); }   // asked again each time: TiviBro may have changed
   else x.sel = 0;
 }
 inline void open_list(int i, int from) {   // a list of TiviBro, from that channel (pages of PAGE)
   Data &x = d();
   if (x.view == LISTS) x.lists_sel = std::max(0, x.sel);
-  x.view = LIST; x.open = i; x.off = std::max(0, from); x.page.clear(); x.page_known = false; x.total = 0; x.sel = 0;
+  if (x.view == LISTS) x.up.clear();   // a list of the lists: from the top
+  x.view = LIST; x.open = i; x.off = std::max(0, from); x.page.clear(); x.sub.clear(); x.page_known = false; x.total = 0; x.sel = 0;
 }
 // the rows from y (dp) in body; W = the body's width. Your channels with logos, the lists and their channels text only.
 inline int fill(lv_obj_t *body, int y, int W, const Fonts &f) {
