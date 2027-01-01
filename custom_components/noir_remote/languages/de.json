@@ -412,13 +412,13 @@
   "€ Prijzen": "€ Preise",
   "Prijzen nu": "Preise jetzt",
   "Stroom (kWh)": "Strom (kWh)",
-  "Gas (m³)": "Gas (m³)",
   "Warmte airco": "Wärme Klima",
   "Warmte CV": "Wärme Heizung",
   "COP airco": "COP Klima",
   "Buiten": "Außen",
   "Goedkoopst: airco": "Am günstigsten: Klima",
   "Goedkoopst: CV": "Am günstigsten: Heizung",
-  "Prijs onbekend: CV": "Preis unbekannt: Heizung"
+  "Prijs onbekend: CV": "Preis unbekannt: Heizung",
+  "Gas (m3)": "Gas (m3)"
  }
 }

@@ -90,6 +90,7 @@ class Smart:
         self.sent_ac: tuple | None = None
         self.override: tuple | None = None     # (date, temperature) - the buttons; temperature None = no window today
         self.boost = False
+        self.ac_since: list = []   # (time, room) while the airco heats alone: is it getting warmer?
         self.rest = False   # the airco is off because the room is warm
         self.cv_rest = False   # ... and the heating
         self.view: dict = {}                   # for the screens: what it does now (row())
@@ -259,7 +260,7 @@ class Smart:
                 c_ac, c_gas = price / cop(outside), gas / GAS_KWH
                 info.update(heat_airco=round(c_ac, 3), heat_gas=round(c_gas, 3), cop=round(cop(outside), 2))
                 if c_ac < c_gas:
-                    self.boost = room < warm - 1 or (boost and room < warm - 0.3)
+                    self.boost = (boost and room < warm - 0.3) or (in_win and self._slow(now, room, warm))
                     ac, cv = self._ac_heat(room, warm, rest), (warm if self.boost and in_win else OFF_T)
                     code = ("ac_cv" if self.boost else "ac" if ac[0] != "off" else "warm") if in_win else "pre"
                 elif in_win:
@@ -271,6 +272,18 @@ class Smart:
         self.view["code"] = code
         self.hass.states.async_set(STATUS, LABEL[code], {**info, "code": code})
         await self._apply(s, ac, cv)
+
+    def _slow(self, now: datetime, room: float, warm: float) -> bool:
+        """The heating helps the airco only if the airco alone does not make it: more than 1 degree too cold and less
+        than 0.3 degree warmer in the last 30 minutes, or more than 3 degrees too cold."""
+        if room >= warm - 1:
+            self.ac_since = []
+            return False
+        self.ac_since = [(t, r) for t, r in self.ac_since if now - t <= timedelta(minutes=35)] + [(now, room)]
+        if room < warm - 3:
+            return True
+        old = [r for t, r in self.ac_since if now - t >= timedelta(minutes=30)]
+        return bool(old) and room - old[0] < 0.3
 
     def _ac_heat(self, room: float, warm: float, rest: bool) -> tuple:
         """("heat", setpoint, fan) or ("off", None): off once the room is warm (the target), on again below the

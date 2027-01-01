@@ -412,13 +412,13 @@
   "€ Prijzen": "€ Precios",
   "Prijzen nu": "Precios ahora",
   "Stroom (kWh)": "Luz (kWh)",
-  "Gas (m³)": "Gas (m³)",
   "Warmte airco": "Calor aire",
   "Warmte CV": "Calor caldera",
   "COP airco": "COP aire",
   "Buiten": "Exterior",
   "Goedkoopst: airco": "Más barato: aire",
   "Goedkoopst: CV": "Más barato: caldera",
-  "Prijs onbekend: CV": "Precio desconocido: caldera"
+  "Prijs onbekend: CV": "Precio desconocido: caldera",
+  "Gas (m3)": "Gas (m3)"
  }
 }
