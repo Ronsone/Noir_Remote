@@ -225,7 +225,10 @@
   "Until": "Jusqu'à",
   "Thuis / Eco on the remote: today the window starts now. Uit / All off: no window today. Prices ahead come from EnergyZero (add it in Home Assistant).": "Thuis / Eco sur la télécommande : aujourd'hui la plage commence maintenant. Uit / Tout éteindre : pas de plage aujourd'hui. Les prix à venir viennent d'EnergyZero (à ajouter dans Home Assistant).",
   "Away until (holiday)": "Absent jusqu'au (vacances)",
-  "Away: the heating at 12° all day, the airco off (only on with free power). The day you come back it warms up from 10:00. Thuis on the remote ends it early; Weg on the wall panel switches it on without a date.": "Absent : chauffage à 12° toute la journée, clim éteinte (sauf électricité gratuite). Le jour du retour, il chauffe dès 10:00. Thuis sur la télécommande y met fin plus tôt ; Weg sur le panneau mural l'active sans date."
+  "Away: the heating at 12° all day, the airco off (only on with free power). The day you come back it warms up from 10:00. Thuis on the remote ends it early; Weg on the wall panel switches it on without a date.": "Absent : chauffage à 12° toute la journée, clim éteinte (sauf électricité gratuite). Le jour du retour, il chauffe dès 10:00. Thuis sur la télécommande y met fin plus tôt ; Weg sur le panneau mural l'active sans date.",
+  "Airco power use (W or kWh, optional)": "Consommation clim (W ou kWh, facultatif)",
+  "Saved this year": "Économisé cette année",
+  "the airco's heat against the same heat from gas. Without a power sensor it is estimated.": "la chaleur de la clim contre la même chaleur au gaz. Sans capteur de consommation, c'est une estimation."
  },
  "remote": {
   "Terug": "Retour",
@@ -419,6 +422,7 @@
   "Goedkoopst: airco": "Le moins cher : clim",
   "Goedkoopst: CV": "Le moins cher : chaudière",
   "Prijs onbekend: CV": "Prix inconnu : chaudière",
-  "Gas (m3)": "Gaz (m3)"
+  "Gas (m3)": "Gaz (m3)",
+  "Bespaard dit jaar": "Économisé cette année"
  }
 }

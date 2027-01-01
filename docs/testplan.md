@@ -223,3 +223,5 @@ nog niet getest.**
 | 10.28 | Slim kiest CV (dure stroom) of Verwarmen, kamer op 20° | CV naar 7°, "Warm genoeg"; bij 19,5° CV weer op 20 | |
 | 10.29 | Wand: thermostaatscherm › € Prijzen | Paneel met stroom, gas, warmte airco / CV, COP, buiten en "Goedkoopst: …"; tik erop = dicht | |
 | 10.30 | Slim, airco verwarmt, kamer > 1° te koud | CV springt pas bij als de kamer in 30 min < 0,3° warmer werd (of > 3° te koud) | |
+| 10.31 | Airco verwarmt via Slim, 1 uur | sensor.noir_bespaard stijgt (schatting ± €0,30–0,50 per uur koude kamer); wand € Prijzen toont "Bespaard dit jaar"; Builder Airco › 2 toont het bedrag | |
+| 10.32 | Builder: Airco-verbruik kiezen (W- of kWh-sensor) | Teller rekent met het echte verbruik; na HA-herstart blijft het bedrag staan | |
