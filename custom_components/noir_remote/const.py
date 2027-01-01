@@ -33,6 +33,7 @@ AIRCO_IR = {"mhi": "Mitsubishi Heavy (SRK…ZS)"}   # infrared profiles in the f
 DEFAULT_MODEL = {
     "mode": "full",   # full = always ready, eco = longer battery
     "channel": "stable",   # firmware updates: stable (releases) or test (newest build)
+    "auto_update": False,  # install each new build by itself: devices, then the app + a restart (autoupdate.py, follow.py)
     "lang": "nl",     # nl | en - remote and NOIR Builder
     "tiles": [
         {"icon": "noir:tv", "label": "TV", "opens": "tv", "entity": "", "size": "half"},

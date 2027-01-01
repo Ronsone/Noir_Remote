@@ -2,9 +2,10 @@
 When a NOIR device runs a newer release than the app HACS has installed - however the device got it (NOIR Builder,
 Settings > Updates, an automation) - this downloads that release through HACS' own update entity. HACS then asks for
 a restart of Home Assistant (Settings > Repairs); we say so once with a notification. Test builds (0.7.12-beta.74)
-are never followed."""
+are followed only with automatic updates on (NOIR Builder > Updates); then Home Assistant also restarts by itself."""
 from __future__ import annotations
 
+import asyncio
 from datetime import timedelta
 import logging
 import re
@@ -17,12 +18,20 @@ from homeassistant.helpers.event import async_track_time_interval
 _LOGGER = logging.getLogger(__name__)
 INTERVAL = timedelta(minutes=10)
 REPO = re.compile(r"noir.?remote", re.I)
-SEM = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)$")
+SEM = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$")
 
 
-def _ver(v: str):
+def _ver(v: str, beta: bool = False):
+    """(x, y, z, 1, 0) for a release, (x, y, z, 0, n) for test build n (older than the release x.y.z); None else."""
     m = SEM.match((v or "").strip())
-    return tuple(int(x) for x in m.groups()) if m else None
+    if not m or (m.group(4) and not beta):
+        return None
+    x, y, z, b = m.groups()
+    return (int(x), int(y), int(z), 0 if b else 1, int(b or 0))
+
+
+def _tag(v: tuple) -> str:
+    return "v%d.%d.%d" % v[:3] + ("" if v[3] else "-beta.%d" % v[4])
 
 
 def _norm(s: str) -> str:
@@ -37,14 +46,15 @@ def all_devices(hass):
     for x in reg.devices:
         yield reg.devices[x] if isinstance(x, str) else x
 
-def newest_device(hass: HomeAssistant, names: list[str]):
-    """The highest release (x.y.z) a NOIR device runs, from its device info ("0.7.12 (ESPHome 2026.11.1)")."""
+def newest_device(hass: HomeAssistant, names: list[str], beta: bool = False):
+    """The highest release (x.y.z; with beta also test builds) a NOIR device runs, from its device info
+    ("0.7.12 (ESPHome 2026.11.1)")."""
     want = {_norm(n) for n in names}
     best = None
     for d in all_devices(hass):
         if not any(_norm(n) in want for n in (d.name, d.name_by_user) if n):
             continue
-        v = _ver(str(d.sw_version or "").split(" (")[0])
+        v = _ver(str(d.sw_version or "").split(" (")[0], beta)
         if v and (best is None or v > best):
             best = v
     return best
@@ -61,20 +71,21 @@ def app_entity(hass: HomeAssistant) -> str:
     return ""
 
 
-def start(hass: HomeAssistant, names_of):
+def start(hass: HomeAssistant, names_of, auto_of=lambda: False):
     """Check now and every 10 minutes. Returns the function that stops it."""
     done: set[tuple] = set()
 
     async def check(*_) -> None:
-        dev = newest_device(hass, names_of())
+        auto = auto_of()
+        dev = newest_device(hass, names_of(), beta=auto)
         ent = app_entity(hass)
         st = hass.states.get(ent) if ent else None
         if dev is None or st is None or dev in done:
             return
-        inst = _ver(str(st.attributes.get("installed_version", "")))
+        inst = _ver(str(st.attributes.get("installed_version", "")), beta=True)
         if inst is None or dev <= inst:
             return
-        target = "v%d.%d.%d" % dev
+        target = _tag(dev)
         done.add(dev)
         _LOGGER.info("NOIR: the remotes run %s, the app is %s - downloading %s", target, st.attributes.get("installed_version"), target)
         try:
@@ -82,6 +93,18 @@ def start(hass: HomeAssistant, names_of):
         except Exception as err:  # noqa: BLE001 - HACS busy or the release not known to it yet: try again next time
             done.discard(dev)
             _LOGGER.warning("NOIR: could not download %s through HACS: %s", target, err)
+            return
+        got = None
+        for _ in range(12):   # HACS updates its entity a moment after the download
+            now = hass.states.get(ent)
+            got = _ver(str(now.attributes.get("installed_version", "")), beta=True) if now else None
+            if got == dev or not auto:
+                break
+            await asyncio.sleep(5)
+        if auto and got == dev:   # downloaded for sure (never a restart loop on a failed download)
+            _LOGGER.warning("NOIR: %s downloaded - restarting Home Assistant by itself (automatic updates)", target)
+            await asyncio.sleep(10)
+            await hass.services.async_call("homeassistant", "restart", {}, blocking=False)
             return
         persistent_notification.async_create(
             hass, f"NOIR Remote {target} is downloaded, like your remotes. Restart Home Assistant to finish "

@@ -228,3 +228,10 @@ nog niet getest.**
 | 7.15 | Remote: muis of toetsenbord openen vanaf Bronnen of de IPTV-lijst, dan Terug (knop of toets) | Terug naar dat scherm, niet Home | |
 | 7.16 | Remote: IPTV-lijst, 45 vasthouden = "Bedient tv", laten inslapen (Eco), wekken | Weer op de IPTV-lijst, D-pad bedient nog de tv (lijst gedimd) | |
 | 10.33 | Slim: airco uit door "warm genoeg", kamer zakt naar 19,5 | Airco gaat vanzelf weer aan (log: "NOIR smart: airco ('heat', …)") | |
+| 10.35 | Builder › Updates › **Vanzelf** + Opslaan; nieuwe testbuild uitbrengen | Binnen ~10 min: wandpaneel en dock bijgewerkt (speaker even gedempt), remote als hij wakker is; daarna app gedownload en HA herstart vanzelf (log: "installing … by itself", "restarting Home Assistant by itself") | |
+| 10.36 | **Met de hand** (standaard) | Niets vanzelf; alleen stabiele versie van de app volgt met melding (zoals vroeger) | |
+| 7.17 | TV-scherm/TiviBro: remote laten liggen tot het scherm zwart is (Full 60 s, Eco 20 s), dan 1× pijltje | TV beweegt meteen (niet eerst alleen het scherm aan); op Home blijft de eerste druk alleen wekken | |
+| 8.41 | TiviBro open op de tv; remote: IPTV › Lijsten | Na Favorieten: Verder kijken, Mijn films, Mijn series (alleen als ze niet leeg zijn) | |
+| 8.42 | Mijn films › film tikken | Film speelt op de tv vanaf waar je stopte | |
+| 8.43 | Mijn series › serie tikken | De aflevering waar je was (anders de eerste niet-gekeken) speelt | |
+| 7.18 | Muis / toetsenbord openen vanaf elk scherm (Bronnen, tv-scherm, IPTV-lijst, muziek…), dan de **fysieke** Terug-toets | Terug op het scherm waar je was (zelfde als Terug op het scherm) | |

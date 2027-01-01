@@ -107,7 +107,7 @@ struct Home : Module {
   bool key(int k, bool pressed) override {
     if (!pressed) return false;
     switch (k) {
-      case 13: action(noir::BACK); return true;        // back
+      case 13: noirapp::action(noir::BACK); return true;   // back: like the screen's Terug (mouse / keyboard: where you came from)
       case 41: action(noir::HOME); return true;        // Home key: NOIR Home (on the TV screen module TV takes it first)
       case 3: action(noir::SETTINGS); return true;  // menu: settings
       default: return false;

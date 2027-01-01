@@ -9,6 +9,9 @@ app talks to. Home Assistant talks to it the same way (docs/wiki/Phone-app-proto
 - GET /v1/lineup: the channel list exactly as TiviBro shows it, with your own filtering: groups (name + channel keys)
   and channels (name, number, logo, favourite). TiviBro has to be open for a fresh list; the last one is kept here.
 - POST /v1/play {k}: play that channel (TiviBro is opened first when it is closed).
+- POST /v1/ask voditems / vodinfo / vodplay: your saved movies and shows (My list) and Continue watching, shown on the
+  remote as lists of their own above TiviBro's groups; a movie plays from where it stopped, a show at the episode you
+  were watching (or the next one not watched yet). Read at most once a minute, only with TiviBro open.
 
 The pairing (TV address, our phone id and key) and the last list are kept in <config>/noir_remote/ - never in the
 repository and never in the configuration that goes to the remotes. The remote only gets group names and channel
@@ -26,6 +29,7 @@ import os
 import re
 import secrets
 import time
+import zlib
 from typing import Any
 
 import aiohttp
@@ -40,6 +44,13 @@ KDF_ITER = 100000
 PAGE = 50                 # channels per answer to the remote (its answers are at most 24 kB)
 MAX_GROUPS = 200          # list names sent to the remote
 MAX_LINEUP = 48 * 1024 * 1024
+VOD_EVERY = 60            # s between readings of My list / Continue watching
+VOD_MAX = 300             # titles per list
+# (list name per language, kind, TiviBro category): _cw Continue watching, _my My list
+VOD_LISTS = (({"nl": "Verder kijken", "en": "Continue watching", "de": "Weiterschauen", "fr": "Reprendre", "es": "Seguir viendo"}, "", "_cw"),
+             ({"nl": "Mijn films", "en": "My movies", "de": "Meine Filme", "fr": "Mes films", "es": "Mis películas"}, "movie", "_my"),
+             ({"nl": "Mijn series", "en": "My shows", "de": "Meine Serien", "fr": "Mes séries", "es": "Mis series"}, "series", "_my"))
+SHOW = {"nl": "Serie", "en": "Show", "de": "Serie", "fr": "Série", "es": "Serie"}
 TIMEOUT = aiohttp.ClientTimeout(total=20)
 HOST = re.compile(r"^[A-Za-z0-9.\-]{1,253}(:\d{2,5})?$")
 CODE_OK = re.compile(r"^[A-Z0-9]{12}$")
@@ -92,6 +103,10 @@ class TiviBro:
         self.state = {"n": 0, "ok": 1, "msg": ""}   # the last play, for the remote (like the zapper's "z:")
         self.seq = 0
         self._loaded = False
+        self.vod: list[dict] = []          # [{"name": {lang: text}, "items": [[kind, id, title, right text]]}]
+        self.vod_at = 0.0
+        self._vod_task: asyncio.Task | None = None
+        self.lang = "nl"
 
     # ---- storage (outside the repository) ----
     def _path(self, name: str) -> str:
@@ -299,34 +314,123 @@ class TiviBro:
         return [{"k": k, "name": ch[k][0], "num": ch[k][1], "logo_url": ch[k][3] if len(ch[k]) > 3 else ""}
                 for k in keys if k in ch]
 
+    # ---- saved movies and shows (TiviBro's VOD) ----
+    async def _ask(self, what: str, args: dict) -> dict | None:
+        """TiviBro's answer, or None (closed, busy or no VOD). Never opens TiviBro for a reading."""
+        for _ in range(3):
+            j = await self.call("POST", "/v1/ask", {"what": what, "args": args, "noOpen": what != "vodplay"})
+            if j.get("closed"):
+                return None
+            if not j.get("pending"):
+                d = j.get("data")
+                return d if isinstance(d, dict) else None
+            await asyncio.sleep(1.0)
+        return None
+
+    async def _vod_read(self) -> None:
+        lists = []
+        for name, kind, cat in VOD_LISTS:
+            rows = []
+            for k in ((kind,) if kind else ("movie", "series")):
+                d = await self._ask("voditems", {"kind": k, "cat": cat, "offset": 0, "limit": VOD_MAX})
+                if d is None:
+                    return   # TiviBro closed: keep the last lists
+                for it in d.get("items") or []:
+                    if isinstance(it, dict) and it.get("id") not in (None, ""):
+                        p = it.get("p")
+                        right = f"{int(p)}%" if cat == "_cw" and isinstance(p, (int, float)) and 0 < p < 100 else \
+                            SHOW.get(self.lang, "Serie") if k == "series" else one_line(it.get("y"), 6)
+                        rows.append([k, str(it["id"])[:80], one_line(it.get("n"), 60) or "?", right])
+            if rows:
+                lists.append({"name": name, "items": rows[:VOD_MAX]})
+        self.vod = lists
+
+    async def vod_fresh(self, wait: float = 1.5) -> None:
+        """Read My list / Continue watching when the last reading is older than a minute; wait a moment for it."""
+        if not self.paired:
+            return
+        if (self._vod_task is None or self._vod_task.done()) and time.time() - self.vod_at > VOD_EVERY:
+            self.vod_at = time.time()
+
+            async def read() -> None:
+                try:
+                    await self._vod_read()
+                except TiviBroError as err:
+                    _LOGGER.debug("NOIR TiviBro: movies and shows not read: %s", err)
+            self._vod_task = self.hass.async_create_task(read())
+        if self._vod_task and not self._vod_task.done():
+            try:
+                await asyncio.wait_for(asyncio.shield(self._vod_task), wait)
+            except asyncio.TimeoutError:
+                pass
+
     # ---- for the remote ----
+    def _lists(self) -> list[tuple[str, Any]]:
+        """What the remote shows: TiviBro's favourites, then the movie and show lists, then TiviBro's groups."""
+        g = [("ch", x) for x in self.lineup.get("groups") or []]
+        at = 1 if g and g[0][1]["id"] == "fav" else 0
+        return g[:at] + [("vod", v) for v in self.vod] + g[at:]
+
+    def rev(self) -> int:
+        sig = "|".join(f"{v['name']['nl']}:{len(v['items'])}:{v['items'][0][1] if v['items'] else ''}" for v in self.vod)
+        return zlib.crc32(f"{int(self.lineup.get('rev', 0))}|{sig}".encode()) & 0x7FFFFFFF
+
+    @staticmethod
+    def _name(x: tuple[str, Any], lang: str) -> str:
+        return one_line(x[1]["name"].get(lang) or x[1]["name"]["nl"], 60) if x[0] == "vod" else one_line(x[1]["name"], 60)
+
     def names(self) -> dict:
-        g = self.lineup.get("groups") or []
-        return {"v": int(self.lineup.get("rev", 0)), "l": [one_line(x["name"], 60) for x in g[:MAX_GROUPS]]}
+        return {"v": self.rev(), "l": [self._name(x, self.lang) for x in self._lists()[:MAX_GROUPS]]}
 
     def page(self, gi: int, off: int) -> dict:
-        g = self.lineup.get("groups") or []
+        g = self._lists()
         if not 0 <= gi < len(g):
-            return {"v": int(self.lineup.get("rev", 0)), "g": gi, "o": 0, "n": 0, "c": []}
-        keys = g[gi]["keys"]
+            return {"v": self.rev(), "g": gi, "o": 0, "n": 0, "c": []}
+        kind, x = g[gi]
+        if kind == "vod":
+            items = x["items"]
+            off = max(0, min(off, max(0, len(items) - 1)))
+            return {"v": self.rev(), "g": gi, "o": off, "n": len(items), "c": [[f"{it[2]}  \u00b7 {it[3]}" if it[3] else it[2], ""] for it in items[off:off + PAGE]]}
+        keys = x["keys"]
         ch = self.lineup.get("channels") or {}
         off = max(0, min(off, max(0, len(keys) - 1)))
         rows = [[ch[k][0], ch[k][1]] for k in keys[off:off + PAGE] if k in ch]
-        return {"v": int(self.lineup.get("rev", 0)), "g": gi, "o": off, "n": len(keys), "c": rows}
+        return {"v": self.rev(), "g": gi, "o": off, "n": len(keys), "c": rows}
+
+    async def _vod_play(self, kind: str, vid: str, title: str) -> None:
+        args: dict[str, Any] = {"kind": kind, "id": vid}
+        if kind == "series":   # the episode you were watching, else the first not watched yet, else the first
+            info = await self._ask("vodinfo", {"kind": kind, "id": vid}) or {}
+            eps = [e for s in info.get("seasons") or [] if isinstance(s, dict) for e in s.get("eps") or [] if isinstance(e, dict)]
+            ep = next((e for e in eps if not e.get("w") and (e.get("pos") or 0) > 0), None) or \
+                next((e for e in eps if not e.get("w")), None) or (eps[0] if eps else None)
+            if ep is None:
+                raise TiviBroError("No episodes")
+            args["ep"] = ep.get("id")
+        await self.call("POST", "/v1/ask", {"what": "vodplay", "args": args})
+        _LOGGER.info("NOIR TiviBro: playing %s", title)
 
     async def play(self, rev: int, gi: int, i: int) -> None:
-        """Play channel i of list gi - only from the list Home Assistant holds (the remote sends positions)."""
-        g = self.lineup.get("groups") or []
-        if rev != int(self.lineup.get("rev", 0)) or not 0 <= gi < len(g) or not 0 <= i < len(g[gi]["keys"]):
+        """Play item i of list gi - only from the lists Home Assistant holds (the remote sends positions)."""
+        g = self._lists()
+        if rev != self.rev() or not 0 <= gi < len(g):
             self._done(False, "List changed")
             return
-        k = g[gi]["keys"][i]
+        kind, x = g[gi]
+        n = len(x["items"]) if kind == "vod" else len(x["keys"])
+        if not 0 <= i < n:
+            self._done(False, "List changed")
+            return
         self.seq += 1
         mine = self.seq
         last = ""
         for _ in range(15):   # the TV may be switching on (the remote sent power): TiviBro's helper answers once it is up
             try:
-                await self.call("POST", "/v1/play", {"k": k})
+                if kind == "vod":
+                    it = x["items"][i]
+                    await self._vod_play(it[0], it[1], it[2])
+                else:
+                    await self.call("POST", "/v1/play", {"k": x["keys"][i]})
                 if mine == self.seq:
                     self._done(True)
                 return
@@ -337,7 +441,8 @@ class TiviBro:
             await asyncio.sleep(2.0)
             if mine != self.seq:
                 return
-        _LOGGER.warning("NOIR TiviBro: could not play %s: %s", (self.lineup.get("channels") or {}).get(k, ["?"])[0], last)
+        what = x["items"][i][2] if kind == "vod" else (self.lineup.get("channels") or {}).get(x["keys"][i], ["?"])[0]
+        _LOGGER.warning("NOIR TiviBro: could not play %s: %s", what, last)
         self._done(False, "TV not reachable" if "does not answer" in last else "TV did not switch")
 
     def _done(self, ok: bool, msg: str = "") -> None:

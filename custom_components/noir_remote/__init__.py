@@ -28,7 +28,7 @@ from homeassistant.util import dt as dt_util
 
 from . import info as noir_info
 from . import tivibro as noir_tivibro
-from . import follow, link, pointer
+from . import autoupdate, follow, link, pointer
 from . import vacuum as noir_vacuum
 from . import images as noir_images
 from . import music as noir_music
@@ -310,6 +310,8 @@ class StatesView(HomeAssistantView):
                 if e == "t:":
                     out[e] = nd.tivibro.state
                 elif e == "l:":
+                    nd.tivibro.lang = nd.model.get("lang", "nl")
+                    await nd.tivibro.vod_fresh()   # your saved movies and shows, at most once a minute
                     out[e] = nd.tivibro.names()
                 else:
                     try:
@@ -578,7 +580,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         await hass.http.async_register_static_paths(
             [StaticPathConfig(STATIC, os.path.join(os.path.dirname(__file__), "frontend"), cache_headers=False)])
     from .config_flow import ha_host
-    entry.async_on_unload(follow.start(hass, lambda: hass.data[DOMAIN].names()))   # the app follows the remotes' release
+    auto = lambda: hass.data[DOMAIN].model.get("auto_update") is True   # noqa: E731
+    entry.async_on_unload(follow.start(hass, lambda: hass.data[DOMAIN].names(), auto))   # the app follows the remotes' release
+    entry.async_on_unload(autoupdate.start(hass, lambda: hass.data[DOMAIN].names() + [noir_dock.find(hass).get("slug", "")], auto))   # devices install new builds
     entry.async_on_unload(link.start(hass, nd.device, ha_host, nd.key, lambda dev: hass.data[DOMAIN].update_url(dev)))   # the remote links itself
     entry.async_on_unload(noir_voice.start(hass))   # "speel <artist / playlist / album / song>" through Music Assistant
     entry.async_on_unload(nd.smart.start())   # smart heating / cooling: airco or central heating, the cheapest
