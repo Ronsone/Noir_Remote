@@ -20,6 +20,7 @@ comes from "ac_power" (a W / kW or kWh sensor, e.g. the airco's own ESP module o
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime, timedelta
 
@@ -365,8 +366,11 @@ class Smart:
             if ac[0] == "off":
                 await call("climate", "set_hvac_mode", {"entity_id": s["airco"], "hvac_mode": "off"}, blocking=False)
             else:
-                await call("climate", "set_temperature", {"entity_id": s["airco"], "temperature": ac[1], "hvac_mode": ac[0]},
-                           blocking=False)
+                # Every infrared frame carries the whole state. The fan first (while it may still be off), then on with
+                # the temperature, one after the other: two frames at once made the airco miss "on" (it stayed off).
                 st = self.hass.states.get(s["airco"])
-                if len(ac) > 2 and st and ac[2] in (st.attributes.get("fan_modes") or []):
-                    await call("climate", "set_fan_mode", {"entity_id": s["airco"], "fan_mode": ac[2]}, blocking=False)
+                if len(ac) > 2 and st and ac[2] in (st.attributes.get("fan_modes") or []) and st.attributes.get("fan_mode") != ac[2]:
+                    await call("climate", "set_fan_mode", {"entity_id": s["airco"], "fan_mode": ac[2]}, blocking=True)
+                    await asyncio.sleep(1.5)
+                await call("climate", "set_temperature", {"entity_id": s["airco"], "temperature": ac[1], "hvac_mode": ac[0]},
+                           blocking=True)

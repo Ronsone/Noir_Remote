@@ -7,6 +7,9 @@ drive it like any other climate entity; the remote and the wall panel can pick i
 """
 from __future__ import annotations
 
+import asyncio
+import time
+
 import logging
 
 from homeassistant.components.climate import ClimateEntity, ClimateEntityFeature, HVACMode
@@ -90,6 +93,7 @@ class DockAirco(ClimateEntity, RestoreEntity):
         self._attr_name = f"NOIR Airco {name}"
         self._attr_unique_id = f"{entry.entry_id}_dock_airco_{index}"
         self._on, self._mode, self._temp, self._fan, self._swing = False, 4, 21, 0, 0
+        self._ir_lock, self._ir_at = asyncio.Lock(), 0.0
 
     def _room(self) -> str:
         """The room temperature: the sensor of smart heating (NOIR Builder > Airco) - infrared reports none."""
@@ -141,6 +145,14 @@ class DockAirco(ClimateEntity, RestoreEntity):
         return SWINGS[self._swing]
 
     async def _send(self) -> None:
+        async with self._ir_lock:   # one frame at a time, a moment apart: the airco misses a frame sent right after another
+            wait = 1.2 - (time.monotonic() - self._ir_at)
+            if wait > 0:
+                await asyncio.sleep(wait)
+            await self._send_now()
+            self._ir_at = time.monotonic()
+
+    async def _send_now(self) -> None:
         d = noir_dock.find(self.hass)
         if not d:
             _LOGGER.warning("NOIR Airco: no NOIR Dock found")
