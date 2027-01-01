@@ -411,13 +411,13 @@
   "€ Prijzen": "€ Prices",
   "Prijzen nu": "Prices now",
   "Stroom (kWh)": "Power (kWh)",
-  "Gas (m³)": "Gas (m³)",
   "Warmte airco": "Heat airco",
   "Warmte CV": "Heat boiler",
   "COP airco": "COP airco",
   "Buiten": "Outside",
   "Goedkoopst: airco": "Cheapest: airco",
   "Goedkoopst: CV": "Cheapest: heating",
-  "Prijs onbekend: CV": "Price unknown: heating"
+  "Prijs onbekend: CV": "Price unknown: heating",
+  "Gas (m3)": "Gas (m3)"
  }
 }

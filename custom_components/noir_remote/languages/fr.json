@@ -412,13 +412,13 @@
   "€ Prijzen": "€ Prix",
   "Prijzen nu": "Prix actuels",
   "Stroom (kWh)": "Électricité (kWh)",
-  "Gas (m³)": "Gaz (m³)",
   "Warmte airco": "Chaleur clim",
   "Warmte CV": "Chaleur chaudière",
   "COP airco": "COP clim",
   "Buiten": "Extérieur",
   "Goedkoopst: airco": "Le moins cher : clim",
   "Goedkoopst: CV": "Le moins cher : chaudière",
-  "Prijs onbekend: CV": "Prix inconnu : chaudière"
+  "Prijs onbekend: CV": "Prix inconnu : chaudière",
+  "Gas (m3)": "Gaz (m3)"
  }
 }
