@@ -40,7 +40,7 @@ COP = ((-10.0, 2.40), (7.0, 4.26))    # SRK35ZS (Eurovent): heating COP at -10 a
 AC_HEAT_MAX, AC_COOL_MIN = 30, 18
 # The airco measures at its indoor unit (high on the wall, in its own warm air): set to the target it soon thinks it
 # is warm enough and blows softly. While the room (the room sensor) is cold it gets a higher setpoint and more fan.
-AC_BACK = 0.5                         # warm: the airco off, on again this much below the target
+AC_BACK = 0.45                        # warm: off, on again this much below the target (19.55 = "19,5" on screen at 20)
 AC_PUSH = 2                           # degrees above the target while the room is more than 0.3 degree too cold
 FAN_HARD, FAN_SOFT = "4", "Auto"      # fan more than 1 degree too cold / otherwise (NOIR Airco fan modes)
 AWAY_T = 12.0                         # away (Weg): enough against frost, damp and for the plants
