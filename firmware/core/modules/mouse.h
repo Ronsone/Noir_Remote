@@ -14,6 +14,7 @@ struct Mouse : Module {
   uint32_t k45_at{0};               // key 45 once: open the mouse at this time (unless pressed again)
   int held{0};                      // up/down held on the keyboard
   uint32_t held_since{0}, held_next{0};
+  static int &back_to() { static int b = -1; return b; }   // the screen the mouse / keyboard was opened from (Back)
 
   const char *name() const override { return "mouse"; }
   static bool on_mouse() { return noir::st().cur_screen == noir::S_MOUSE; }
@@ -33,11 +34,17 @@ struct Mouse : Module {
   }
   static bool open(int screen) {
     if (!noir::tv_mouse()) { noir::toast(noir::tr("De muis werkt met een LG webOS-tv")); return true; }
+    const int cur = noir::st().cur_screen;
+    if (cur != noir::S_MOUSE && cur != noir::S_KEYS) back_to() = cur;   // switching mouse <-> keyboard keeps it
     noir::show_screen(screen);
     return true;
   }
   bool action(int a) override {
     switch (a) {
+      case noir::BACK:   // back where you opened it from (the sources, the IPTV list, ...), not Home
+        if (!(on_mouse() || (on_keys() && noir::keys::target() == nullptr))) return false;
+        noir::show_screen(back_to() >= 0 && back_to() != noir::S_MOUSE && back_to() != noir::S_KEYS ? back_to() : noir::S_HOME);
+        return true;
       case noir::MOUSE: return open(noir::S_MOUSE);
       case noir::KEYS: noir::keys::target() = nullptr; return open(noir::S_KEYS);   // for the TV (not the music search)
       case noir::KEY_TYPE: noir::keys::type(); return true;
