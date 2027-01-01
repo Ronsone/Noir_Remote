@@ -91,6 +91,7 @@ class Smart:
         self.override: tuple | None = None     # (date, temperature) - the buttons; temperature None = no window today
         self.boost = False
         self.rest = False   # the airco is off because the room is warm
+        self.cv_rest = False   # ... and the heating
         self.view: dict = {}                   # for the screens: what it does now (row())
         self.prices: list[tuple[datetime, float]] = []
         self.prices_at: datetime | None = None
@@ -230,6 +231,7 @@ class Smart:
         ac, cv, code = ("off", None), OFF_T, "idle"
         boost, self.boost = self.boost, False
         rest, self.rest = self.rest, False   # only kept while the airco keeps heating
+        cv_rest, self.cv_rest = self.cv_rest, False
         summer = (outside is not None and outside >= 20) or room >= 24
         if away:   # Weg: the heating low all day, the airco off - except free power
             cv, code = AWAY_T, "away"
@@ -259,6 +261,10 @@ class Smart:
                     code = ("ac_cv" if self.boost else "ac" if ac[0] != "off" else "warm") if in_win else "pre"
                 elif in_win:
                     cv, code = warm, "cv"
+        # the heating like the airco: at 7 once the room is warm (the target), on again below the target - 0.5
+        if cv == warm and code in ("cv", "ac_cv") and (room >= warm or (cv_rest and room > warm - AC_BACK)):
+            self.cv_rest, cv = True, OFF_T
+            code = "warm" if code == "cv" else "ac"
         self.view["code"] = code
         self.hass.states.async_set(STATUS, LABEL[code], {**info, "code": code})
         await self._apply(s, ac, cv)
