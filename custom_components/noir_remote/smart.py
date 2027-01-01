@@ -33,7 +33,7 @@ _LOGGER = logging.getLogger(__name__)
 SAVED = "sensor.noir_bespaard"
 # estimated heat of the airco without a power sensor (kW): pushing (the room cold) / keeping it warm - SRK35ZS: 4.0
 # kW rated (0.9-5.0)
-EST_PUSH_KW, EST_KEEP_KW = 3.0, 1.2
+EST_PUSH_KW, EST_KEEP_KW = 2.0, 0.8   # cautious: an inverter airco runs mostly at part load
 STATUS = "sensor.noir_slim_verwarmen"
 OFF_T = 7.0
 GAS_KWH = 9.77 * 0.9                  # heat from one m3 of gas
@@ -118,6 +118,11 @@ class Smart:
             self.saved = {"year": int(d["year"]), "eur": float(d.get("eur", 0)), "kwh": float(d.get("kwh", 0))}
         self._show_saved()
 
+    def reset_saved(self) -> None:
+        self.saved = {"year": dt_util.now().year, "eur": 0.0, "kwh": 0.0}
+        self._show_saved()
+        self.hass.async_create_task(self.store.async_save(self.saved))
+
     def _show_saved(self) -> None:
         self.hass.states.async_set(SAVED, round(self.saved["eur"], 2), {
             "friendly_name": "NOIR Bespaard dit jaar", "unit_of_measurement": "EUR", "icon": "mdi:piggy-bank",
@@ -138,6 +143,9 @@ class Smart:
             self.saved = {"year": now.year, "eur": 0.0, "kwh": 0.0}
         if dt_h <= 0 or ac[0] != "heat" or price is None or gas is None:
             return
+        unit_st = self.hass.states.get(s["airco"]) if s["airco"] else None
+        if unit_st and (unit_st.state != "heat" or unit_st.attributes.get("hvac_action") in ("idle", "off")):
+            return   # the airco is not heating after all (an airco that reports it, e.g. its own ESP module)
         c = cop(outside)
         if e_now is not None and e_prev is not None:   # an energy sensor: power used since the last tick
             el = max(0.0, e_now - e_prev)

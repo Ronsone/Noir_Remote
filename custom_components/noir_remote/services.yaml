@@ -96,3 +96,6 @@ smart:
     target:
       selector:
         number: {min: 7, max: 28, step: 0.5}
+    reset_saved:
+      selector:
+        boolean: {}

@@ -499,10 +499,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 cur.model["smart"] = {**sm, "mode": mode, "on": True, "away": False, "away_until": ""}
             await cur._store()   # no reload of the screens: the mode comes along with the states
         t = call.data.get("target")
+        if call.data.get("reset_saved"):
+            cur.smart.reset_saved()
         cur.smart.set(target=float(t) if t not in (None, "") else None)
 
     hass.services.async_register(DOMAIN, "smart", smart, schema=vol.Schema({
-        vol.Optional("mode"): vol.In(["smart", "heat", "cool", "away"]), vol.Optional("target"): vol.Any(None, vol.Coerce(float), "")}))
+        vol.Optional("mode"): vol.In(["smart", "heat", "cool", "away"]), vol.Optional("target"): vol.Any(None, vol.Coerce(float), ""),
+        vol.Optional("reset_saved"): bool}))
 
     hass.services.async_register(DOMAIN, "set_ir_via", set_ir_via, schema=vol.Schema({vol.Required("via"): vol.In(["remote", "dock"])}))
 
