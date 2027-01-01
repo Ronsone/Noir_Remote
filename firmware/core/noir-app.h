@@ -108,11 +108,18 @@ inline void resume_view() {
   power::resume() = power::View{};
   noir::tv_drive() = v.drive;
   switch (v.screen) {
-    case noir::S_TV: case noir::S_LIGHTS: case noir::S_SCENES: case noir::S_MOUSE: case noir::S_KEYS:
+    case noir::S_TV: case noir::S_LIGHTS: case noir::S_SCENES:
       noir::show_screen(v.screen);
       break;
     case noir::S_TVNOW:
-      if (v.tv >= -1 && v.tv < (int) noir::tv_apps().size()) Tv::drive(v.tv);
+      if (v.tv >= -1 && v.tv < (int) noir::tv_apps().size()) {
+        Tv::drive(v.tv);
+        if (v.iptv_tv) { noir::iptv::d().tv = true; noir::iptv::dim_(); }   // the D-pad drove TiviBro: still does (no toast)
+      }
+      break;
+    case noir::S_MOUSE: case noir::S_KEYS:   // from the sources (Back goes there): the mouse / keyboard
+      Mouse::back_to() = noir::S_TV;
+      noir::show_screen(v.screen);
       break;
     case noir::S_MUSIC:
       action(noir::MUSIC);

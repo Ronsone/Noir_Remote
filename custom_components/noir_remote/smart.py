@@ -20,6 +20,7 @@ comes from "ac_power" (a W / kW or kWh sensor, e.g. the airco's own ESP module o
 """
 from __future__ import annotations
 
+import asyncio
 import logging
 from datetime import datetime, timedelta
 
@@ -40,7 +41,7 @@ COP = ((-10.0, 2.40), (7.0, 4.26))    # SRK35ZS (Eurovent): heating COP at -10 a
 AC_HEAT_MAX, AC_COOL_MIN = 30, 18
 # The airco measures at its indoor unit (high on the wall, in its own warm air): set to the target it soon thinks it
 # is warm enough and blows softly. While the room (the room sensor) is cold it gets a higher setpoint and more fan.
-AC_BACK = 0.5                         # warm: the airco off, on again this much below the target
+AC_BACK = 0.45                        # warm: off, on again this much below the target (19.55 = "19,5" on screen at 20)
 AC_PUSH = 2                           # degrees above the target while the room is more than 0.3 degree too cold
 FAN_HARD, FAN_SOFT = "4", "Auto"      # fan more than 1 degree too cold / otherwise (NOIR Airco fan modes)
 AWAY_T = 12.0                         # away (Weg): enough against frost, damp and for the plants
@@ -101,7 +102,8 @@ class Smart:
         self.ac_since: list = []   # (time, room) while the airco heats alone: is it getting warmer?
         self.rest = False   # the airco is off because the room is warm
         self.cv_rest = False   # ... and the heating
-        self.view: dict = {}                   # for the screens: what it does now (row())
+        self.view: dict = {}
+        self.view_code = ""   # the last decision (logged when it changes)                   # for the screens: what it does now (row())
         self.prices: list[tuple[datetime, float]] = []
         self.prices_at: datetime | None = None
         self._stop = []
@@ -322,6 +324,9 @@ class Smart:
         if cv == warm and code in ("cv", "ac_cv") and (room >= warm or (cv_rest and room > warm - AC_BACK)):
             self.cv_rest, cv = True, OFF_T
             code = "warm" if code == "cv" else "ac"
+        if code != self.view_code:
+            _LOGGER.info("NOIR smart: %s -> %s (room %s, target %s, power %s, gas %s)", self.view_code, code, room, warm, price, gas)
+            self.view_code = code
         self.view["code"] = code
         self.view["p"].append(round(self.saved["eur"], 2))
         self.hass.states.async_set(STATUS, LABEL[code], {**info, "code": code})
@@ -356,12 +361,16 @@ class Smart:
             self.sent_cv = cv
             await call("climate", "set_temperature", {"entity_id": s["cv"], "temperature": cv, "hvac_mode": "heat"}, blocking=False)
         if s["airco"] and ac != self.sent_ac:
+            _LOGGER.info("NOIR smart: airco %s (was %s)", ac, self.sent_ac)
             self.sent_ac = ac
             if ac[0] == "off":
                 await call("climate", "set_hvac_mode", {"entity_id": s["airco"], "hvac_mode": "off"}, blocking=False)
             else:
-                await call("climate", "set_temperature", {"entity_id": s["airco"], "temperature": ac[1], "hvac_mode": ac[0]},
-                           blocking=False)
+                # Every infrared frame carries the whole state. The fan first (while it may still be off), then on with
+                # the temperature, one after the other: two frames at once made the airco miss "on" (it stayed off).
                 st = self.hass.states.get(s["airco"])
-                if len(ac) > 2 and st and ac[2] in (st.attributes.get("fan_modes") or []):
-                    await call("climate", "set_fan_mode", {"entity_id": s["airco"], "fan_mode": ac[2]}, blocking=False)
+                if len(ac) > 2 and st and ac[2] in (st.attributes.get("fan_modes") or []) and st.attributes.get("fan_mode") != ac[2]:
+                    await call("climate", "set_fan_mode", {"entity_id": s["airco"], "fan_mode": ac[2]}, blocking=True)
+                    await asyncio.sleep(1.5)
+                await call("climate", "set_temperature", {"entity_id": s["airco"], "temperature": ac[1], "hvac_mode": ac[0]},
+                           blocking=True)

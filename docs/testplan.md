@@ -225,3 +225,6 @@ nog niet getest.**
 | 10.30 | Slim, airco verwarmt, kamer > 1° te koud | CV springt pas bij als de kamer in 30 min < 0,3° warmer werd (of > 3° te koud) | |
 | 10.31 | Airco verwarmt via Slim, 1 uur | sensor.noir_bespaard stijgt (schatting ± €0,30–0,50 per uur koude kamer); wand € Prijzen toont "Bespaard dit jaar"; Builder Airco › 2 toont het bedrag | |
 | 10.32 | Builder: Airco-verbruik kiezen (W- of kWh-sensor) | Teller rekent met het echte verbruik; na HA-herstart blijft het bedrag staan | |
+| 7.15 | Remote: muis of toetsenbord openen vanaf Bronnen of de IPTV-lijst, dan Terug (knop of toets) | Terug naar dat scherm, niet Home | |
+| 7.16 | Remote: IPTV-lijst, 45 vasthouden = "Bedient tv", laten inslapen (Eco), wekken | Weer op de IPTV-lijst, D-pad bedient nog de tv (lijst gedimd) | |
+| 10.33 | Slim: airco uit door "warm genoeg", kamer zakt naar 19,5 | Airco gaat vanzelf weer aan (log: "NOIR smart: airco ('heat', …)") | |

@@ -242,7 +242,7 @@ inline void tick(bool charging) {
   // nobody uses it: sleep until a key (Wi-Fi off, the dock answers, nothing on its way)
   if (w->is_disabled() && idle_ms() > IDLE_MS && !screen_on() && out().q.empty() &&
       (int32_t) (now - s.busy_until) > 0 && power::state().sleep_at == 0) {
-    power::remember(noir::st().cur_screen, noir::tv_now(), noir::tv_drive());
+    power::remember(noir::st().cur_screen, noir::tv_now(), noir::tv_drive(), noir::iptv::d().tv);
     power::sleep_idle(noir_espnow->get_wifi_channel());
   }
 }
