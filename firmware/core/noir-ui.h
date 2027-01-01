@@ -2236,6 +2236,9 @@ struct Data {
   bool lists_known{false};
   int open{-1}, off{0}, total{0};  // the list shown, from which channel, how many it has
   std::vector<std::string> page;   // its channels from off ("l:<open>.<off>"): name, with the number in front
+  std::vector<int> sub;            // per row: a list it opens (a show: its seasons, a season: its episodes), 0 = plays
+  struct Up { int open, off, sel; };
+  std::vector<Up> up;              // the lists opened on the way down (Back goes up one)
   bool page_known{false};
   int lists_sel{0};                // the list the ring was on (Back from a list)
   lv_obj_t *box{nullptr};          // the body the rows are in
@@ -2325,13 +2328,14 @@ inline void view(int v) {
   if (x.view == LISTS) x.lists_sel = std::max(0, x.sel);
   x.view = v;
   if (v == MINE) x.sel = std::max(0, index_of(x.last));
-  else if (v == LISTS) { x.sel = x.lists_sel; x.lists_known = false; }   // asked again each time: TiviBro may have changed
+  else if (v == LISTS) { x.sel = x.lists_sel; x.lists_known = false; x.up.clear(); }   // asked again each time: TiviBro may have changed
   else x.sel = 0;
 }
 inline void open_list(int i, int from) {   // a list of TiviBro, from that channel (pages of PAGE)
   Data &x = d();
   if (x.view == LISTS) x.lists_sel = std::max(0, x.sel);
-  x.view = LIST; x.open = i; x.off = std::max(0, from); x.page.clear(); x.page_known = false; x.total = 0; x.sel = 0;
+  if (x.view == LISTS) x.up.clear();   // a list of the lists: from the top
+  x.view = LIST; x.open = i; x.off = std::max(0, from); x.page.clear(); x.sub.clear(); x.page_known = false; x.total = 0; x.sel = 0;
 }
 // the rows from y (dp) in body; W = the body's width. Your channels with logos, the lists and their channels text only.
 inline int fill(lv_obj_t *body, int y, int W, const Fonts &f) {
@@ -2423,7 +2427,7 @@ inline void buttons(bool on) {
 
 // ---- The TV, driving one source: after you pick a source (PS5, Netflix) the TV screen goes one level deeper - big
 // logo (or your own picture), the TV's status, on/off, mouse and the source's own buttons. Arrows, OK, Back and Home now
-// go to the TV (module Tv); hold Back (or "Bronnen") = back to the sources.
+// go to the TV (module Tv); hold Back = back to the sources ("Terug" goes one step back).
 inline void tv_status(const std::string &state, const std::string &src);
 inline void tvnow_fill() {
   UiState &s = st();
@@ -4208,7 +4212,7 @@ inline void build_all(lv_obj_t *home, const Fonts &f, const ImageSet &bl, JsonAr
   bottom_button(s.mouse, ICO_HOME, "Thuis", 124, HOME, f);
   s.tvnow = layer_make(home, bl);
   tvnow_build(s.tvnow, f);
-  bottom_button(s.tvnow, ICO_BACK, "Bronnen", 12, BACK, f);
+  bottom_button(s.tvnow, ICO_BACK, "Terug", 12, BACK, f);   // one step back (IPTV: list -> lists -> your channels), then the sources
   iptv::d().home_btn = bottom_button(s.tvnow, ICO_HOME, "Thuis", 124, HOME, f);
   iptv::d().lists_btn = bottom_button(s.tvnow, nullptr, "Lijsten", 124, IPTV_LISTS, f);   // instead of Thuis on the IPTV source
   lv_obj_add_flag(iptv::d().lists_btn, LV_OBJ_FLAG_HIDDEN);

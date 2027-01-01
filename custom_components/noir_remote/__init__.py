@@ -318,7 +318,9 @@ class StatesView(HomeAssistantView):
                         g, o = (int(x) for x in e[2:].split(".", 1))
                     except ValueError:
                         continue
-                    out[e] = nd.tivibro.page(g, o)
+                    pg = await nd.tivibro.page_async(g, o)   # a show's seasons / episodes: TiviBro answers first
+                    if pg is not None:
+                        out[e] = pg
                 continue
             if e == "k:":   # smart heating for the climate screen (smart.py row())
                 r = nd.smart.row()
@@ -552,7 +554,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
         hass.async_create_task(cur.tivibro.play(call.data["rev"], call.data["list"], call.data["index"]))
 
     hass.services.async_register(DOMAIN, "tivibro_play", tivibro_play, schema=vol.Schema({
-        vol.Required("rev"): vol.Coerce(int), vol.Required("list"): vol.All(vol.Coerce(int), vol.Range(min=0, max=9999)),
+        vol.Required("rev"): vol.Coerce(int), vol.Required("list"): vol.All(vol.Coerce(int), vol.Range(min=0, max=2_000_000_000)),
         vol.Required("index"): vol.All(vol.Coerce(int), vol.Range(min=0, max=99999))}))
 
     async def screens_off(call) -> None:   # All off on a NOIR device: the wall panels' screens go off until touched

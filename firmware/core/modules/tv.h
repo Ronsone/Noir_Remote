@@ -161,9 +161,13 @@ struct Tv : Module {
       JsonObjectConst pg = doc[page_key()];
       if (!pg.isNull()) {
         x.page.clear();
+        x.sub.clear();
         for (JsonArrayConst c : pg["c"].as<JsonArrayConst>()) {
           const std::string num = c[1] | "", nm = c[0] | "";
-          if (x.page.size() < (size_t) noir::iptv::PAGE) x.page.push_back(num.empty() ? nm : num + "  " + nm);
+          const int sub = c[2] | 0;   // a folder: the list it opens
+          if (x.page.size() >= (size_t) noir::iptv::PAGE) break;
+          x.page.push_back((num.empty() ? nm : num + "  " + nm) + (sub > 0 ? "  \xE2\x80\xBA" : ""));
+          x.sub.push_back(sub);
         }
         x.total = pg["n"] | 0;
         x.off = pg["o"] | x.off;
@@ -209,6 +213,13 @@ struct Tv : Module {
       return;
     }
     if (i < 0 || i >= (int) x.page.size()) return;
+    if (i < (int) x.sub.size() && x.sub[i] > 0) {   // a show / a season: one level deeper
+      x.up.push_back({x.open, x.off, i});
+      noir::iptv::open_list(x.sub[i], 0);
+      noir::tvnow_fill();
+      noir::lights_http::soon(millis(), 50);
+      return;
+    }
     noir::iptv::select(i);
     noir::toast(x.page[i].c_str());
     if (!noir::tv_aan()) power_on();   // TV off: switch it on; Home Assistant waits until TiviBro answers
@@ -217,8 +228,18 @@ struct Tv : Module {
     if (tb_n < 0) tb_n = 0;
   }
   bool list_back() {   // Back on the IPTV screen: a list -> the lists -> your channels; false = to the sources
-    const int v = noir::iptv::d().view;
+    auto &x = noir::iptv::d();
+    const int v = x.view;
     if (v == noir::iptv::MINE) return false;
+    if (v == noir::iptv::LIST && !x.up.empty()) {   // in a show / a season: up one level, on the row you came from
+      const auto u = x.up.back();
+      x.up.pop_back();
+      noir::iptv::open_list(u.open, u.off);
+      x.sel = u.sel;
+      noir::tvnow_fill();
+      noir::lights_http::soon(millis(), 50);
+      return true;
+    }
     lists_view(v == noir::iptv::LIST ? noir::iptv::LISTS : noir::iptv::MINE);
     return true;
   }
@@ -292,7 +313,10 @@ struct Tv : Module {
       noir::show_screen(noir::S_TV);
       return true;
     }
-    if (a == noir::BACK && on_screen()) { noir::show_screen(noir::S_TV); return true; }   // "Bronnen": back to the sources
+    if (a == noir::BACK && on_screen()) {   // "Terug": a list -> the lists -> your channels (IPTV), then the sources
+      if (!(on_iptv() && list_back())) noir::show_screen(noir::S_TV);
+      return true;
+    }
     if (a == noir::TV_POWER) {
       if (noir::tv_aan()) { power_off(); noir::toast("TV uit"); } else { power_on(); noir::toast("TV aan"); }
       return true;
