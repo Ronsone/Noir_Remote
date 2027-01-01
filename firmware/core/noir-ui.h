@@ -127,7 +127,7 @@ enum Action : int { BACK = 1, HOME = 100, TV = 101, AUDIO = 102, LIGHTS = 103, S
                    CAL_PREV = 190, CAL_NEXT = 191, CAL_TODAY = 192, CAL_WEEK = 193, CAL_MONTH = 194, CAL_CLOSE = 195,
                    CAL_DAY = 4800 /* 4800+i: day i of the calendar screen (up to 42) */,
                    CV_MIN = 196, CV_PLUS = 197 /* the thermostat screen: - and + */, CV_HOME = 198, CV_ECO = 199, CV_OFF = 213 /* presets 20 / 18 / 7 degrees */,
-                   CV_AIRCO = 214 /* the climate screen: the airco's own screen */, CV_SMART = 215, CV_HEAT = 216, CV_COOL = 217, CV_AWAY = 218 /* the climate screen: Slim / Verwarmen / Koelen / Weg */,
+                   CV_AIRCO = 214 /* the climate screen: the airco's own screen */, CV_SMART = 215, CV_HEAT = 216, CV_COOL = 217, CV_AWAY = 218 /* the climate screen: Slim / Verwarmen / Koelen / Weg */, CV_PRICES = 219 /* the climate screen: the prices on / off */,
                    MUSIC = 4900, MUS_PLAY = 4901, MUS_PREV = 4902, MUS_NEXT = 4903, MUS_SHUFFLE = 4904, MUS_REPEAT = 4905, MUS_VOL = 4906, MUS_FIND = 4907, MUS_LIST = 4908,
                    MUS_PLAYER = 4910 /* 4910+i: room i */, MUS_TAB = 4920 /* 4920-4923 */, MUS_CLOSE = 4924 /* an opened playlist: back */, MUS_ALL = 4925 /* play all */, MUS_SHUF = 4926 /* shuffle and play */, MUS_ITEM = 4930 /* 4930+i: library tile i (up to MUS_MAX = 60, below TV_EXTRA) */,
                    AUDIO_SOURCE = 4600 /* 4600+i: source i of the speaker */,
@@ -273,7 +273,7 @@ inline const char *tr(const char *nl) {
     {"Eigen sc\xC3\xA8nes: configurator \xE2\x86\x92 NOIR \xE2\x86\x92 Sc\xC3\xA8nes.", "Add scenes in the NOIR Builder."},
     {"Apparaten en apps", "Devices and apps"}, {"Wordt geladen\xE2\x80\xA6", "Loading\xE2\x80\xA6"},
     {"TV aan", "TV on"}, {"TV uit", "TV off"}, {"Volle helderheid", "Full brightness"},
-    {"TV niet bereikbaar", "TV not reachable"}, {"Laden\xE2\x80\xA6", "Loading\xE2\x80\xA6"}, {"Leeg", "Empty"}, {"Meer\xE2\x80\xA6", "More\xE2\x80\xA6"}, {"Geen lijsten - koppel TiviBro in NOIR Builder", "No lists - pair TiviBro in NOIR Builder"}, {"Lijst veranderd", "List changed"}, {"Bedient tv", "Drives the TV"}, {"Ingesteld", "Set"}, {"ingesteld", "set"}, {"Wie werkt", "Who works"}, {"Temperatuur", "Temperature"}, {"Regeling", "Control"}, {"Slim", "Smart"}, {"Airco verwarmt", "Airco heats"}, {"Airco + CV", "Airco + heating"}, {"CV verwarmt", "Heating on"}, {"Voorverwarmen", "Preheating"}, {"Airco koelt", "Airco cools"}, {"Gratis stroom: airco", "Free power: airco"}, {"Geen kamertemperatuur", "No room temperature"}, {"Uit tot", "Off until"}, {"Warm genoeg", "Warm enough"}, {"Weg", "Away"}, {"Weg tot", "Away until"}, {"CV", "Heating"}, {"Thuis 20\xC2\xB0", "Home 20\xC2\xB0"}, {"Eco 18\xC2\xB0", "Eco 18\xC2\xB0"}, {"Uit 7\xC2\xB0", "Off 7\xC2\xB0"}, {"Bedient remote", "Drives the remote"}, {"Zender onbekend", "Unknown channel"}, {"Zappen lukte niet", "Could not switch channel"},
+    {"TV niet bereikbaar", "TV not reachable"}, {"Laden\xE2\x80\xA6", "Loading\xE2\x80\xA6"}, {"Leeg", "Empty"}, {"Meer\xE2\x80\xA6", "More\xE2\x80\xA6"}, {"Geen lijsten - koppel TiviBro in NOIR Builder", "No lists - pair TiviBro in NOIR Builder"}, {"Lijst veranderd", "List changed"}, {"Bedient tv", "Drives the TV"}, {"Ingesteld", "Set"}, {"ingesteld", "set"}, {"Wie werkt", "Who works"}, {"Temperatuur", "Temperature"}, {"Regeling", "Control"}, {"Slim", "Smart"}, {"Airco verwarmt", "Airco heats"}, {"Airco + CV", "Airco + heating"}, {"CV verwarmt", "Heating on"}, {"Voorverwarmen", "Preheating"}, {"Airco koelt", "Airco cools"}, {"Gratis stroom: airco", "Free power: airco"}, {"Geen kamertemperatuur", "No room temperature"}, {"Uit tot", "Off until"}, {"Warm genoeg", "Warm enough"}, {"\xE2\x82\xAC Prijzen", "\xE2\x82\xAC Prices"}, {"Prijzen nu", "Prices now"}, {"Stroom (kWh)", "Power (kWh)"}, {"Gas (m\xC2\xB3)", "Gas (m\xC2\xB3)"}, {"COP airco", "COP airco"}, {"Warmte airco", "Heat airco"}, {"Warmte CV", "Heat boiler"}, {"Buiten", "Outside"}, {"Goedkoopst: airco", "Cheapest: airco"}, {"Goedkoopst: CV", "Cheapest: heating"}, {"Prijs onbekend: CV", "Price unknown: heating"}, {"Weg", "Away"}, {"Weg tot", "Away until"}, {"CV", "Heating"}, {"Thuis 20\xC2\xB0", "Home 20\xC2\xB0"}, {"Eco 18\xC2\xB0", "Eco 18\xC2\xB0"}, {"Uit 7\xC2\xB0", "Off 7\xC2\xB0"}, {"Bedient remote", "Drives the remote"}, {"Zender onbekend", "Unknown channel"}, {"Zappen lukte niet", "Could not switch channel"},
     {"Ingang", "Input"}, {"Niveau", "Level"}, {"Niets aan het afspelen", "Nothing playing"}, {"MUZIEK", "MUSIC"},
     {"Volumetoetsen op de remote regelen deze speaker.", "The volume keys control this speaker."},
     {"uit", "off"}, {"aan", "on"}, {"niet bereikbaar", "unreachable"},
@@ -3180,11 +3180,16 @@ inline Unit &u() { return units()[cur()]; }
 // module Thermostat sends the new set temperature (debounced); the simulator prints it
 inline std::function<void(const std::string &, float)> &sender() { static std::function<void(const std::string &, float)> f; return f; }
 // Smart heating (NOIR Remote app, smart.py): airco or central heating, whichever is cheapest. Its state rides along
-// in the states poll as "k:" [mode, code, target, cv works, airco works, window start, heating entity, away, until].
+// in the states poll as "k:" [mode, code, target, cv works, airco works, window start, heating entity, away, until,
+// [power, gas, heat airco, heat gas, cop, outside]].
 struct Smart {
   bool on{false}, cv_on{false}, ac_on{false}, away{false};
   std::string mode, code, start, ent, until;   // until: away until "dd-mm" ("" = until switched off)
   float target{-1000};
+  // the prices behind the choice (NAN = unknown): power EUR/kWh, gas EUR/m3, heat from the airco / the gas EUR/kWh,
+  // the airco's COP now, outside degrees
+  float power{NAN}, gas{NAN}, heat_ac{NAN}, heat_gas{NAN}, cop{NAN}, outside{NAN};
+  bool prices{false};   // the wall: the price panel is open
 };
 inline Smart &smart() { static Smart s; return s; }
 inline bool smart_here() { return smart().on && smart().ent == cur(); }   // this screen's heating is the smart one
@@ -3320,7 +3325,8 @@ inline void snow_(lv_obj_t *p, int d, const Fonts &f) {
 
 struct Ui {
   lv_obj_t *title{nullptr}, *status{nullptr}, *ring{nullptr}, *disc{nullptr}, *fx{nullptr}, *whole{nullptr}, *frac{nullptr}, *now{nullptr};
-  lv_obj_t *chip[2]{}, *chip_i[2]{}, *chip_t[2]{}, *mode[4]{}, *smart_box{nullptr};   // the wall's right column
+  lv_obj_t *chip[2]{}, *chip_i[2]{}, *chip_t[2]{}, *mode[4]{}, *smart_box{nullptr};
+  lv_obj_t *price_box{nullptr}, *price_v[6]{}, *price_best{nullptr};   // rows: power, gas, heat airco, heat CV, COP, outside   // the wall: the prices behind the choice   // the wall's right column
   int fx_on{-1}, d{0};   // the effect that runs (-1: none built yet), size of the dial's inside (dp)
 };
 inline Ui &ui() { static Ui x; return x; }
@@ -3362,6 +3368,32 @@ inline void show() {
       const bool sel = i == 3 ? m.away : !m.away && m.mode == modes[i];
       lv_obj_set_style_bg_color(x.mode[i], k(sel ? TEXT : SURF), 0);
       lv_obj_set_style_text_color(lv_obj_get_child(x.mode[i], 0), k(sel ? BG : 0xE4E7EC), 0);
+    }
+  }
+  if (x.price_box != nullptr) {   // the prices behind the choice
+    const Smart &m = smart();
+    const bool open = sm && m.prices;
+    if (open) lv_obj_remove_flag(x.price_box, LV_OBJ_FLAG_HIDDEN); else lv_obj_add_flag(x.price_box, LV_OBJ_FLAG_HIDDEN);
+    auto eur = [](float v) {   // EUR 0,24
+      if (std::isnan(v)) return std::string("-");
+      char b[24];
+      snprintf(b, sizeof b, "\xE2\x82\xAC %.2f", v);
+      for (char &c : b) if (c == '.') c = sep();
+      return std::string(b);
+    };
+    if (open) {
+      lv_label_set_text(x.price_v[0], eur(m.power).c_str());
+      lv_label_set_text(x.price_v[1], eur(m.gas).c_str());
+      lv_label_set_text(x.price_v[2], eur(m.heat_ac).c_str());
+      lv_label_set_text(x.price_v[3], eur(m.heat_gas).c_str());
+      lv_label_set_text(x.price_v[4], std::isnan(m.cop) ? "-" : num(m.cop, true).c_str());
+      lv_label_set_text(x.price_v[5], std::isnan(m.outside) ? "-" : (num(m.outside, true) + "\xC2\xB0").c_str());
+      const bool known = !std::isnan(m.heat_ac) && !std::isnan(m.heat_gas);
+      const bool ac_best = known && m.heat_ac < m.heat_gas;
+      lv_label_set_text(x.price_best, !known ? tr("Prijs onbekend: CV") : ac_best ? tr("Goedkoopst: airco") : tr("Goedkoopst: CV"));
+      lv_obj_set_style_text_color(x.price_best, k(!known ? MUTED : ac_best ? ICE_C : FLAME), 0);
+      lv_obj_set_style_text_color(x.price_v[2], k(ac_best ? ICE_C : TEXT), 0);
+      lv_obj_set_style_text_color(x.price_v[3], k(known && !ac_best ? FLAME : TEXT), 0);
     }
   }
   // big: the room temperature; small: the set one. While you change it (- / + / the ring) the set temperature is
@@ -3566,6 +3598,9 @@ inline void cv_build(lv_obj_t *layer_obj, const Fonts &f) {
     lv_obj_add_flag(x.smart_box, LV_OBJ_FLAG_EVENT_BUBBLE);
     lv_obj_remove_flag(x.smart_box, LV_OBJ_FLAG_CLICKABLE);
     label(x.smart_box, tr("Wie werkt"), 0, 0, rw2, hf, MUTED);
+    lv_obj_add_flag(x.smart_box, LV_OBJ_FLAG_OVERFLOW_VISIBLE);
+    lv_obj_t *pb = text_button_(x.smart_box, rw2 - 112, -8, 112, 30, CV_PRICES, tr("\xE2\x82\xAC Prijzen"), f);   // the prices
+    lv_obj_set_style_radius(pb, sc(15), 0);
     const int cw = (rw2 - gap) / 2;
     const char *ico[2] = {"\U000F0238", "\U000F0717"};   // mdi fire / snowflake
     const char *nm[2] = {"CV", "Airco"};
@@ -3585,6 +3620,24 @@ inline void cv_build(lv_obj_t *layer_obj, const Fonts &f) {
       x.mode[i] = text_button_(x.smart_box, i * (pw4 + 8), y3 - top, pw4, ph, macts[i], tr(modes[i]), f);
       lv_obj_set_style_radius(x.mode[i], sc(ph / 2), 0);
     }
+    // the price panel: over the right column (solid), tap it to close
+    const int bh = y3 + ph - top + 12;
+    x.price_box = btn(layer_obj, rx, top - 8, rw2, bh, CV_PRICES);
+    lv_obj_set_style_radius(x.price_box, sc(20), 0);
+    lv_obj_set_style_bg_color(x.price_box, k(0x111317), 0);
+    lv_obj_set_style_bg_grad_dir(x.price_box, LV_GRAD_DIR_NONE, 0);
+    lv_obj_set_style_bg_opa(x.price_box, LV_OPA_COVER, 0);
+    lv_obj_set_style_shadow_width(x.price_box, 0, 0);
+    label(x.price_box, tr("Prijzen nu"), 18, 10, rw2 - 36, hf, MUTED);
+    const char *pn[6] = {"Stroom (kWh)", "Gas (m\xC2\xB3)", "Warmte airco", "Warmte CV", "COP airco", "Buiten"};
+    const int rh = (bh - 38 - 30) / 6, vx = rw2 * 55 / 100;
+    for (int i = 0; i < 6; i++) {
+      const int py2 = 36 + i * rh;
+      label(x.price_box, tr(pn[i]), 18, py2, vx - 24, hf, MUTED);
+      x.price_v[i] = label(x.price_box, "-", vx, py2, rw2 - vx - 14, hf, TEXT);
+    }
+    x.price_best = label(x.price_box, "", 18, 36 + 6 * rh + 2, rw2 - 36, f.f16 != nullptr ? f.f16 : hf, TEXT);
+    lv_obj_add_flag(x.price_box, LV_OBJ_FLAG_HIDDEN);
     cv::show();
     return;
   }

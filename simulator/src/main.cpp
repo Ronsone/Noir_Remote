@@ -372,6 +372,7 @@ void action(int a) {
   }
   if (calv::action(a)) return;
   if (a == CV_MIN || a == CV_PLUS) { cv::step(a == CV_PLUS ? 1 : -1); return; }
+  if (a == CV_PRICES) { cv::smart().prices = !cv::smart().prices; cv::show(); return; }
   if (a == MUSIC) { show_screen(S_MUSIC); mus::fetch() = []() { demo_music(); }; mus::open(); return; }
   if (a >= MUS_PLAY && a < MUS_ITEM + mus::MUS_MAX) { mus::action(a); return; }
   if (a == BACK && mus::action(a)) return;   // the remote's music list page: back to Now playing
@@ -578,7 +579,7 @@ static void demo_cb(lv_timer_t *tm) {
   static const S steps[] = {{HOME, "demo-01-home.bmp"}, {TV, "demo-02-tv.bmp"}, {LIGHTS, "demo-03-lights.bmp"},
                             {SCENES, "demo-04-scenes.bmp"}, {AUDIO, "demo-05-audio.bmp"}, {-1, "demo-05b-audio-bottom.bmp"},
                             {AIRCO, "demo-06-airco.bmp"}, {SETTINGS, "demo-07-settings.bmp"}, {KEYTEST, "demo-08-buttontest.bmp"},
-                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}, {-3, "demo-11-keyboard.bmp"}, {-4, "demo-12-vacuum.bmp"}, {-5, "demo-13-own-look.bmp"}, {-6, "demo-14-skin-obsidian.bmp"}, {-7, "demo-15-skin-custom-again.bmp"}, {-8, "demo-16-tv-driving.bmp"}, {-9, "demo-17-wall-tiles.bmp"}, {-10, "demo-18-calendar-week.bmp"}, {-11, "demo-19-calendar-month.bmp"}, {-12, "demo-20-calendar-day.bmp"}, {-13, "demo-21-lamp-dimmer.bmp"}, {MUSIC, "demo-22-music.bmp"}, {MUS_LIST, "demo-22b-music-list.bmp"}, {MUS_ITEM + 0, "demo-22c-music-songs.bmp"}, {MUS_CLOSE, "demo-22d-music-back.bmp"}, {MUS_TAB + 1, "demo-23-music-radio.bmp"}, {MUS_TAB + 3, "demo-24-music-search.bmp"}, {-14, "demo-25-music-keyboard.bmp"}, {-15, "demo-26-music-found.bmp"}, {-16, "demo-27-thermostat-tile.bmp"}, {-17, "demo-28-thermostat-heat.bmp"}, {CV_PLUS, "demo-29-thermostat-plus.bmp"}, {-18, "demo-30-thermostat-cool.bmp"}, {-19, "demo-31-wall-thermostat-a.bmp"}, {-20, "demo-32-wall-thermostat-b.bmp"}, {-21, "demo-33-tv-button-drives.bmp"}, {-22, "demo-34-iptv-list.bmp"}, {-23, "demo-35-iptv-down.bmp"}, {-24, "demo-36-tivibro-lists.bmp"}, {-25, "demo-37-tivibro-sport.bmp"}};
+                            {MOUSE, "demo-09-mouse.bmp"}, {-2, "demo-10-charging.bmp"}, {-3, "demo-11-keyboard.bmp"}, {-4, "demo-12-vacuum.bmp"}, {-5, "demo-13-own-look.bmp"}, {-6, "demo-14-skin-obsidian.bmp"}, {-7, "demo-15-skin-custom-again.bmp"}, {-8, "demo-16-tv-driving.bmp"}, {-9, "demo-17-wall-tiles.bmp"}, {-10, "demo-18-calendar-week.bmp"}, {-11, "demo-19-calendar-month.bmp"}, {-12, "demo-20-calendar-day.bmp"}, {-13, "demo-21-lamp-dimmer.bmp"}, {MUSIC, "demo-22-music.bmp"}, {MUS_LIST, "demo-22b-music-list.bmp"}, {MUS_ITEM + 0, "demo-22c-music-songs.bmp"}, {MUS_CLOSE, "demo-22d-music-back.bmp"}, {MUS_TAB + 1, "demo-23-music-radio.bmp"}, {MUS_TAB + 3, "demo-24-music-search.bmp"}, {-14, "demo-25-music-keyboard.bmp"}, {-15, "demo-26-music-found.bmp"}, {-16, "demo-27-thermostat-tile.bmp"}, {-17, "demo-28-thermostat-heat.bmp"}, {CV_PLUS, "demo-29-thermostat-plus.bmp"}, {CV_PRICES, "demo-29b-thermostat-prices.bmp"}, {CV_PRICES, "demo-29c-thermostat-prices-closed.bmp"}, {-18, "demo-30-thermostat-cool.bmp"}, {-19, "demo-31-wall-thermostat-a.bmp"}, {-20, "demo-32-wall-thermostat-b.bmp"}, {-21, "demo-33-tv-button-drives.bmp"}, {-22, "demo-34-iptv-list.bmp"}, {-23, "demo-35-iptv-down.bmp"}, {-24, "demo-36-tivibro-lists.bmp"}, {-25, "demo-37-tivibro-sport.bmp"}};
   const int n = sizeof(steps) / sizeof(steps[0]);
   if (step > 0) screenshot(steps[step - 1].file);
   if (step >= n) { lv_timer_delete(tm); std::exit(0); }
@@ -626,6 +627,7 @@ static void demo_cb(lv_timer_t *tm) {
       n.known = true; n.state = "heat"; n.action = "heating"; n.target = 20.0f; n.current = 19.6f; n.step = 0.5f; n.tmin = 5; n.tmax = 30;
       cv::Smart &sm = cv::smart();   // smart heating: the airco heats, it is cheaper than gas
       sm.on = true; sm.mode = "smart"; sm.code = "ac"; sm.target = 20.0f; sm.ac_on = true; sm.cv_on = false; sm.start = "15:00"; sm.ent = "climate.woonkamer";
+      sm.power = 0.24f; sm.gas = 1.55f; sm.heat_ac = 0.071f; sm.heat_gas = 0.176f; sm.cop = 3.38f; sm.outside = 4.5f;
       cv::sender() = [](const std::string &e, float v) { char b[16]; std::snprintf(b, sizeof b, "%.1f", v); ha_print("climate.set_temperature", {{"entity_id", e}, {"temperature", b}}); };
       mus::d().open_uri.clear();
       g_home.set(h.as<JsonArrayConst>());

@@ -221,3 +221,4 @@ nog niet getest.**
 | 10.26 | Slim, kamer > 1° te koud, airco verwarmt | Airco op doel + 2° en ventilator 4; vanaf 0,3° onder het doel: doel en ventilator Auto | |
 | 10.27 | Slim, kamer op het doel (20°) | Airco uit, bovenregel "Slim · Warm genoeg"; bij 19,5° weer aan | |
 | 10.28 | Slim kiest CV (dure stroom) of Verwarmen, kamer op 20° | CV naar 7°, "Warm genoeg"; bij 19,5° CV weer op 20 | |
+| 10.29 | Wand: thermostaatscherm › € Prijzen | Paneel met stroom, gas, warmte airco / CV, COP, buiten en "Goedkoopst: …"; tik erop = dicht | |

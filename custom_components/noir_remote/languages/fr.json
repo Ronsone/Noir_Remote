@@ -408,6 +408,17 @@
   "Weg": "Absent",
   "Weg tot": "Absent jusqu'au",
   "CV": "Chauffage",
-  "Warm genoeg": "Assez chaud"
+  "Warm genoeg": "Assez chaud",
+  "€ Prijzen": "€ Prix",
+  "Prijzen nu": "Prix actuels",
+  "Stroom (kWh)": "Électricité (kWh)",
+  "Gas (m³)": "Gaz (m³)",
+  "Warmte airco": "Chaleur clim",
+  "Warmte CV": "Chaleur chaudière",
+  "COP airco": "COP clim",
+  "Buiten": "Extérieur",
+  "Goedkoopst: airco": "Le moins cher : clim",
+  "Goedkoopst: CV": "Le moins cher : chaudière",
+  "Prijs onbekend: CV": "Prix inconnu : chaudière"
  }
 }

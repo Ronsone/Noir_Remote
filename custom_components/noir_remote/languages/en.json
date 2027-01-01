@@ -407,6 +407,17 @@
   "Weg": "Away",
   "Weg tot": "Away until",
   "CV": "Heating",
-  "Warm genoeg": "Warm enough"
+  "Warm genoeg": "Warm enough",
+  "€ Prijzen": "€ Prices",
+  "Prijzen nu": "Prices now",
+  "Stroom (kWh)": "Power (kWh)",
+  "Gas (m³)": "Gas (m³)",
+  "Warmte airco": "Heat airco",
+  "Warmte CV": "Heat boiler",
+  "COP airco": "COP airco",
+  "Buiten": "Outside",
+  "Goedkoopst: airco": "Cheapest: airco",
+  "Goedkoopst: CV": "Cheapest: heating",
+  "Prijs onbekend: CV": "Price unknown: heating"
  }
 }
