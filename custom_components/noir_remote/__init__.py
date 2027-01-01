@@ -310,6 +310,8 @@ class StatesView(HomeAssistantView):
                 if e == "t:":
                     out[e] = nd.tivibro.state
                 elif e == "l:":
+                    nd.tivibro.lang = nd.model.get("lang", "nl")
+                    await nd.tivibro.vod_fresh()   # your saved movies and shows, at most once a minute
                     out[e] = nd.tivibro.names()
                 else:
                     try:
