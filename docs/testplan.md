@@ -230,3 +230,4 @@ nog niet getest.**
 | 10.33 | Slim: airco uit door "warm genoeg", kamer zakt naar 19,5 | Airco gaat vanzelf weer aan (log: "NOIR smart: airco ('heat', …)") | |
 | 10.35 | Builder › Updates › **Vanzelf** + Opslaan; nieuwe testbuild uitbrengen | Binnen ~10 min: wandpaneel en dock bijgewerkt (speaker even gedempt), remote als hij wakker is; daarna app gedownload en HA herstart vanzelf (log: "installing … by itself", "restarting Home Assistant by itself") | |
 | 10.36 | **Met de hand** (standaard) | Niets vanzelf; alleen stabiele versie van de app volgt met melding (zoals vroeger) | |
+| 7.17 | TV-scherm/TiviBro: remote laten liggen tot het scherm zwart is (Full 60 s, Eco 20 s), dan 1× pijltje | TV beweegt meteen (niet eerst alleen het scherm aan); op Home blijft de eerste druk alleen wekken | |

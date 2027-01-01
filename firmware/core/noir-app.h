@@ -215,7 +215,10 @@ inline void key(int k, bool pressed, bool held_long) {
     }
     f.last_key = k;
     f.last_ms = now;
-    if (was_dark && k != 102 && k != 33 && k != 43 && k != 44) return;   // first press only wakes the display (power and volume work dark)
+    // first press only wakes the display (power and volume work dark) - not while the remote drives the TV: you look at
+    // the TV then, and the screen going dark after 20 / 60 s ate every first press after a pause (moving twice in TiviBro)
+    const bool tv_drive = noir::st().cur_screen == noir::S_TVNOW || (noir::st().cur_screen == noir::S_TV && noir::tv_drive());
+    if (was_dark && k != 102 && k != 33 && k != 43 && k != 44 && !tv_drive) return;
     if (slow_key(k)) return;                                 // acts on release
     f.passed[k] = true;
     key_to_modules_(k, true);
