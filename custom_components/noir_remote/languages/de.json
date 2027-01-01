@@ -134,7 +134,7 @@
   "You press Update": "Du drückst Aktualisieren",
   "By itself": "Automatisch",
   "Each new build right away": "Jede neue Version sofort",
-  "By itself: a new build installs itself within 10 minutes – the wall panel, the dock and a remote that is awake, then the app; Home Assistant then restarts (about a minute).": "Automatisch: eine neue Version installiert sich innerhalb von 10 Minuten – Wandpanel, Dock und eine wache Fernbedienung, danach die App; Home Assistant startet dann neu (etwa eine Minute).",
+  "By itself: a new build installs itself within 10 minutes – first the app (Home Assistant restarts, about a minute), then the wall panel, the dock and a remote that is awake.": "Automatisch: eine neue Version installiert sich innerhalb von 10 Minuten – zuerst die App (Home Assistant startet neu, etwa eine Minute), dann Wandpanel, Dock und eine wache Fernbedienung.",
   "Updating the remote…": "Fernbedienung wird aktualisiert…",
   "The remote is up to date.": "Die Fernbedienung ist aktuell.",
   "The remote takes long – NOIR Remote itself was not updated yet. Press Update again when the remote is back.": "Die Fernbedienung braucht lange – NOIR Remote selbst wurde noch nicht aktualisiert. Drücke erneut auf Aktualisieren, wenn die Fernbedienung wieder da ist.",

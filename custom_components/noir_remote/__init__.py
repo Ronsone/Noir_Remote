@@ -583,7 +583,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             [StaticPathConfig(STATIC, os.path.join(os.path.dirname(__file__), "frontend"), cache_headers=False)])
     from .config_flow import ha_host
     auto = lambda: hass.data[DOMAIN].model.get("auto_update") is True   # noqa: E731
-    entry.async_on_unload(follow.start(hass, lambda: hass.data[DOMAIN].names(), auto))   # the app follows the remotes' release
+    entry.async_on_unload(follow.start(hass, lambda: hass.data[DOMAIN].names(), auto,
+                                       lambda: hass.data[DOMAIN].model.get("channel", "stable")))   # the app follows the remotes' release
     entry.async_on_unload(autoupdate.start(hass, lambda: hass.data[DOMAIN].names() + [noir_dock.find(hass).get("slug", "")], auto))   # devices install new builds
     entry.async_on_unload(link.start(hass, nd.device, ha_host, nd.key, lambda dev: hass.data[DOMAIN].update_url(dev)))   # the remote links itself
     entry.async_on_unload(noir_voice.start(hass))   # "speel <artist / playlist / album / song>" through Music Assistant

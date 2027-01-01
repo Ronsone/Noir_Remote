@@ -1,6 +1,6 @@
 """Automatic updates (NOIR Builder > Updates > Install by itself): as soon as a new build is out on the chosen channel
 (stable or test), Home Assistant installs it on every NOIR device that is online - the wall panel, the dock, a remote
-that is awake. The app then follows the devices (follow.py) and Home Assistant restarts.
+that is awake - after the app: it goes first (follow.py), Home Assistant restarts, then the devices.
 
 Every 10 minutes ESPHome's update entity of each device is asked to check (the device reads its channel's manifest);
 when it offers a newer version, it is installed - one device at a time, with its speaker muted meanwhile (with voice
@@ -15,7 +15,7 @@ from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_time_interval
 
-from .follow import all_devices, _norm
+from .follow import APP, all_devices, _norm
 
 _LOGGER = logging.getLogger(__name__)
 INTERVAL = timedelta(minutes=10)
@@ -63,8 +63,8 @@ def start(hass: HomeAssistant, names_of, auto_of):
                 await call("switch", "turn_off", {"entity_id": mute}, blocking=False)
 
     async def check(*_) -> None:
-        if not auto_of() or lock.locked():
-            return
+        if not auto_of() or lock.locked() or not APP["checked"] or APP["behind"]:
+            return   # the app first (follow.py); GitHub not reached: wait
         async with lock:
             for fw in firmware_entities(hass, names_of()):
                 st = hass.states.get(fw)

@@ -2,7 +2,10 @@
 When a NOIR device runs a newer release than the app HACS has installed - however the device got it (NOIR Builder,
 Settings > Updates, an automation) - this downloads that release through HACS' own update entity. HACS then asks for
 a restart of Home Assistant (Settings > Repairs); we say so once with a notification. Test builds (0.7.12-beta.74)
-are followed only with automatic updates on (NOIR Builder > Updates); then Home Assistant also restarts by itself."""
+are followed only with automatic updates on (NOIR Builder > Updates).
+
+Automatic updates on: the app goes FIRST - the newest release of the chosen channel (test or stable) straight from
+GitHub, then Home Assistant restarts by itself; the devices wait for that (autoupdate.py reads APP)."""
 from __future__ import annotations
 
 import asyncio
@@ -17,6 +20,7 @@ from homeassistant.helpers.event import async_track_time_interval
 
 _LOGGER = logging.getLogger(__name__)
 INTERVAL = timedelta(minutes=10)
+APP = {"checked": False, "behind": False}   # automatic updates: the devices wait until the app is current
 REPO = re.compile(r"noir.?remote", re.I)
 SEM = re.compile(r"^v?(\d+)\.(\d+)\.(\d+)(?:-beta\.(\d+))?$")
 
@@ -71,13 +75,37 @@ def app_entity(hass: HomeAssistant) -> str:
     return ""
 
 
-def start(hass: HomeAssistant, names_of, auto_of=lambda: False):
+async def _newest_release(hass: HomeAssistant, channel: str):
+    from .firmware import app_releases   # GitHub's release list (cached 5 minutes)
+    best = None
+    for r in await app_releases(hass):
+        if channel != "test" and r.get("ch") != "stable":
+            continue
+        v = _ver(r.get("v", ""), beta=True)
+        if v and (best is None or v > best):
+            best = v
+    return best
+
+
+def start(hass: HomeAssistant, names_of, auto_of=lambda: False, channel_of=lambda: "stable"):
     """Check now and every 10 minutes. Returns the function that stops it."""
     done: set[tuple] = set()
 
     async def check(*_) -> None:
         auto = auto_of()
-        dev = newest_device(hass, names_of(), beta=auto)
+        if auto:   # the app first: the newest release of the channel
+            ent = app_entity(hass)
+            st = hass.states.get(ent) if ent else None
+            inst = _ver(str(st.attributes.get("installed_version", "")), beta=True) if st else None
+            rel = await _newest_release(hass, channel_of())
+            APP["behind"] = bool(inst and rel and rel > inst)
+            APP["checked"] = bool(inst and rel)
+            if not APP["behind"]:
+                return
+            dev = rel
+        else:
+            APP["checked"], APP["behind"] = False, False
+            dev = newest_device(hass, names_of())
         ent = app_entity(hass)
         st = hass.states.get(ent) if ent else None
         if dev is None or st is None or dev in done:
@@ -87,7 +115,7 @@ def start(hass: HomeAssistant, names_of, auto_of=lambda: False):
             return
         target = _tag(dev)
         done.add(dev)
-        _LOGGER.info("NOIR: the remotes run %s, the app is %s - downloading %s", target, st.attributes.get("installed_version"), target)
+        _LOGGER.info("NOIR: %s is out, the app is %s - downloading it", target, st.attributes.get("installed_version"))
         try:
             await hass.services.async_call("update", "install", {"entity_id": ent, "version": target}, blocking=True)
         except Exception as err:  # noqa: BLE001 - HACS busy or the release not known to it yet: try again next time

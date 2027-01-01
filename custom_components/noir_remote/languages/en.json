@@ -134,7 +134,7 @@
   "You press Update": "You press Update",
   "By itself": "By itself",
   "Each new build right away": "Each new build right away",
-  "By itself: a new build installs itself within 10 minutes – the wall panel, the dock and a remote that is awake, then the app; Home Assistant then restarts (about a minute).": "By itself: a new build installs itself within 10 minutes – the wall panel, the dock and a remote that is awake, then the app; Home Assistant then restarts (about a minute).",
+  "By itself: a new build installs itself within 10 minutes – first the app (Home Assistant restarts, about a minute), then the wall panel, the dock and a remote that is awake.": "By itself: a new build installs itself within 10 minutes – first the app (Home Assistant restarts, about a minute), then the wall panel, the dock and a remote that is awake.",
   "Updating the remote…": "Updating the remote…",
   "The remote is up to date.": "The remote is up to date.",
   "The remote takes long – NOIR Remote itself was not updated yet. Press Update again when the remote is back.": "The remote takes long – NOIR Remote itself was not updated yet. Press Update again when the remote is back.",
