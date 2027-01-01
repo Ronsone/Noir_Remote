@@ -292,7 +292,10 @@ struct Tv : Module {
       noir::show_screen(noir::S_TV);
       return true;
     }
-    if (a == noir::BACK && on_screen()) { noir::show_screen(noir::S_TV); return true; }   // "Bronnen": back to the sources
+    if (a == noir::BACK && on_screen()) {   // "Terug": a list -> the lists -> your channels (IPTV), then the sources
+      if (!(on_iptv() && list_back())) noir::show_screen(noir::S_TV);
+      return true;
+    }
     if (a == noir::TV_POWER) {
       if (noir::tv_aan()) { power_off(); noir::toast("TV uit"); } else { power_on(); noir::toast("TV aan"); }
       return true;

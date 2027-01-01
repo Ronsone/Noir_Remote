@@ -2423,7 +2423,7 @@ inline void buttons(bool on) {
 
 // ---- The TV, driving one source: after you pick a source (PS5, Netflix) the TV screen goes one level deeper - big
 // logo (or your own picture), the TV's status, on/off, mouse and the source's own buttons. Arrows, OK, Back and Home now
-// go to the TV (module Tv); hold Back (or "Bronnen") = back to the sources.
+// go to the TV (module Tv); hold Back = back to the sources ("Terug" goes one step back).
 inline void tv_status(const std::string &state, const std::string &src);
 inline void tvnow_fill() {
   UiState &s = st();
@@ -4208,7 +4208,7 @@ inline void build_all(lv_obj_t *home, const Fonts &f, const ImageSet &bl, JsonAr
   bottom_button(s.mouse, ICO_HOME, "Thuis", 124, HOME, f);
   s.tvnow = layer_make(home, bl);
   tvnow_build(s.tvnow, f);
-  bottom_button(s.tvnow, ICO_BACK, "Bronnen", 12, BACK, f);
+  bottom_button(s.tvnow, ICO_BACK, "Terug", 12, BACK, f);   // one step back (IPTV: list -> lists -> your channels), then the sources
   iptv::d().home_btn = bottom_button(s.tvnow, ICO_HOME, "Thuis", 124, HOME, f);
   iptv::d().lists_btn = bottom_button(s.tvnow, nullptr, "Lijsten", 124, IPTV_LISTS, f);   // instead of Thuis on the IPTV source
   lv_obj_add_flag(iptv::d().lists_btn, LV_OBJ_FLAG_HIDDEN);

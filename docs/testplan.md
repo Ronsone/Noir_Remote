@@ -235,3 +235,4 @@ nog niet getest.**
 | 8.42 | Mijn films › film tikken | Film speelt op de tv vanaf waar je stopte | |
 | 8.43 | Mijn series › serie tikken | De aflevering waar je was (anders de eerste niet-gekeken) speelt | |
 | 7.18 | Muis / toetsenbord openen vanaf elk scherm (Bronnen, tv-scherm, IPTV-lijst, muziek…), dan de **fysieke** Terug-toets | Terug op het scherm waar je was (zelfde als Terug op het scherm) | |
+| 8.44 | TiviBro › Lijsten › een lijst: **Terug** (knop op scherm én fysieke toets) | Lijst → Lijsten → favoriete tegels → pas daarna Bronnen; knop heet "Terug"; lang Terug = meteen Bronnen | |
