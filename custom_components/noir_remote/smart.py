@@ -30,9 +30,16 @@ OFF_T = 7.0
 GAS_KWH = 9.77 * 0.9                  # heat from one m3 of gas
 COP = ((-10.0, 2.40), (7.0, 4.26))    # SRK35ZS (Eurovent): heating COP at -10 and +7 outside
 AC_HEAT_MAX, AC_COOL_MIN = 30, 18
+# The airco measures at its indoor unit (high on the wall, in its own warm air): set to the target it soon thinks it
+# is warm enough and blows softly. While the room (the room sensor) is cold it gets a higher setpoint and more fan.
+AC_BACK = 0.5                         # warm: the airco off, on again this much below the target
+AC_PUSH = 2                           # degrees above the target while the room is more than 0.3 degree too cold
+FAN_HARD, FAN_SOFT = "4", "Auto"      # fan more than 1 degree too cold / otherwise (NOIR Airco fan modes)
+AWAY_T = 12.0                         # away (Weg): enough against frost, damp and for the plants
+BACK_HM = "10:00"                     # the day you come back: warm from here
 # what it does now, in sensor.noir_slim_verwarmen (the screens get the code and say it in their own language)
 LABEL = {"idle": "buiten venster", "ac": "airco", "ac_cv": "airco + CV", "cv": "CV", "pre": "voorverwarmen",
-         "cool": "koelen", "neg": "negatieve stroomprijs", "noroom": "geen kamertemperatuur"}
+         "cool": "koelen", "neg": "negatieve stroomprijs", "noroom": "geen kamertemperatuur", "away": "weg", "warm": "warm genoeg"}
 
 
 def clean(s: dict | None) -> dict:
@@ -49,7 +56,16 @@ def clean(s: dict | None) -> dict:
             "price": ent("price", ("sensor",)), "gas": ent("gas", ("sensor",)), "cv": ent("cv", ("climate",)),
             "airco": ent("airco", ("climate",)), "warm": num("warm", 20.0, 15, 24), "cool": num("cool", 20.0, 18, 28),
             "mode": str(s.get("mode")) if s.get("mode") in ("smart", "heat", "cool") else "smart",
+            "away": bool(s.get("away")), "away_until": _date(s.get("away_until")),
             "work": hm("work", "15:00"), "weekend": hm("weekend", "13:00"), "end": hm("end", "23:30")}
+
+
+def _date(v) -> str:
+    """"YYYY-MM-DD" (the Builder's date field) or ""."""
+    try:
+        return datetime.strptime(str(v), "%Y-%m-%d").strftime("%Y-%m-%d")
+    except ValueError:
+        return ""
 
 
 def _hm(v: str) -> int | None:
@@ -68,12 +84,14 @@ def cop(outside: float | None) -> float:
 
 
 class Smart:
-    def __init__(self, hass: HomeAssistant, get_model) -> None:
-        self.hass, self.get = hass, get_model
+    def __init__(self, hass: HomeAssistant, get_model, persist=None) -> None:
+        self.hass, self.get, self.persist = hass, get_model, persist   # persist: keeps the model (away switched off)
         self.sent_cv: float | None = None      # what NOIR last set
         self.sent_ac: tuple | None = None
         self.override: tuple | None = None     # (date, temperature) - the buttons; temperature None = no window today
         self.boost = False
+        self.rest = False   # the airco is off because the room is warm
+        self.cv_rest = False   # ... and the heating
         self.view: dict = {}                   # for the screens: what it does now (row())
         self.prices: list[tuple[datetime, float]] = []
         self.prices_at: datetime | None = None
@@ -140,15 +158,26 @@ class Smart:
         return first <= now < start
 
     def set(self, mode: str | None = None, target: float | None = None) -> None:
-        """From the screens (service noir_remote.smart): the mode (kept), or today's temperature (Thuis / Eco / - +;
-        8 or less = no window today)."""
+        """From the screens (service noir_remote.smart): today's temperature (Thuis / Eco / - +; 8 or less = no window
+        today). A temperature of 9 or more ends away (Weg)."""
         if target is not None:
             t = float(target)
             self.override = (dt_util.now().date(), None if t <= 8 else max(15.0, min(28.0, t)))
+            if t > 8:
+                self._away(False)   # Thuis / Eco / - +: you are home
         self.poke()
 
+    def _away(self, on: bool) -> None:
+        sm = self.get().setdefault("smart", {})
+        if bool(sm.get("away")) == on and (on or not sm.get("away_until")):
+            return
+        sm["away"], sm["away_until"] = on, ("" if not on else sm.get("away_until", ""))
+        if self.persist:
+            self.hass.async_create_task(self.persist())
+
     def row(self) -> list:
-        """For the screens (states key "k:"): [mode, code, target, cv works, airco works, window start, heating entity]."""
+        """For the screens (states key "k:"): [mode, code, target, cv works, airco works, window start, heating entity,
+        away, away until "dd-mm"]."""
         s = clean(self.get().get("smart"))
         if not s["on"] or not s["cv"]:
             return []
@@ -156,7 +185,8 @@ class Smart:
         ac = self.hass.states.get(s["airco"]) if s["airco"] else None
         return [s["mode"], self.view.get("code", ""), self.view.get("target", s["warm"]),
                 bool(cv and cv.attributes.get("hvac_action") == "heating"),
-                bool(ac and ac.state not in ("off", "unavailable", "unknown")), self.view.get("start", ""), s["cv"]]
+                bool(ac and ac.state not in ("off", "unavailable", "unknown")), self.view.get("start", ""), s["cv"],
+                self.view.get("away", False), self.view.get("until", "")]
 
     async def _tick(self, *_) -> None:
         s = clean(self.get().get("smart"))
@@ -177,12 +207,21 @@ class Smart:
             self.override = None
         mode = s["mode"]
         start, end = self._window(s, now)
+        today = now.strftime("%Y-%m-%d")
+        if s["away_until"] and s["away_until"] < today:   # back: away is over
+            self._away(False)
+            s["away_until"] = ""
+        away = s["away"] or (s["away_until"] > today)
+        if s["away_until"] == today and not s["away"]:   # the day you come back: away until 10:00, then warm
+            start = min(start, dt_util.start_of_local_day(now) + timedelta(minutes=_hm(BACK_HM)))
+            away = now < start and not self.override
         warm = s["cool"] if mode == "cool" else s["warm"]
         in_win = start <= now < end
         if self.override:
             in_win = self.override[1] is not None and now < end
             warm = self.override[1] or warm
-        self.view = {"target": warm, "start": f"{start:%H:%M}"}
+        self.view = {"target": AWAY_T if away else warm, "start": f"{start:%H:%M}", "away": away,
+                     "until": f"{s['away_until'][8:10]}-{s['away_until'][5:7]}" if s["away_until"] else ""}
         info = {"friendly_name": "NOIR Slim verwarmen", "mode": mode, "room": room, "outside": outside, "price": price,
                 "window": f"{start:%H:%M}-{end:%H:%M}", "target": warm}
         if room is None:
@@ -191,8 +230,14 @@ class Smart:
             return
         ac, cv, code = ("off", None), OFF_T, "idle"
         boost, self.boost = self.boost, False
+        rest, self.rest = self.rest, False   # only kept while the airco keeps heating
+        cv_rest, self.cv_rest = self.cv_rest, False
         summer = (outside is not None and outside >= 20) or room >= 24
-        if mode == "cool":   # Koelen: the airco cools in the window, the heating stays off
+        if away:   # Weg: the heating low all day, the airco off - except free power
+            cv, code = AWAY_T, "away"
+            if price is not None and price < 0:
+                ac = ("cool", AC_COOL_MIN) if summer else ("heat", AC_HEAT_MAX)
+        elif mode == "cool":   # Koelen: the airco cools in the window, the heating stays off
             if in_win:
                 ac, code = ("cool", int(round(warm))), "cool"
         elif mode == "heat":   # Verwarmen: only the central heating, as before
@@ -212,13 +257,27 @@ class Smart:
                 info.update(heat_airco=round(c_ac, 3), heat_gas=round(c_gas, 3), cop=round(cop(outside), 2))
                 if c_ac < c_gas:
                     self.boost = room < warm - 1 or (boost and room < warm - 0.3)
-                    ac, cv = ("heat", int(round(warm))), (warm if self.boost and in_win else OFF_T)
-                    code = ("ac_cv" if self.boost else "ac") if in_win else "pre"
+                    ac, cv = self._ac_heat(room, warm, rest), (warm if self.boost and in_win else OFF_T)
+                    code = ("ac_cv" if self.boost else "ac" if ac[0] != "off" else "warm") if in_win else "pre"
                 elif in_win:
                     cv, code = warm, "cv"
+        # the heating like the airco: at 7 once the room is warm (the target), on again below the target - 0.5
+        if cv == warm and code in ("cv", "ac_cv") and (room >= warm or (cv_rest and room > warm - AC_BACK)):
+            self.cv_rest, cv = True, OFF_T
+            code = "warm" if code == "cv" else "ac"
         self.view["code"] = code
         self.hass.states.async_set(STATUS, LABEL[code], {**info, "code": code})
         await self._apply(s, ac, cv)
+
+    def _ac_heat(self, room: float, warm: float, rest: bool) -> tuple:
+        """("heat", setpoint, fan) or ("off", None): off once the room is warm (the target), on again below the
+        target - 0.5; while it is cold pushed (a higher setpoint, more fan)."""
+        if room >= warm or (rest and room > warm - AC_BACK):
+            self.rest = True
+            return "off", None
+        self.rest = False
+        t = int(round(warm))
+        return "heat", min(AC_HEAT_MAX, t + (AC_PUSH if room < warm - 0.3 else 0)), FAN_HARD if room < warm - 1 else FAN_SOFT
 
     async def _apply(self, s: dict, ac: tuple, cv: float) -> None:
         call = self.hass.services.async_call
@@ -232,3 +291,6 @@ class Smart:
             else:
                 await call("climate", "set_temperature", {"entity_id": s["airco"], "temperature": ac[1], "hvac_mode": ac[0]},
                            blocking=False)
+                st = self.hass.states.get(s["airco"])
+                if len(ac) > 2 and st and ac[2] in (st.attributes.get("fan_modes") or []):
+                    await call("climate", "set_fan_mode", {"entity_id": s["airco"], "fan_mode": ac[2]}, blocking=False)

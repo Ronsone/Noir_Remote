@@ -223,7 +223,9 @@
   "Workdays from": "Jours ouvrés dès",
   "Weekend from": "Week-end dès",
   "Until": "Jusqu'à",
-  "Thuis / Eco on the remote: today the window starts now. Uit / All off: no window today. Prices ahead come from EnergyZero (add it in Home Assistant).": "Thuis / Eco sur la télécommande : aujourd'hui la plage commence maintenant. Uit / Tout éteindre : pas de plage aujourd'hui. Les prix à venir viennent d'EnergyZero (à ajouter dans Home Assistant)."
+  "Thuis / Eco on the remote: today the window starts now. Uit / All off: no window today. Prices ahead come from EnergyZero (add it in Home Assistant).": "Thuis / Eco sur la télécommande : aujourd'hui la plage commence maintenant. Uit / Tout éteindre : pas de plage aujourd'hui. Les prix à venir viennent d'EnergyZero (à ajouter dans Home Assistant).",
+  "Away until (holiday)": "Absent jusqu'au (vacances)",
+  "Away: the heating at 12° all day, the airco off (only on with free power). The day you come back it warms up from 10:00. Thuis on the remote ends it early; Weg on the wall panel switches it on without a date.": "Absent : chauffage à 12° toute la journée, clim éteinte (sauf électricité gratuite). Le jour du retour, il chauffe dès 10:00. Thuis sur la télécommande y met fin plus tôt ; Weg sur le panneau mural l'active sans date."
  },
  "remote": {
   "Terug": "Retour",
@@ -402,6 +404,10 @@
   "Airco koelt": "La clim refroidit",
   "Gratis stroom: airco": "Électricité gratuite : clim",
   "Geen kamertemperatuur": "Pas de température",
-  "Uit tot": "Arrêt jusqu'à"
+  "Uit tot": "Arrêt jusqu'à",
+  "Weg": "Absent",
+  "Weg tot": "Absent jusqu'au",
+  "CV": "Chauffage",
+  "Warm genoeg": "Assez chaud"
  }
 }

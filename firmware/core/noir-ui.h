@@ -127,7 +127,7 @@ enum Action : int { BACK = 1, HOME = 100, TV = 101, AUDIO = 102, LIGHTS = 103, S
                    CAL_PREV = 190, CAL_NEXT = 191, CAL_TODAY = 192, CAL_WEEK = 193, CAL_MONTH = 194, CAL_CLOSE = 195,
                    CAL_DAY = 4800 /* 4800+i: day i of the calendar screen (up to 42) */,
                    CV_MIN = 196, CV_PLUS = 197 /* the thermostat screen: - and + */, CV_HOME = 198, CV_ECO = 199, CV_OFF = 213 /* presets 20 / 18 / 7 degrees */,
-                   CV_AIRCO = 214 /* the climate screen: the airco's own screen */, CV_SMART = 215, CV_HEAT = 216, CV_COOL = 217 /* the climate screen: Slim / Verwarmen / Koelen */,
+                   CV_AIRCO = 214 /* the climate screen: the airco's own screen */, CV_SMART = 215, CV_HEAT = 216, CV_COOL = 217, CV_AWAY = 218 /* the climate screen: Slim / Verwarmen / Koelen / Weg */,
                    MUSIC = 4900, MUS_PLAY = 4901, MUS_PREV = 4902, MUS_NEXT = 4903, MUS_SHUFFLE = 4904, MUS_REPEAT = 4905, MUS_VOL = 4906, MUS_FIND = 4907, MUS_LIST = 4908,
                    MUS_PLAYER = 4910 /* 4910+i: room i */, MUS_TAB = 4920 /* 4920-4923 */, MUS_CLOSE = 4924 /* an opened playlist: back */, MUS_ALL = 4925 /* play all */, MUS_SHUF = 4926 /* shuffle and play */, MUS_ITEM = 4930 /* 4930+i: library tile i (up to MUS_MAX = 60, below TV_EXTRA) */,
                    AUDIO_SOURCE = 4600 /* 4600+i: source i of the speaker */,
@@ -273,7 +273,7 @@ inline const char *tr(const char *nl) {
     {"Eigen sc\xC3\xA8nes: configurator \xE2\x86\x92 NOIR \xE2\x86\x92 Sc\xC3\xA8nes.", "Add scenes in the NOIR Builder."},
     {"Apparaten en apps", "Devices and apps"}, {"Wordt geladen\xE2\x80\xA6", "Loading\xE2\x80\xA6"},
     {"TV aan", "TV on"}, {"TV uit", "TV off"}, {"Volle helderheid", "Full brightness"},
-    {"TV niet bereikbaar", "TV not reachable"}, {"Laden\xE2\x80\xA6", "Loading\xE2\x80\xA6"}, {"Leeg", "Empty"}, {"Meer\xE2\x80\xA6", "More\xE2\x80\xA6"}, {"Geen lijsten - koppel TiviBro in NOIR Builder", "No lists - pair TiviBro in NOIR Builder"}, {"Lijst veranderd", "List changed"}, {"Bedient tv", "Drives the TV"}, {"Ingesteld", "Set"}, {"ingesteld", "set"}, {"Wie werkt", "Who works"}, {"Temperatuur", "Temperature"}, {"Regeling", "Control"}, {"Slim", "Smart"}, {"Airco verwarmt", "Airco heats"}, {"Airco + CV", "Airco + heating"}, {"CV verwarmt", "Heating on"}, {"Voorverwarmen", "Preheating"}, {"Airco koelt", "Airco cools"}, {"Gratis stroom: airco", "Free power: airco"}, {"Geen kamertemperatuur", "No room temperature"}, {"Uit tot", "Off until"}, {"Thuis 20\xC2\xB0", "Home 20\xC2\xB0"}, {"Eco 18\xC2\xB0", "Eco 18\xC2\xB0"}, {"Uit 7\xC2\xB0", "Off 7\xC2\xB0"}, {"Bedient remote", "Drives the remote"}, {"Zender onbekend", "Unknown channel"}, {"Zappen lukte niet", "Could not switch channel"},
+    {"TV niet bereikbaar", "TV not reachable"}, {"Laden\xE2\x80\xA6", "Loading\xE2\x80\xA6"}, {"Leeg", "Empty"}, {"Meer\xE2\x80\xA6", "More\xE2\x80\xA6"}, {"Geen lijsten - koppel TiviBro in NOIR Builder", "No lists - pair TiviBro in NOIR Builder"}, {"Lijst veranderd", "List changed"}, {"Bedient tv", "Drives the TV"}, {"Ingesteld", "Set"}, {"ingesteld", "set"}, {"Wie werkt", "Who works"}, {"Temperatuur", "Temperature"}, {"Regeling", "Control"}, {"Slim", "Smart"}, {"Airco verwarmt", "Airco heats"}, {"Airco + CV", "Airco + heating"}, {"CV verwarmt", "Heating on"}, {"Voorverwarmen", "Preheating"}, {"Airco koelt", "Airco cools"}, {"Gratis stroom: airco", "Free power: airco"}, {"Geen kamertemperatuur", "No room temperature"}, {"Uit tot", "Off until"}, {"Warm genoeg", "Warm enough"}, {"Weg", "Away"}, {"Weg tot", "Away until"}, {"CV", "Heating"}, {"Thuis 20\xC2\xB0", "Home 20\xC2\xB0"}, {"Eco 18\xC2\xB0", "Eco 18\xC2\xB0"}, {"Uit 7\xC2\xB0", "Off 7\xC2\xB0"}, {"Bedient remote", "Drives the remote"}, {"Zender onbekend", "Unknown channel"}, {"Zappen lukte niet", "Could not switch channel"},
     {"Ingang", "Input"}, {"Niveau", "Level"}, {"Niets aan het afspelen", "Nothing playing"}, {"MUZIEK", "MUSIC"},
     {"Volumetoetsen op de remote regelen deze speaker.", "The volume keys control this speaker."},
     {"uit", "off"}, {"aan", "on"}, {"niet bereikbaar", "unreachable"},
@@ -3180,10 +3180,10 @@ inline Unit &u() { return units()[cur()]; }
 // module Thermostat sends the new set temperature (debounced); the simulator prints it
 inline std::function<void(const std::string &, float)> &sender() { static std::function<void(const std::string &, float)> f; return f; }
 // Smart heating (NOIR Remote app, smart.py): airco or central heating, whichever is cheapest. Its state rides along
-// in the states poll as "k:" [mode, code, target, cv works, airco works, window start, heating entity].
+// in the states poll as "k:" [mode, code, target, cv works, airco works, window start, heating entity, away, until].
 struct Smart {
-  bool on{false}, cv_on{false}, ac_on{false};
-  std::string mode, code, start, ent;
+  bool on{false}, cv_on{false}, ac_on{false}, away{false};
+  std::string mode, code, start, ent, until;   // until: away until "dd-mm" ("" = until switched off)
   float target{-1000};
 };
 inline Smart &smart() { static Smart s; return s; }
@@ -3192,7 +3192,8 @@ inline std::string smart_line() {   // what it does now, in words
   const Smart &m = smart();
   const char *what = m.code == "ac" ? "Airco verwarmt" : m.code == "ac_cv" ? "Airco + CV" : m.code == "cv" ? "CV verwarmt"
                    : m.code == "pre" ? "Voorverwarmen" : m.code == "cool" ? "Airco koelt" : m.code == "neg" ? "Gratis stroom: airco"
-                   : m.code == "noroom" ? "Geen kamertemperatuur" : "Uit tot";
+                   : m.code == "noroom" ? "Geen kamertemperatuur" : m.code == "warm" ? "Warm genoeg" : "Uit tot";
+  if (m.away) return m.until.empty() ? std::string(tr("Weg")) : std::string(tr("Weg tot")) + " " + m.until;
   std::string t = std::string(tr(m.mode == "heat" ? "Verwarmen" : m.mode == "cool" ? "Koelen" : "Slim")) + " \xC2\xB7 " + tr(what);
   if (m.code == "idle" || m.code.empty()) t += " " + m.start;
   return t;
@@ -3319,7 +3320,7 @@ inline void snow_(lv_obj_t *p, int d, const Fonts &f) {
 
 struct Ui {
   lv_obj_t *title{nullptr}, *status{nullptr}, *ring{nullptr}, *disc{nullptr}, *fx{nullptr}, *whole{nullptr}, *frac{nullptr}, *now{nullptr};
-  lv_obj_t *chip[2]{}, *chip_i[2]{}, *chip_t[2]{}, *mode[3]{}, *smart_box{nullptr};   // the wall's right column
+  lv_obj_t *chip[2]{}, *chip_i[2]{}, *chip_t[2]{}, *mode[4]{}, *smart_box{nullptr};   // the wall's right column
   int fx_on{-1}, d{0};   // the effect that runs (-1: none built yet), size of the dial's inside (dp)
 };
 inline Ui &ui() { static Ui x; return x; }
@@ -3355,10 +3356,10 @@ inline void show() {
       lv_obj_set_style_text_color(x.chip_i[i], k(lit[i] ? col[i] : MUTED), 0);
       lv_obj_set_style_text_color(x.chip_t[i], k(lit[i] ? TEXT : MUTED), 0);
     }
-    const char *modes[3] = {"smart", "heat", "cool"};
-    for (int i = 0; i < 3; i++) {
+    const char *modes[4] = {"smart", "heat", "cool", "away"};
+    for (int i = 0; i < 4; i++) {
       if (x.mode[i] == nullptr) continue;
-      const bool sel = m.mode == modes[i];
+      const bool sel = i == 3 ? m.away : !m.away && m.mode == modes[i];
       lv_obj_set_style_bg_color(x.mode[i], k(sel ? TEXT : SURF), 0);
       lv_obj_set_style_text_color(lv_obj_get_child(x.mode[i], 0), k(sel ? BG : 0xE4E7EC), 0);
     }
@@ -3578,10 +3579,10 @@ inline void cv_build(lv_obj_t *layer_obj, const Fonts &f) {
       lv_obj_align(x.chip_t[i], LV_ALIGN_LEFT_MID, sc(52), 0);
     }
     label(x.smart_box, tr("Regeling"), 0, y3 - 24 - top, rw2, hf, MUTED);
-    const int macts[3] = {CV_SMART, CV_HEAT, CV_COOL};
-    const char *modes[3] = {"Slim", "Verwarmen", "Koelen"};
-    for (int i = 0; i < 3; i++) {
-      x.mode[i] = text_button_(x.smart_box, i * (pw3 + gap), y3 - top, pw3, ph, macts[i], tr(modes[i]), f);
+    const int macts[4] = {CV_SMART, CV_HEAT, CV_COOL, CV_AWAY}, pw4 = (rw2 - 3 * 8) / 4;
+    const char *modes[4] = {"Slim", "CV", "Koelen", "Weg"};   // CV = heating only (the status line says Verwarmen)
+    for (int i = 0; i < 4; i++) {
+      x.mode[i] = text_button_(x.smart_box, i * (pw4 + 8), y3 - top, pw4, ph, macts[i], tr(modes[i]), f);
       lv_obj_set_style_radius(x.mode[i], sc(ph / 2), 0);
     }
     cv::show();
