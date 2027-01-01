@@ -627,7 +627,7 @@ static void demo_cb(lv_timer_t *tm) {
       n.known = true; n.state = "heat"; n.action = "heating"; n.target = 20.0f; n.current = 19.6f; n.step = 0.5f; n.tmin = 5; n.tmax = 30;
       cv::Smart &sm = cv::smart();   // smart heating: the airco heats, it is cheaper than gas
       sm.on = true; sm.mode = "smart"; sm.code = "ac"; sm.target = 20.0f; sm.ac_on = true; sm.cv_on = false; sm.start = "15:00"; sm.ent = "climate.woonkamer";
-      sm.power = 0.24f; sm.gas = 1.55f; sm.heat_ac = 0.071f; sm.heat_gas = 0.176f; sm.cop = 3.38f; sm.outside = 4.5f;
+      sm.power = 0.24f; sm.gas = 1.55f; sm.heat_ac = 0.071f; sm.heat_gas = 0.176f; sm.cop = 3.38f; sm.outside = 4.5f; sm.saved = 12.37f;
       cv::sender() = [](const std::string &e, float v) { char b[16]; std::snprintf(b, sizeof b, "%.1f", v); ha_print("climate.set_temperature", {{"entity_id", e}, {"temperature", b}}); };
       mus::d().open_uri.clear();
       g_home.set(h.as<JsonArrayConst>());

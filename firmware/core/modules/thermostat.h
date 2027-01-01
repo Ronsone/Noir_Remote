@@ -58,8 +58,8 @@ struct Thermostat : Module {
     m.away = k[7] | false;
     m.until = k[8] | "";
     JsonArrayConst p = k[9];
-    float *v[6] = {&m.power, &m.gas, &m.heat_ac, &m.heat_gas, &m.cop, &m.outside};
-    for (int i = 0; i < 6; i++) *v[i] = (!p.isNull() && i < (int) p.size() && p[i].is<float>()) ? p[i].as<float>() : NAN;
+    float *v[7] = {&m.power, &m.gas, &m.heat_ac, &m.heat_gas, &m.cop, &m.outside, &m.saved};
+    for (int i = 0; i < 7; i++) *v[i] = (!p.isNull() && i < (int) p.size() && p[i].is<float>()) ? p[i].as<float>() : NAN;
     m.prices = open_prices;
     m.on = true;
     m.mode = k[0] | "smart";

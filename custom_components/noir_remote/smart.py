@@ -4,7 +4,8 @@ Every 5 minutes, with the settings of model["smart"]:
 - In the window (workdays from "work", weekends from "weekend", until "end") the room goes to "warm" degrees.
   Per quarter it compares the price of one kWh of heat: gas / (9.77 kWh/m3 x 90 %) against power / COP of the airco
   (COP from the outside temperature, Mitsubishi Heavy SRK35ZS: 4.26 at +7, 2.40 at -10). The airco heats when it is
-  cheaper; the central heating joins in when the room is more than 1 degree too cold (and stays on until 0.3 below).
+  cheaper; the central heating joins in only when the airco does not make it alone (30 minutes less than 0.3 degree
+  warmer, or more than 3 degrees too cold). Warm (the target): off, on again 0.5 below.
 - Before the window: preheating with the airco from the cheapest hour of the 3 hours before (EnergyZero's prices).
 - Outside the window: central heating 7 degrees, airco off.
 - Net negative power price: the airco at its limit (heat 30 / cool 18), also when nobody is home; heating 7.
@@ -14,17 +15,24 @@ Every 5 minutes, with the settings of model["smart"]:
 - Missing room temperature: nothing happens. Missing prices: central heating only, on the window.
 Commands only go out when NOIR's own choice changes: you can still change the airco by hand in between.
 The state is in sensor.noir_slim_verwarmen (what it does and why).
+Saved this year (sensor.noir_bespaard): per tick the airco's heat x (gas heat price - power / COP). The airco's power
+comes from "ac_power" (a W / kW or kWh sensor, e.g. the airco's own ESP module or a plug) or is estimated.
 """
 from __future__ import annotations
 
 import logging
 from datetime import datetime, timedelta
 
+from homeassistant.helpers.storage import Store
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.event import async_call_later, async_track_time_interval
 from homeassistant.util import dt as dt_util
 
 _LOGGER = logging.getLogger(__name__)
+SAVED = "sensor.noir_bespaard"
+# estimated heat of the airco without a power sensor (kW): pushing (the room cold) / keeping it warm - SRK35ZS: 4.0
+# kW rated (0.9-5.0)
+EST_PUSH_KW, EST_KEEP_KW = 3.0, 1.2
 STATUS = "sensor.noir_slim_verwarmen"
 OFF_T = 7.0
 GAS_KWH = 9.77 * 0.9                  # heat from one m3 of gas
@@ -54,7 +62,7 @@ def clean(s: dict | None) -> dict:
             return d
     return {"on": bool(s.get("on")), "room": ent("room", ("sensor",)), "outside": ent("outside", ("weather", "sensor")),
             "price": ent("price", ("sensor",)), "gas": ent("gas", ("sensor",)), "cv": ent("cv", ("climate",)),
-            "airco": ent("airco", ("climate",)), "warm": num("warm", 20.0, 15, 24), "cool": num("cool", 20.0, 18, 28),
+            "airco": ent("airco", ("climate",)), "ac_power": ent("ac_power", ("sensor",)), "warm": num("warm", 20.0, 15, 24), "cool": num("cool", 20.0, 18, 28),
             "mode": str(s.get("mode")) if s.get("mode") in ("smart", "heat", "cool") else "smart",
             "away": bool(s.get("away")), "away_until": _date(s.get("away_until")),
             "work": hm("work", "15:00"), "weekend": hm("weekend", "13:00"), "end": hm("end", "23:30")}
@@ -97,8 +105,53 @@ class Smart:
         self.prices: list[tuple[datetime, float]] = []
         self.prices_at: datetime | None = None
         self._stop = []
+        self.store = Store(hass, 1, "noir_remote.saved")
+        self.saved = {"year": 0, "eur": 0.0, "kwh": 0.0}   # this year: euros saved, kWh of heat from the airco
+        self.last_t: datetime | None = None
+        self.last_e: float | None = None   # the airco's energy sensor (kWh) at the last tick
+
+    async def _load(self, *_) -> None:
+        d = await self.store.async_load()
+        if isinstance(d, dict) and d.get("year"):
+            self.saved = {"year": int(d["year"]), "eur": float(d.get("eur", 0)), "kwh": float(d.get("kwh", 0))}
+        self._show_saved()
+
+    def _show_saved(self) -> None:
+        self.hass.states.async_set(SAVED, round(self.saved["eur"], 2), {
+            "friendly_name": "NOIR Bespaard dit jaar", "unit_of_measurement": "EUR", "icon": "mdi:piggy-bank",
+            "year": self.saved["year"], "heat_airco_kwh": round(self.saved["kwh"], 1)})
+
+    def _count(self, s: dict, now: datetime, ac: tuple, room: float, warm: float, price, gas, outside) -> None:
+        """What the airco's heat saved since the last tick against the same heat from gas."""
+        dt_h = 0.0 if self.last_t is None else min(600.0, (now - self.last_t).total_seconds()) / 3600
+        self.last_t = now
+        e_now = None
+        st = self.hass.states.get(s["ac_power"]) if s["ac_power"] else None
+        unit = (st.attributes.get("unit_of_measurement") or "") if st else ""
+        if st and unit in ("kWh", "Wh"):
+            e_now = self._f(s["ac_power"])
+            e_now = None if e_now is None else e_now / (1000 if unit == "Wh" else 1)
+        e_prev, self.last_e = self.last_e, e_now
+        if now.year != self.saved["year"]:
+            self.saved = {"year": now.year, "eur": 0.0, "kwh": 0.0}
+        if dt_h <= 0 or ac[0] != "heat" or price is None or gas is None:
+            return
+        c = cop(outside)
+        if e_now is not None and e_prev is not None:   # an energy sensor: power used since the last tick
+            el = max(0.0, e_now - e_prev)
+        elif st and unit in ("W", "kW"):   # a power sensor
+            w = self._f(s["ac_power"])
+            el = 0.0 if w is None else w / (1000 if unit == "W" else 1) * dt_h
+        else:   # estimated from what NOIR asked
+            el = (EST_PUSH_KW if room < warm - 0.3 else EST_KEEP_KW) * dt_h / c
+        heat = el * c
+        self.saved["kwh"] += heat
+        self.saved["eur"] += heat * gas / GAS_KWH - el * price
+        self._show_saved()
+        self.hass.async_create_task(self.store.async_save(self.saved))
 
     def start(self):
+        self._stop.append(async_call_later(self.hass, 5, self._load))
         self._stop.append(async_track_time_interval(self.hass, self._tick, timedelta(minutes=5)))
         self._stop.append(async_call_later(self.hass, 30, self._tick))
         return self.stop
@@ -270,7 +323,9 @@ class Smart:
             self.cv_rest, cv = True, OFF_T
             code = "warm" if code == "cv" else "ac"
         self.view["code"] = code
+        self.view["p"].append(round(self.saved["eur"], 2))
         self.hass.states.async_set(STATUS, LABEL[code], {**info, "code": code})
+        self._count(s, now, ac, room, warm, price, gas, outside)
         await self._apply(s, ac, cv)
 
     def _slow(self, now: datetime, room: float, warm: float) -> bool:
