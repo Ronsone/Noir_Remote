@@ -101,7 +101,8 @@ class Smart:
         self.ac_since: list = []   # (time, room) while the airco heats alone: is it getting warmer?
         self.rest = False   # the airco is off because the room is warm
         self.cv_rest = False   # ... and the heating
-        self.view: dict = {}                   # for the screens: what it does now (row())
+        self.view: dict = {}
+        self.view_code = ""   # the last decision (logged when it changes)                   # for the screens: what it does now (row())
         self.prices: list[tuple[datetime, float]] = []
         self.prices_at: datetime | None = None
         self._stop = []
@@ -322,6 +323,9 @@ class Smart:
         if cv == warm and code in ("cv", "ac_cv") and (room >= warm or (cv_rest and room > warm - AC_BACK)):
             self.cv_rest, cv = True, OFF_T
             code = "warm" if code == "cv" else "ac"
+        if code != self.view_code:
+            _LOGGER.info("NOIR smart: %s -> %s (room %s, target %s, power %s, gas %s)", self.view_code, code, room, warm, price, gas)
+            self.view_code = code
         self.view["code"] = code
         self.view["p"].append(round(self.saved["eur"], 2))
         self.hass.states.async_set(STATUS, LABEL[code], {**info, "code": code})
@@ -356,6 +360,7 @@ class Smart:
             self.sent_cv = cv
             await call("climate", "set_temperature", {"entity_id": s["cv"], "temperature": cv, "hvac_mode": "heat"}, blocking=False)
         if s["airco"] and ac != self.sent_ac:
+            _LOGGER.info("NOIR smart: airco %s (was %s)", ac, self.sent_ac)
             self.sent_ac = ac
             if ac[0] == "off":
                 await call("climate", "set_hvac_mode", {"entity_id": s["airco"], "hvac_mode": "off"}, blocking=False)
