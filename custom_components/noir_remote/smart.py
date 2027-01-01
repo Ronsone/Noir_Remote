@@ -177,7 +177,7 @@ class Smart:
 
     def row(self) -> list:
         """For the screens (states key "k:"): [mode, code, target, cv works, airco works, window start, heating entity,
-        away, away until "dd-mm"]."""
+        away, away until "dd-mm", [power, gas, heat airco, heat gas, cop, outside]]."""
         s = clean(self.get().get("smart"))
         if not s["on"] or not s["cv"]:
             return []
@@ -186,7 +186,7 @@ class Smart:
         return [s["mode"], self.view.get("code", ""), self.view.get("target", s["warm"]),
                 bool(cv and cv.attributes.get("hvac_action") == "heating"),
                 bool(ac and ac.state not in ("off", "unavailable", "unknown")), self.view.get("start", ""), s["cv"],
-                self.view.get("away", False), self.view.get("until", "")]
+                self.view.get("away", False), self.view.get("until", ""), self.view.get("p", [])]
 
     async def _tick(self, *_) -> None:
         s = clean(self.get().get("smart"))
@@ -222,6 +222,9 @@ class Smart:
             warm = self.override[1] or warm
         self.view = {"target": AWAY_T if away else warm, "start": f"{start:%H:%M}", "away": away,
                      "until": f"{s['away_until'][8:10]}-{s['away_until'][5:7]}" if s["away_until"] else ""}
+        c = cop(outside)   # the prices behind the choice, for the wall's price panel
+        self.view["p"] = [price, gas, None if price is None else round(price / c, 3), None if gas is None else round(gas / GAS_KWH, 3),
+                          round(c, 2), outside]
         info = {"friendly_name": "NOIR Slim verwarmen", "mode": mode, "room": room, "outside": outside, "price": price,
                 "window": f"{start:%H:%M}-{end:%H:%M}", "target": warm}
         if room is None:

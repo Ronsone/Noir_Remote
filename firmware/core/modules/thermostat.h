@@ -45,6 +45,7 @@ struct Thermostat : Module {
   }
 
   // smart heating ("k:"): [mode, code, target, cv works, airco works, window start, heating entity]
+  bool open_prices{false};   // the wall's price panel (kept over the polls)
   bool read_smart(JsonDocument &doc) {
     noir::cv::Smart &m = noir::cv::smart();
     JsonArrayConst k = doc["k:"];
@@ -56,6 +57,10 @@ struct Thermostat : Module {
     if (k.isNull() || k.size() < 7) return true;
     m.away = k[7] | false;
     m.until = k[8] | "";
+    JsonArrayConst p = k[9];
+    float *v[6] = {&m.power, &m.gas, &m.heat_ac, &m.heat_gas, &m.cop, &m.outside};
+    for (int i = 0; i < 6; i++) *v[i] = (!p.isNull() && i < (int) p.size() && p[i].is<float>()) ? p[i].as<float>() : NAN;
+    m.prices = open_prices;
     m.on = true;
     m.mode = k[0] | "smart";
     m.code = k[1] | "";
@@ -115,6 +120,12 @@ struct Thermostat : Module {
       ha("noir_remote.smart", {{"mode", mode}});
       noir::cv::show();
       noir::lights_http::soon(lv_tick_get(), 2500);
+      return true;
+    }
+    if (a == noir::CV_PRICES) {   // the prices behind the choice on / off
+      open_prices = !open_prices;
+      noir::cv::smart().prices = open_prices;
+      noir::cv::show();
       return true;
     }
     if (a == noir::CV_AIRCO) { noirapp::action(noir::AIRCO); return true; }   // the airco's own screen (fan, swing)
