@@ -234,3 +234,4 @@ nog niet getest.**
 | 8.41 | TiviBro open op de tv; remote: IPTV › Lijsten | Na Favorieten: Verder kijken, Mijn films, Mijn series (alleen als ze niet leeg zijn) | |
 | 8.42 | Mijn films › film tikken | Film speelt op de tv vanaf waar je stopte | |
 | 8.43 | Mijn series › serie tikken | De aflevering waar je was (anders de eerste niet-gekeken) speelt | |
+| 7.18 | Muis / toetsenbord openen vanaf elk scherm (Bronnen, tv-scherm, IPTV-lijst, muziek…), dan de **fysieke** Terug-toets | Terug op het scherm waar je was (zelfde als Terug op het scherm) | |
