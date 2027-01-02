@@ -63,12 +63,16 @@ def start(hass: HomeAssistant, names_of, auto_of):
                 await call("switch", "turn_off", {"entity_id": mute}, blocking=False)
 
     async def check(*_) -> None:
-        if not auto_of() or lock.locked() or not APP["checked"] or APP["behind"]:
-            return   # the app first (follow.py); GitHub not reached: wait
+        if not auto_of() or lock.locked():
+            return
+        if not APP["checked"] or APP["behind"]:   # the app first (follow.py); GitHub not reached: wait
+            _LOGGER.info("NOIR auto-update: devices wait - %s", "the app updates first" if APP["behind"] else "app version not known yet")
+            return
         async with lock:
             for fw in firmware_entities(hass, names_of()):
                 st = hass.states.get(fw)
                 if st is None or st.state == "unavailable":
+                    _LOGGER.info("NOIR auto-update: %s is offline (asleep?) - next time", fw)
                     continue   # asleep / offline: next time
                 try:
                     await hass.services.async_call("homeassistant", "update_entity", {"entity_id": fw}, blocking=True)
@@ -77,6 +81,9 @@ def start(hass: HomeAssistant, names_of, auto_of):
                     pass
                 st = hass.states.get(fw)
                 ver = str(st.attributes.get("latest_version") or "") if st else ""
+                if st and st.state == "on":
+                    _LOGGER.info("NOIR auto-update: %s has %s, offers %s%s", fw, st.attributes.get("installed_version"), ver,
+                                 " (tried before)" if tried.get(fw) == ver else "")
                 if not st or st.state != "on" or not ver or tried.get(fw) == ver:
                     continue
                 tried[fw] = ver

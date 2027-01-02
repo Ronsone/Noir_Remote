@@ -100,6 +100,9 @@ def start(hass: HomeAssistant, names_of, auto_of=lambda: False, channel_of=lambd
             rel = await _newest_release(hass, channel_of())
             APP["behind"] = bool(inst and rel and rel > inst)
             APP["checked"] = bool(inst and rel)
+            if not APP["checked"]:
+                _LOGGER.info("NOIR auto-update: app %s, newest %s release %s (HACS entity %s)",
+                             st.attributes.get("installed_version") if st else "?", channel_of(), rel, ent or "not found")
             if not APP["behind"]:
                 return
             dev = rel
