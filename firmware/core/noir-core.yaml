@@ -160,7 +160,7 @@ text_sensor:
 
 # ---- Fonts and images ---------------------------------------------------------------------------------------------
 font:
-  - {file: fonts/Inter-Regular.ttf, id: f12, size: 12, bpp: 4, glyphs: &tekst " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~€°±·«»¿¡ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕÖØÙÚÛÜÝßàáâãäåæçèéêëìíîïñòóôõöøùúûüýÿ–—’‘”“„…←"}
+  - {file: fonts/Inter-Regular.ttf, id: f12, size: 12, bpp: 4, glyphs: &tekst " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~€°±·«»¿¡ÀÁÂÃÄÅÆÇÈÉÊËÌÍÎÏÑÒÓÔÕÖØÙÚÛÜÝßàáâãäåæçèéêëìíîïñòóôõöøùúûüýÿ–—’‘”“„…←›✓▶"}
   - {file: fonts/Inter-Regular.ttf, id: f14, size: 14, bpp: 4, glyphs: *tekst}
   - {file: fonts/Inter-Regular.ttf, id: f16, size: 16, bpp: 4, glyphs: *tekst}
   - {file: fonts/Inter-Regular.ttf, id: f20, size: 20, bpp: 4, glyphs: *tekst}

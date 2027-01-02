@@ -237,3 +237,4 @@ nog niet getest.**
 | 7.18 | Muis / toetsenbord openen vanaf elk scherm (Bronnen, tv-scherm, IPTV-lijst, muziek…), dan de **fysieke** Terug-toets | Terug op het scherm waar je was (zelfde als Terug op het scherm) | |
 | 8.44 | TiviBro › Lijsten › een lijst: **Terug** (knop op scherm én fysieke toets) | Lijst → Lijsten → favoriete tegels → pas daarna Bronnen; knop heet "Terug"; lang Terug = meteen Bronnen | |
 | 8.45 | Mijn series › serie (met ›) tikken | Lijst: "▶ Verder kijken: S.. E..", dan Seizoen 1, 2… (met ›); seizoen tikken = afleveringen (✓ = gezien); aflevering tikken speelt hem; Terug gaat één niveau omhoog | |
+| 8.46 | Serie › seizoenen › afleveringen | Geen vierkantjes: ▶ voor Verder kijken, › achter een map, ✓ voor gezien | |
